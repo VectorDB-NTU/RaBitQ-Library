@@ -414,6 +414,66 @@ TEST(QGEMeansTest, IsDeterministicAcrossRunsAndThreadCounts) {
     EXPECT_NE(other.centroids, single.centroids);
 }
 
+TEST(QGEMeansTest, CachedQuerySumsFollowTheSearchedRows) {
+    // Padded dimensions of 512 or more enable the query-sum cache.
+    constexpr size_t kWideDim = 512;
+    constexpr size_t kWideClusters = 64;
+    constexpr size_t kRows = 256;
+    std::mt19937 rng(5);
+    std::normal_distribution<float> normal(0.0F, 1.0F);
+    std::vector<float> data(kRows * kWideDim);
+    for (auto& value : data) {
+        value = normal(rng);
+    }
+    const float* centroids = data.data();
+    std::vector<size_t> first_pass(kRows);
+    std::vector<size_t> second_pass(kRows);
+    for (size_t row = 0; row < kRows; ++row) {
+        first_pass[row] = (row * 37) % kRows;
+        second_pass[row] = (row * 101 + 3) % kRows;
+    }
+
+    QGEMeansParameters cached_parameters;
+    cached_parameters.num_threads = 1;
+    detail::QGEAssignment cached(
+        kWideDim, kWideClusters, data.data(), kRows, 1, cached_parameters
+    );
+    std::vector<PID> ids(kRows);
+    std::vector<float> distances(kRows);
+    std::vector<float> seconds(kRows);
+    cached.prepare(centroids);
+    cached.assign_batch(
+        first_pass.data(), kRows, ids.data(), distances.data(), seconds.data()
+    );
+    cached.end_pass();
+    cached.prepare(centroids);
+    cached.assign_batch(
+        second_pass.data(), kRows, ids.data(), distances.data(), seconds.data()
+    );
+
+    // One pass with an exact final assignment never rereads a row, so no cache.
+    QGEMeansParameters uncached_parameters = cached_parameters;
+    uncached_parameters.niter = 1;
+    uncached_parameters.final_assignment = FinalAssignmentMode::Exact;
+    detail::QGEAssignment uncached(
+        kWideDim, kWideClusters, data.data(), kRows, 1, uncached_parameters
+    );
+    std::vector<PID> expected_ids(kRows);
+    std::vector<float> expected_distances(kRows);
+    std::vector<float> expected_seconds(kRows);
+    uncached.prepare(centroids);
+    uncached.assign_batch(
+        second_pass.data(),
+        kRows,
+        expected_ids.data(),
+        expected_distances.data(),
+        expected_seconds.data()
+    );
+    EXPECT_EQ(ids, expected_ids);
+    EXPECT_EQ(distances, expected_distances);
+    EXPECT_EQ(seconds, expected_seconds);
+}
+
 TEST(QGEMeansTest, TrainCentroidsMatchesTrainWithoutFinalAssignment) {
     const auto data = clustered_data();
     QGEMeans full(kDim, kClusters, small_parameters());
