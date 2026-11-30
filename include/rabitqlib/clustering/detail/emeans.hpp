@@ -178,8 +178,8 @@ inline void initialize(
     state.pass_counts.assign(k, 0.0);
     state.removal.assign(k * (d + 1), 0.0F);
     state.axis_scale = 1.0;
-    // Random unit initial axes, in the reference's draw order: k rows of d
-    // standard normals (Box-Muller), each normalized in double.
+    // Random unit initial axes: k rows of d standard normals (Box-Muller), each
+    // normalized in double. Same distribution as the reference, not the same values.
     state.axes.resize(k * d);
     std::vector<double> axis(d);
     for (size_t cluster = 0; cluster < k; ++cluster) {
@@ -532,10 +532,11 @@ inline void close_means(EMeansState& state, uint32_t num_workers) {
  *                                 const Parameters&, const ModelState&,
  *                                 PID* assignments, float* distances);
  *
- * assign_batch labels rows[i] (row i when rows is null) of the training x with its
- * nearest prepared centroid, ties to the lower ID, and returns exact squared L2
- * distances to that centroid and, when second_distances is non-null, to the second
- * nearest; infinity when the assignment finds only one centroid. Revival reads
+ * assign_batch labels rows[i] (row i when rows is null) of the training x with the
+ * nearest prepared centroid it finds, which a graph search may miss and whose ties
+ * it breaks in no fixed order, and returns exact squared L2 distances to that
+ * centroid and, when second_distances is non-null, to the second one found;
+ * infinity when the assignment finds only one centroid. Revival reads
  * second - first as each vector's removal cost.
  */
 template <typename Parameters, typename Assignment>

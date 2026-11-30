@@ -217,7 +217,8 @@ cost. The step size follows the e-means step law and a cosine schedule that
 decays to a tenth of its initial value. After the last iteration, each centroid
 assigned in that iteration becomes the mean of its last-iteration vectors; a centroid
 split in the last iteration uses only the vectors it received after the split.
-Faiss's optional closing handover is not implemented.
+This last iteration matches Faiss with `closing_handover=False`, which is not
+Faiss's default; the closing handover is not implemented.
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
