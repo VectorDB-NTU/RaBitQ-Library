@@ -1904,6 +1904,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#qgemeans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        QGEMeans
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2279,6 +2290,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#qgemeans" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        QGEMeans
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2343,10 +2365,11 @@
 
 
 <h1 id="clustering">Clustering<a class="headerlink" href="#clustering" title="Permanent link">&para;</a></h1>
-<p>RaBitQ Library provides two implementations of Lloyd's k-means. Both compute
-centroid means from the original float32 data, accumulate in float64, and require
-no external clustering package. Choose the class explicitly; neither switches
-algorithms based on the cluster count.</p>
+<p>RaBitQ Library provides two implementations of Lloyd's k-means and one of
+mini-batch <a href="#qgemeans">e-means</a>. The Lloyd classes compute centroid means from
+the original float32 data and accumulate in float64. None requires an external
+clustering package. Choose the class explicitly; none switches algorithms based
+on the cluster count.</p>
 <p>For installation, see <a href="../quick_start/#install">Quick start</a>.</p>
 <p>You do not need these classes to build an index: <code>IvfIndex.train</code> and
 <code>HnswIndex.train</code>, or the first <code>add</code>, run them for you (see
@@ -2378,63 +2401,77 @@ per centroid; the classes below default to training on every vector.</p>
 <td>Larger cluster counts</td>
 <td><code>n &gt;= k &gt; max_degree</code> (default 32)</td>
 </tr>
+<tr>
+<td><a href="#qgemeans">QGEMeans</a></td>
+<td>SymphonyQG centroid graph, per mini-batch</td>
+<td>Larger cluster counts, fewer passes over the data</td>
+<td><code>n &gt;= k &gt; max_degree</code> (default 32)</td>
+</tr>
 </tbody>
 </table>
 <h2 id="python">Python<a class="headerlink" href="#python" title="Permanent link">&para;</a></h2>
-<p>Both classes have the same training and result interface. Here <code>x</code> is a float32
+<p>All three classes have the same training and result interface. Here <code>x</code> is a float32
 array of shape <code>(n, d)</code> and <code>queries</code> one of shape <code>(m, d)</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rabitqlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">QGKMeans</span><span class="p">,</span> <span class="n">RaBitQKMeans</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rabitqlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">QGEMeans</span><span class="p">,</span> <span class="n">QGKMeans</span><span class="p">,</span> <span class="n">RaBitQKMeans</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">kmeans</span> <span class="o">=</span> <span class="n">RaBitQKMeans</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="mi">16</span><span class="p">,</span> <span class="n">niter</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">num_threads</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># For larger cluster counts, use instead:</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># kmeans = QGKMeans(d, 4096, niter=25, num_threads=8)</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">last_iteration_obj</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">centroids</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">centroids</span>      <span class="c1"># shape (k, d)</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">assignments</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">assignments</span>  <span class="c1"># shape (n,)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">distances</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">distances</span>      <span class="c1"># shape (n,)</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">final_obj</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">final_obj</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="c1"># Assign other vectors, shape (m, d), to the trained centroids.</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="n">query_assignments</span><span class="p">,</span> <span class="n">query_distances</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">queries</span><span class="p">)</span>  <span class="c1"># shapes (m,), (m,)</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="c1"># kmeans = QGEMeans(d, 4096, niter=8, num_threads=8)</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">last_iteration_obj</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">train</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">centroids</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">centroids</span>      <span class="c1"># shape (k, d)</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">assignments</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">assignments</span>  <span class="c1"># shape (n,)</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">distances</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">distances</span>      <span class="c1"># shape (n,)</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">final_obj</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">final_obj</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="c1"># Assign other vectors, shape (m, d), to the trained centroids.</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="n">query_assignments</span><span class="p">,</span> <span class="n">query_distances</span> <span class="o">=</span> <span class="n">kmeans</span><span class="o">.</span><span class="n">assign</span><span class="p">(</span><span class="n">queries</span><span class="p">)</span>  <span class="c1"># shapes (m,), (m,)</span>
 </code></pre></div>
 <p><code>x</code> has shape <code>(n, d)</code> and is converted to a C-contiguous float32 array.</p>
 <h2 id="c">C++<a class="headerlink" href="#c" title="Permanent link">&para;</a></h2>
 <p>Clustering belongs to <code>rabitqlib::index</code>, including the flat RaBitQ method.
 Link that target; a core-only installation does not include clustering headers.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;rabitqlib/clustering/rabitqkmeans.hpp&gt;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;rabitqlib/clustering/qgkmeans.hpp&gt;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">rabitqlib</span><span class="o">::</span><span class="n">rabitqkmeans</span><span class="o">::</span><span class="n">RaBitQKMeansParameters</span><span class="w"> </span><span class="n">parameters</span><span class="p">;</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">parameters</span><span class="p">.</span><span class="n">niter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">25</span><span class="p">;</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">parameters</span><span class="p">.</span><span class="n">num_threads</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span><span class="p">;</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">rabitqlib</span><span class="o">::</span><span class="n">rabitqkmeans</span><span class="o">::</span><span class="n">RaBitQKMeans</span><span class="w"> </span><span class="nf">kmeans</span><span class="p">(</span><span class="n">dimension</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="n">parameters</span><span class="p">);</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1">// For graph assignment, use qgkmeans::QGKMeansParameters and qgkmeans::QGKMeans.</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="n">kmeans</span><span class="p">.</span><span class="n">train</span><span class="p">(</span><span class="n">num_points</span><span class="p">,</span><span class="w"> </span><span class="n">data</span><span class="p">);</span><span class="w">  </span><span class="c1">// row-major float32 input</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">centroids</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">centroids</span><span class="p">;</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">assignments</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">assignments</span><span class="p">;</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">distances</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">distances</span><span class="p">;</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="k">const</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">final_obj</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">final_obj</span><span class="p">;</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="c1">// Caller-owned outputs with num_queries elements each.</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">PID</span><span class="o">&gt;</span><span class="w"> </span><span class="n">query_assignments</span><span class="p">(</span><span class="n">num_queries</span><span class="p">);</span>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="w"> </span><span class="n">query_distances</span><span class="p">(</span><span class="n">num_queries</span><span class="p">);</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">kmeans</span><span class="p">.</span><span class="n">assign</span><span class="p">(</span><span class="n">num_queries</span><span class="p">,</span><span class="w"> </span><span class="n">queries</span><span class="p">,</span><span class="w"> </span><span class="n">query_assignments</span><span class="p">.</span><span class="n">data</span><span class="p">(),</span><span class="w"> </span><span class="n">query_distances</span><span class="p">.</span><span class="n">data</span><span class="p">());</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;rabitqlib/clustering/qgemeans.hpp&gt;</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;rabitqlib/clustering/qgkmeans.hpp&gt;</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">rabitqlib</span><span class="o">::</span><span class="n">rabitqkmeans</span><span class="o">::</span><span class="n">RaBitQKMeansParameters</span><span class="w"> </span><span class="n">parameters</span><span class="p">;</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">parameters</span><span class="p">.</span><span class="n">niter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">25</span><span class="p">;</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">parameters</span><span class="p">.</span><span class="n">num_threads</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span><span class="p">;</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">rabitqlib</span><span class="o">::</span><span class="n">rabitqkmeans</span><span class="o">::</span><span class="n">RaBitQKMeans</span><span class="w"> </span><span class="nf">kmeans</span><span class="p">(</span><span class="n">dimension</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="n">parameters</span><span class="p">);</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1">// For graph assignment, use qgkmeans::QGKMeansParameters and qgkmeans::QGKMeans,</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="c1">// or qgemeans::QGEMeansParameters and qgemeans::QGEMeans.</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="n">kmeans</span><span class="p">.</span><span class="n">train</span><span class="p">(</span><span class="n">num_points</span><span class="p">,</span><span class="w"> </span><span class="n">data</span><span class="p">);</span><span class="w">  </span><span class="c1">// row-major float32 input</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">centroids</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">centroids</span><span class="p">;</span>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">assignments</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">assignments</span><span class="p">;</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="o">&amp;</span><span class="w"> </span><span class="n">distances</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">distances</span><span class="p">;</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="k">const</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">final_obj</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kmeans</span><span class="p">.</span><span class="n">final_obj</span><span class="p">;</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="c1">// Caller-owned outputs with num_queries elements each.</span>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">PID</span><span class="o">&gt;</span><span class="w"> </span><span class="n">query_assignments</span><span class="p">(</span><span class="n">num_queries</span><span class="p">);</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="w"> </span><span class="n">query_distances</span><span class="p">(</span><span class="n">num_queries</span><span class="p">);</span>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="n">kmeans</span><span class="p">.</span><span class="n">assign</span><span class="p">(</span><span class="n">num_queries</span><span class="p">,</span><span class="w"> </span><span class="n">queries</span><span class="p">,</span><span class="w"> </span><span class="n">query_assignments</span><span class="p">.</span><span class="n">data</span><span class="p">(),</span><span class="w"> </span><span class="n">query_distances</span><span class="p">.</span><span class="n">data</span><span class="p">());</span>
 </code></pre></div>
 <p>Complete examples: <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/rabitqkmeans.cpp">RaBitQKMeans</a>
-(<code>bin/rabitqkmeans</code>) and <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/qgkmeans.cpp">QGKMeans</a>
-(<code>bin/qgkmeans</code>). Run either without arguments for a synthetic demo, or save
+(<code>bin/rabitqkmeans</code>), <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/qgkmeans.cpp">QGKMeans</a>
+(<code>bin/qgkmeans</code>) and <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/qgemeans.cpp">QGEMeans</a>
+(<code>bin/qgemeans</code>). Run any of them without arguments for a synthetic demo, or save
 clusters for the C++ indexing examples:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>./bin/qgkmeans<span class="w"> </span>data.fvecs<span class="w"> </span><span class="m">4096</span><span class="w"> </span>centroids.fvecs<span class="w"> </span>labels.ivecs
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>./bin/rabitqkmeans<span class="w"> </span>data.fvecs<span class="w"> </span><span class="m">16</span><span class="w"> </span>centroids.fvecs<span class="w"> </span>labels.ivecs
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>./bin/qgemeans<span class="w"> </span>data.fvecs<span class="w"> </span><span class="m">4096</span><span class="w"> </span>centroids.fvecs<span class="w"> </span>labels.ivecs
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>./bin/rabitqkmeans<span class="w"> </span>data.fvecs<span class="w"> </span><span class="m">16</span><span class="w"> </span>centroids.fvecs<span class="w"> </span>labels.ivecs
 </code></pre></div>
 <p>File mode uses exact final assignment and the default training parameters.
-Append <code>ip</code> for spherical clustering of normalized input; the default is <code>l2</code>.
+For the Lloyd examples, append <code>ip</code> for spherical clustering of normalized
+input; the default is <code>l2</code>.
 <code>sample/run_cpp.sh</code> runs the C++ clustering and indexing workflow without Python.</p>
 <h2 id="parameters-and-input">Parameters and input<a class="headerlink" href="#parameters-and-input" title="Permanent link">&para;</a></h2>
-<p>Set Python keyword arguments or fields of the corresponding C++ parameter type:</p>
+<p>Set Python keyword arguments or fields of the corresponding C++ parameter type.
+QGEMeans takes <code>num_threads</code>, <code>seed</code>, <code>verbose</code> and <code>final_assignment</code> from this
+table; its other parameters are listed <a href="#qgemeans">with the method</a>.</p>
 <table>
 <thead>
 <tr>
@@ -2582,6 +2619,75 @@ storage), <code>graph_degree</code> and <code>ef_build</code>.</p>
 <code>QGAssigner</code> in <code>qgkmeans.hpp</code> supports repeated vector-to-centroid assignment
 without the clustering loop. To assign vectors with trained QGKMeans centroids,
 use <a href="#assign-new-vectors"><code>assign</code></a>.</p>
+<h3 id="qgemeans">QGEMeans<a class="headerlink" href="#qgemeans" title="Permanent link">&para;</a></h3>
+<p>QGEMeans runs mini-batch e-means (Algorithm 1 of
+<a href="https://arxiv.org/abs/2611.09501">arXiv:2611.09501</a>, with the constants of the
+Faiss reference implementation in <code>faiss/contrib/e_means</code>) and assigns each
+mini-batch through a SymphonyQG graph over the current centroids. It starts
+from <code>k</code> distinct random training vectors chosen by <code>seed</code>. Each iteration visits
+the vectors in a seeded random order, in mini-batches. Before every mini-batch
+the raw-vector centroid graph is rebuilt and searched for each vector's nearest
+and second-nearest centroids, without search hints. Each centroid then moves
+toward its mini-batch mean, weighted by its batch count against an
+exponentially decaying mass. Every fifth mini-batch, cost-based revival (the
+Faiss default) moves centroids that cost little to remove: those whose removal
+cost, a decaying average of each vector's extra squared distance to its second
+centroid, is at most zero or below 0.3 times the median. The cheapest move
+first, each splitting the remaining centroid with the longest principal axis,
+tracked by Oja's rule, as long as the split's expected gain exceeds the removal
+cost. The step size follows the e-means step law and a cosine schedule that
+decays to a tenth of its initial value. After the last iteration, each centroid
+assigned in that iteration becomes the mean of its last-iteration vectors; a centroid
+split in the last iteration uses only the vectors it received after the split.
+This last iteration matches Faiss with <code>closing_handover=False</code>, which is not
+Faiss's default; the closing handover is not implemented.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>niter</code></td>
+<td><code>8</code></td>
+<td>Positive number of iterations, each one pass (an e-means epoch) over the training vectors.</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td><code>0</code></td>
+<td>Vectors per mini-batch, capped at <code>n</code>; <code>0</code> selects the e-means batch-size law, rounded to a power of two and capped at the power of two nearest <code>n / 2</code>.</td>
+</tr>
+<tr>
+<td><code>max_degree</code></td>
+<td><code>32</code></td>
+<td>A positive multiple of 32, strictly smaller than <code>k</code>.</td>
+</tr>
+<tr>
+<td><code>ef_construction</code>, <code>ef_search</code></td>
+<td><code>240</code>, <code>16</code></td>
+<td>Positive graph construction and search window sizes; <code>ef_search</code> is at least 2, since each search returns the two nearest centroids.</td>
+</tr>
+<tr>
+<td><code>graph_build_iterations</code></td>
+<td><code>1</code></td>
+<td>As for QGKMeans.</td>
+</tr>
+</tbody>
+</table>
+<p>C++ and Python use the same names. The centroid graph always stores raw
+float32 centroids, and QGEMeans has no <code>spherical</code>, sampling or early-stop
+setting. Mini-batch sums accumulate in
+float32, as in the Faiss reference.</p>
+<p><code>obj</code> and <code>iteration_stats</code> have one entry per iteration: <code>obj</code> sums the mini-batch
+assignment distances of that iteration, each measured before that mini-batch's
+update; <code>shift</code> is the squared centroid displacement over the iteration; and
+<code>nsplit</code> counts revived centroids. Python <code>train()</code> returns the last iteration's
+<code>obj</code>. <code>train()</code> then assigns all vectors to the final centroids with
+<code>final_assignment</code>: <code>'approximate'</code> searches a graph rebuilt over them, and
+<code>'exact'</code> uses the exhaustive assignment described below.</p>
 <h2 id="results-and-final-assignment">Results and final assignment<a class="headerlink" href="#results-and-final-assignment" title="Permanent link">&para;</a></h2>
 <p>Python result properties are <code>None</code> until a successful fit; a failed fit
 preserves the previous successful results.</p>
@@ -2591,12 +2697,13 @@ their sum (WCSS); spherical mode sums <code>1 - inner_product</code>. <code>obj<
 <code>iteration_stats</code> record objectives before each centroid update; Python
 <code>train()</code> returns the last such objective.</p>
 <p><code>final_assignment='approximate'</code> (default) uses the selected class's assignment
-algorithm. Labels need not identify the exact nearest centroids, but reported
+algorithm. QGEMeans <code>obj</code> and <code>iteration_stats</code> are per iteration, as described
+<a href="#qgemeans">with the method</a>. Labels need not identify the exact nearest centroids, but reported
 distances and WCSS remain exact for those labels. Without sampling, quantized
 QGKMeans final assignment retains a point's last-iteration label when it is
 closer. After sampling, most points have no such label, so every point uses the
 same graph search. Approximate training objectives need not decrease monotonically.</p>
-<p>To require exact nearest-centroid <strong>final</strong> assignments with either class:</p>
+<p>To require exact nearest-centroid <strong>final</strong> assignments with any class:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rabitqlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">RaBitQKMeans</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">kmeans</span> <span class="o">=</span> <span class="n">RaBitQKMeans</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="mi">16</span><span class="p">,</span> <span class="n">final_assignment</span><span class="o">=</span><span class="s2">"exact"</span><span class="p">)</span>
@@ -2606,8 +2713,9 @@ same graph search. Approximate training objectives need not decrease monotonical
 reads back as one of them. 0.9 removed the <code>FinalAssignmentMode</code> enum from the Python
 package.</p>
 <p>In C++, set <code>parameters.final_assignment</code> to
-<code>rabitqlib::rabitqkmeans::FinalAssignmentMode::Exact</code> or
-<code>rabitqlib::qgkmeans::FinalAssignmentMode::Exact</code>; both names refer to the same
+<code>rabitqlib::rabitqkmeans::FinalAssignmentMode::Exact</code>,
+<code>rabitqlib::qgkmeans::FinalAssignmentMode::Exact</code> or
+<code>rabitqlib::qgemeans::FinalAssignmentMode::Exact</code>; all three name the same
 enum, whose values are <code>Approximate</code> and <code>Exact</code> (0.9 removed the alias
 <code>SymphonyQG</code>). Training still uses the selected approximate assignment algorithm.</p>
 <p>Exact final assignment screens all centroids with blocked GEMM and refines
@@ -2630,7 +2738,7 @@ QGKMeans builds a graph over the centroids on first use and reuses it;
 C++ callers that change <code>centroids</code> or graph parameters cause one rebuild on
 the next call. Each call still validates the <code>k * d</code> centroid coordinates.</p>
 <p>For the training vectors, <code>assign</code> reproduces <code>assignments</code> and <code>distances</code>
-with exact final assignment, for RaBitQKMeans, and whenever training
+with exact final assignment, for RaBitQKMeans and QGEMeans, and whenever training
 sampled the input, because the sampled final pass is the same assignment.
 Unsampled approximate QGKMeans training also uses previous labels as graph
 search hints, so its final labels can differ.</p>
