@@ -32,7 +32,8 @@ struct QGEMeansParameters {
     // Largest number of mini-batches between centroid-graph rebuilds; 1 rebuilds
     // before every mini-batch. Larger values rebuild before every mini-batch for the
     // first quarter of the run, then let the gap grow linearly to this value; between
-    // rebuilds the graph keeps its edges and moves its vertices to the centroids.
+    // rebuilds the graph keeps its edges and moves its vertices to the centroids, and
+    // a due revival waits for the mini-batch before the next rebuild (or the last one).
     uint32_t max_rebuild_gap = 1;
 };
 

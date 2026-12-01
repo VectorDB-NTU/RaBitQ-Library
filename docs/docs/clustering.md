@@ -233,9 +233,12 @@ With `max_rebuild_gap` above 1, the graph is still rebuilt before every
 mini-batch during the first quarter of the run; after that the gap between
 rebuilds grows linearly to `max_rebuild_gap` mini-batches at the end. Before the
 other mini-batches the graph keeps its edges, and its vertices and neighbor codes
-move to the current centroids, which costs a fraction of a rebuild. Late in the
-run consecutive graphs share most of their edges, so this mainly saves rebuild
-time; results differ from `max_rebuild_gap = 1` at the same seed. The final
+move to the current centroids, which costs a fraction of a rebuild. Kept edges
+cannot follow revival, which moves centroids far, so a due revival waits until
+the mini-batch before the next rebuild, or the last mini-batch, and several due
+revivals may run as one.
+Late in the run consecutive graphs share most of their edges, so this mainly
+saves rebuild time; results differ from `max_rebuild_gap = 1` at the same seed. The final
 assignment always uses a freshly built graph.
 
 C++ and Python use the same names. The centroid graph always stores raw
@@ -246,7 +249,8 @@ float32, as in the Faiss reference.
 `obj` and `iteration_stats` have one entry per iteration: `obj` sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's
 update; `shift` is the squared centroid displacement over the iteration; and
-`nsplit` counts revived centroids. Python `train()` returns the last iteration's
+`nsplit` counts revived centroids; with `max_rebuild_gap` above 1, a waiting revival
+is counted in the iteration that runs it, which may follow the one where it fell due. Python `train()` returns the last iteration's
 `obj`. `train()` then assigns all vectors to the final centroids with
 `final_assignment`: `'approximate'` searches a graph rebuilt over them, and
 `'exact'` uses the exhaustive assignment described below.

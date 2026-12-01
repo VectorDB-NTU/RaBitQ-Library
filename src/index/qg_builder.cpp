@@ -153,12 +153,18 @@ void QGBuilder::refresh(const float* data) {
 #pragma omp parallel for num_threads(num_workers_) schedule(static)
         for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);
              ++index) {
-            const auto internal_id = static_cast<PID>(index);
-            qg_.rotator_->rotate(
-                qg_.get_vector(internal_id),
-                cache_->rotated_vectors.data() + internal_id * padded_dim
-            );
+            if (failure.failed()) {
+                continue;
+            }
+            try {
+                const auto internal_id = static_cast<PID>(index);
+                qg_.rotator_->rotate(
+                    qg_.get_vector(internal_id),
+                    cache_->rotated_vectors.data() + internal_id * padded_dim
+                );
+            } catch (...) { failure.capture(); }
         }
+        failure.rethrow();
     }
 #pragma omp parallel for num_threads(num_workers_) schedule(static)
     for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);

@@ -107,6 +107,43 @@ struct Recipe {
     return 1 + static_cast<size_t>((grown * static_cast<double>(max_gap - 1)) + 0.5);
 }
 
+// Chooses, before each step, between rebuilding and refreshing the assignment
+// graph, and runs revival every kReviveEvery steps. A refresh keeps the graph's
+// edges, which cannot follow the long moves of revival, so a due revival waits
+// until the step before the next rebuild, or the last step, after which the final
+// assignment builds a fresh graph. With max_gap 1 every step rebuilds and revival
+// is never delayed.
+class GraphSchedule {
+   public:
+    GraphSchedule(size_t total_steps, size_t max_gap)
+        : total_steps_(total_steps), max_gap_(max_gap) {}
+
+    [[nodiscard]] bool rebuild_due(size_t step) const {
+        return step == 0 ||
+               step - last_rebuild_ >= rebuild_gap(step, total_steps_, max_gap_);
+    }
+
+    void rebuilt(size_t step) { last_rebuild_ = step; }
+
+    // Called after step's update; true when revival should run now.
+    [[nodiscard]] bool revive_after(size_t step) {
+        if ((step + 1) % kReviveEvery == 0) {
+            revival_pending_ = true;
+        }
+        if (revival_pending_ && (step + 1 == total_steps_ || rebuild_due(step + 1))) {
+            revival_pending_ = false;
+            return true;
+        }
+        return false;
+    }
+
+   private:
+    size_t total_steps_;
+    size_t max_gap_;
+    size_t last_rebuild_ = 0;
+    bool revival_pending_ = false;
+};
+
 [[nodiscard]] inline double scheduled_alpha(
     double alpha0, size_t step, size_t total_steps
 ) {
@@ -651,7 +688,7 @@ class EMeans : public Parameters {
         std::vector<size_t> order(n);
         std::vector<float> iteration_start(state.centroids.size());
         size_t step = 0;
-        size_t last_rebuild = 0;
+        GraphSchedule schedule(recipe.total_steps, max_rebuild_gap);
         for (size_t iteration = 0; iteration < niter; ++iteration) {
             const bool last = iteration + 1 == niter;
             std::copy(
@@ -666,11 +703,9 @@ class EMeans : public Parameters {
             for (size_t begin = 0; begin < n; begin += recipe.batch_size) {
                 const size_t rows = std::min(recipe.batch_size, n - begin);
                 const size_t* batch = order.data() + begin;
-                if (step == 0 ||
-                    step - last_rebuild >=
-                        rebuild_gap(step, recipe.total_steps, max_rebuild_gap)) {
+                if (schedule.rebuild_due(step)) {
                     graph.prepare(state.centroids.data());
-                    last_rebuild = step;
+                    schedule.rebuilt(step);
                 } else {
                     graph.refresh(state.centroids.data());
                 }
@@ -688,7 +723,7 @@ class EMeans : public Parameters {
                     last,
                     num_workers
                 );
-                if ((step + 1) % kReviveEvery == 0) {
+                if (schedule.revive_after(step)) {
                     nsplit += revive(state, last);
                 }
                 ++step;

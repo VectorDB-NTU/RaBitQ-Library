@@ -191,6 +191,58 @@ TEST(QGEMeansRecipeTest, RebuildGapGrowsLinearlyAfterTheFirstQuarter) {
     EXPECT_EQ(detail::rebuild_gap(0, 0, 8), 1U);
 }
 
+TEST(QGEMeansRecipeTest, RevivalWaitsForTheNextRebuild) {
+    constexpr size_t kSteps = 100;
+    for (size_t max_gap : {1U, 8U, 16U}) {
+        SCOPED_TRACE(max_gap);
+        detail::GraphSchedule schedule(kSteps, max_gap);
+        std::vector<bool> rebuilds;
+        std::vector<size_t> revivals;
+        for (size_t step = 0; step < kSteps; ++step) {
+            rebuilds.push_back(schedule.rebuild_due(step));
+            if (rebuilds.back()) {
+                schedule.rebuilt(step);
+            }
+            if (schedule.revive_after(step)) {
+                revivals.push_back(step);
+            }
+        }
+        // The final assignment builds a fresh graph, so a waiting revival runs on the
+        // last step.
+        rebuilds.push_back(true);
+        size_t next = 0;  // index of the next revival to match
+        for (size_t due = detail::kReviveEvery - 1; due < kSteps;
+             due += detail::kReviveEvery) {
+            // The first step from due whose successor rebuilds runs the revival.
+            size_t expected = due;
+            while (!rebuilds[expected + 1]) {
+                ++expected;
+            }
+            if (next > 0 && revivals[next - 1] >= expected) {
+                continue;  // merged into an earlier waiting revival
+            }
+            ASSERT_LT(next, revivals.size()) << due;
+            EXPECT_EQ(revivals[next], expected) << due;
+            ++next;
+        }
+        EXPECT_EQ(next, revivals.size());
+        // The revival due on the last step is never dropped.
+        ASSERT_FALSE(revivals.empty());
+        EXPECT_EQ(revivals.back(), kSteps - 1);
+        if (max_gap == 1) {
+            EXPECT_TRUE(std::all_of(rebuilds.begin(), rebuilds.end() - 1, [](bool b) {
+                return b;
+            }));
+            ASSERT_EQ(revivals.size(), kSteps / detail::kReviveEvery);
+            for (size_t i = 0; i < revivals.size(); ++i) {
+                EXPECT_EQ(revivals[i], (i + 1) * detail::kReviveEvery - 1);
+            }
+        } else {
+            EXPECT_LT(revivals.size(), kSteps / detail::kReviveEvery);
+        }
+    }
+}
+
 TEST(QGEMeansTest, RejectsInvalidParametersWithDescriptiveMessages) {
     const auto with = [](auto change) {
         QGEMeansParameters parameters = small_parameters();
