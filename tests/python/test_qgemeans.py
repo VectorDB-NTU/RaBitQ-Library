@@ -36,6 +36,7 @@ def test_parameters_use_index_names_and_defaults():
     assert cp.ef_construction == 240
     assert cp.ef_search == 16
     assert cp.graph_build_iterations == 1
+    assert cp.max_rebuild_gap == 1
     for old in ("graph_degree", "ef_build", "epochs", "quantization_bits", "nbits"):
         assert not hasattr(cp, old)
 
@@ -140,6 +141,27 @@ def test_training_is_deterministic_across_thread_counts(base_data):
     np.testing.assert_array_equal(single.obj, multi.obj)
 
 
+def test_spaced_rebuilds_train_deterministically(base_data):
+    every = qgemeans(batch_size=32)
+    every.train(base_data)
+    spaced = qgemeans(batch_size=32, max_rebuild_gap=np.int64(4))
+    assert spaced.cp.max_rebuild_gap == 4
+    spaced.train(base_data)
+    assert spaced.final_obj < every.final_obj * 1.05
+    again = qgemeans(batch_size=32, num_threads=3)
+    again.cp.max_rebuild_gap = 4
+    again.train(base_data)
+    np.testing.assert_array_equal(again.centroids, spaced.centroids)
+    np.testing.assert_array_equal(again.assignments, spaced.assignments)
+
+
+def test_max_rebuild_gap_rejects_negative_values():
+    with pytest.raises(
+        TypeError, match="QGEMeans\\(\\) could not convert parameter 'max_rebuild_gap'"
+    ):
+        qgemeans(max_rebuild_gap=-1)
+
+
 def test_parameters_can_be_changed_through_cp(base_data):
     model = qgemeans()
     model.cp.niter = 1
@@ -162,6 +184,7 @@ def test_parameters_can_be_changed_through_cp(base_data):
             {"graph_build_iterations": 0},
             "QGEMeans graph_build_iterations must be positive",
         ),
+        ({"max_rebuild_gap": 0}, "QGEMeans max_rebuild_gap must be positive"),
     ],
 )
 def test_invalid_parameters_raise_with_python_names(base_data, parameters, message):

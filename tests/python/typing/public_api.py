@@ -243,8 +243,10 @@ def check_numpy_scalars() -> None:
         ef_construction=np.int64(40),
         ef_search=np.int64(16),
         graph_build_iterations=np.int64(1),
+        max_rebuild_gap=np.int64(4),
     )
     emeans.cp.niter = np.int64(1)
+    emeans.cp.max_rebuild_gap = np.int64(1)
     emeans.cp.batch_size = np.int64(16)
     emeans.cp.final_assignment = "exact"
     assert_type(emeans.train(x), float)

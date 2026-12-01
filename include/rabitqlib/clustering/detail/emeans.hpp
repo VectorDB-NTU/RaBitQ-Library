@@ -32,6 +32,9 @@ namespace rabitqlib::qgemeans::detail {
 
 constexpr double kAlphaMinFactor = 0.1;
 constexpr size_t kReviveEvery = 5;
+// Fraction of the mini-batches that rebuild the centroid graph every time before
+// rebuilds are spaced out.
+constexpr double kRebuildWarmup = 0.25;
 constexpr float kInitialMass = 1.0F / 65536.0F;
 // Cost-based revival: a centroid may move when its removal cost R, the EMA of
 // d2 - d1 over its vectors, is at most zero or below kRemovalThreshold times the
@@ -87,6 +90,21 @@ struct Recipe {
     alpha0 = std::min(std::max(alpha0, 1e-4), 1.0);
     const size_t steps = (n + batch_size - 1) / batch_size;
     return {batch_size, alpha0, steps, steps * niter};
+}
+
+// Mini-batches between centroid-graph rebuilds at step: 1 for the first
+// kRebuildWarmup of the run, then growing linearly to max_gap at the end.
+[[nodiscard]] inline size_t rebuild_gap(size_t step, size_t total_steps, size_t max_gap) {
+    if (max_gap <= 1) {
+        return 1;
+    }
+    const double progress =
+        static_cast<double>(step) / static_cast<double>(std::max<size_t>(1, total_steps));
+    if (progress < kRebuildWarmup) {
+        return 1;
+    }
+    const double grown = (progress - kRebuildWarmup) / (1.0 - kRebuildWarmup);
+    return 1 + static_cast<size_t>((grown * static_cast<double>(max_gap - 1)) + 0.5);
 }
 
 [[nodiscard]] inline double scheduled_alpha(
@@ -511,16 +529,18 @@ inline void close_means(EMeansState& state, uint32_t num_workers) {
 
 /**
  * Mini-batch e-means over a pluggable assignment, the counterpart of LloydKMeans.
- * Parameters provides niter, batch_size, verbose, seed, final_assignment and
- * num_threads. Assignment provides:
+ * Parameters provides niter, batch_size, verbose, seed, final_assignment,
+ * num_threads and max_rebuild_gap. Assignment provides:
  *
  *   static constexpr const char* kName;  // prefixes messages and output
  *   static void validate_parameters(size_t d, size_t k, const Parameters&);
  *   Assignment(size_t d, size_t k, const float* x, size_t n, uint32_t num_workers,
  *              const Parameters&);  // one training call; may borrow x
- *   void prepare(const float* centroids);  // before each mini-batch and the final
+ *   void prepare(const float* centroids);  // before a mini-batch and the final
  *                                          // pass; may borrow centroids until the
- *                                          // next prepare
+ *                                          // next prepare or refresh
+ *   void refresh(const float* centroids);  // before a mini-batch that reuses the
+ *                                          // last prepare's structure; same borrow
  *   void assign_batch(const size_t* rows, size_t count, PID* assignments,
  *                     float* distances, float* second_distances);
  *   void end_pass();  // after each pass over all n training rows
@@ -544,6 +564,7 @@ class EMeans : public Parameters {
    public:
     using Parameters::batch_size;
     using Parameters::final_assignment;
+    using Parameters::max_rebuild_gap;
     using Parameters::niter;
     using Parameters::num_threads;
     using Parameters::seed;
@@ -630,6 +651,7 @@ class EMeans : public Parameters {
         std::vector<size_t> order(n);
         std::vector<float> iteration_start(state.centroids.size());
         size_t step = 0;
+        size_t last_rebuild = 0;
         for (size_t iteration = 0; iteration < niter; ++iteration) {
             const bool last = iteration + 1 == niter;
             std::copy(
@@ -644,7 +666,14 @@ class EMeans : public Parameters {
             for (size_t begin = 0; begin < n; begin += recipe.batch_size) {
                 const size_t rows = std::min(recipe.batch_size, n - begin);
                 const size_t* batch = order.data() + begin;
-                graph.prepare(state.centroids.data());
+                if (step == 0 ||
+                    step - last_rebuild >=
+                        rebuild_gap(step, recipe.total_steps, max_rebuild_gap)) {
+                    graph.prepare(state.centroids.data());
+                    last_rebuild = step;
+                } else {
+                    graph.refresh(state.centroids.data());
+                }
                 graph.assign_batch(
                     batch,
                     rows,
@@ -768,6 +797,11 @@ class EMeans : public Parameters {
         clustering::detail::validate_common_parameters(
             Assignment::kName, d, k, niter, "niter", num_threads, final_assignment
         );
+        if (max_rebuild_gap == 0) {
+            throw std::invalid_argument(
+                std::string(Assignment::kName) + " max_rebuild_gap must be positive"
+            );
+        }
         Assignment::validate_parameters(d, k, *this);
     }
 

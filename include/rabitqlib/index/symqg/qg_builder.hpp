@@ -142,6 +142,13 @@ class QGBuilder {
      */
     void reset(const float* data);
 
+    /** Move every vertex of a built raw-vector graph to data, keeping its edges.
+     * Re-encodes each row's neighbor codes against the new positions; costs far
+     * less than reset() plus build() when the vectors moved little. A failure
+     * leaves the graph unready until the next successful refresh or build.
+     */
+    void refresh(const float* data);
+
     // One complete search/prune/reverse-edge/degree-completion iteration. Call
     // before serving a seeded graph: search() requires full final rows.
     void refine();

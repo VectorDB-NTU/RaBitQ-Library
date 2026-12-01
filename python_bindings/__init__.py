@@ -241,12 +241,18 @@ class QGEMeans(_KMeans):
     graph_build_iterations : int, optional
         Positive number of graph-building passes after initialization. Default
         is 1.
+    max_rebuild_gap : int, optional
+        Largest number of mini-batches between centroid-graph rebuilds, at
+        least 1; 1 rebuilds before every mini-batch. Default is 1.
 
     Notes
     -----
     Each iteration visits the vectors in a seeded random order, in mini-batches.
     Before every mini-batch a SymphonyQG graph is rebuilt over the current
-    centroids and searched for each vector's nearest centroid; centroids then
+    centroids and searched for each vector's nearest centroid. With
+    max_rebuild_gap above 1, rebuilds after the first quarter of the run are
+    spaced up to that many mini-batches apart; in between, the graph keeps its
+    edges and moves its vertices to the current centroids. Centroids then
     take the e-means mass-weighted step, and centroids that cost little to remove
     periodically split the centroids with the longest axes. The step size follows the
     e-means law and a cosine schedule, and the last iteration's means become the

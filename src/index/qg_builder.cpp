@@ -129,6 +129,59 @@ void QGBuilder::reset(const float* data) {
     }
 }
 
+void QGBuilder::refresh(const float* data) {
+    if (data == nullptr) {
+        throw std::invalid_argument("QuantizedGraph build data must not be null");
+    }
+    if (!qg_.ready_) {
+        throw std::logic_error("QuantizedGraph refresh requires a built graph");
+    }
+    if (qg_.is_quantized()) {
+        throw std::logic_error("QuantizedGraph refresh requires a raw-vector graph");
+    }
+    check_coordinates(data, num_points_ * dim_, dim_, "QuantizedGraph build data");
+    std::vector<float> normalized;
+    if (qg_.cosine_) {
+        normalized = index_detail::normalized_rows(data, num_points_, dim_, num_workers_);
+        data = normalized.data();
+    }
+    qg_.ready_ = false;
+    qg_.copy_vectors(data, num_workers_);
+    const size_t padded_dim = qg_.padded_dim_;
+    index_detail::ParallelException failure;
+    if (cache_) {
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+        for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);
+             ++index) {
+            const auto internal_id = static_cast<PID>(index);
+            qg_.rotator_->rotate(
+                qg_.get_vector(internal_id),
+                cache_->rotated_vectors.data() + internal_id * padded_dim
+            );
+        }
+    }
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);
+         ++index) {
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            const auto internal_id = static_cast<PID>(index);
+            auto& worker = workers_[static_cast<size_t>(omp_get_thread_num())];
+            const auto neighbors =
+                static_cast<const QuantizedGraph<float>&>(qg_).get_neighbors(internal_id);
+            worker.neighbor_ids.resize(degrees_[internal_id]);
+            for (size_t j = 0; j < worker.neighbor_ids.size(); ++j) {
+                worker.neighbor_ids[j] = neighbors[j];
+            }
+            write_row(internal_id, worker);
+        } catch (...) { failure.capture(); }
+    }
+    failure.rethrow();
+    qg_.ready_ = true;
+}
+
 void QGBuilder::initialize_seed(
     const float* data, const std::vector<size_t>& offsets, const std::vector<PID>& neighbors
 ) {

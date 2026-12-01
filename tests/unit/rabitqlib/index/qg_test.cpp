@@ -183,6 +183,16 @@ struct QGConstructionTestAccess {
         }
         return result;
     }
+    static std::vector<PID> neighbor_ids(const QuantizedGraph<float>& graph) {
+        std::vector<PID> result;
+        for (PID id = 0; id < graph.max_elements_; ++id) {
+            const auto row = graph.get_neighbors(id);
+            for (size_t slot = 0; slot < graph.max_degree_; ++slot) {
+                result.push_back(row[slot]);
+            }
+        }
+        return result;
+    }
     static void fill_storage(QuantizedGraph<float>& graph, float value) {
         std::fill(graph.data_.begin(), graph.data_.end(), value);
     }
@@ -841,6 +851,95 @@ TEST(QgConstructionTest, CachedResetMatchesFreshConstruction) {
             }
         }
     }
+}
+
+TEST(QgConstructionTest, RefreshMovesVerticesAndKeepsEdges) {
+    constexpr size_t kCount = 41;
+    constexpr size_t kEfBuild = 40;
+    for (bool cache : {false, true}) {
+        for (size_t dim : {65U, 1025U}) {
+            for (auto metric : {METRIC_L2, METRIC_IP}) {
+                for (size_t threads : {1U, 3U}) {
+                    SCOPED_TRACE(
+                        ::testing::Message()
+                        << cache << "/" << dim << "/" << metric << "/" << threads
+                    );
+                    std::mt19937 rng(123);
+                    std::normal_distribution<float> normal;
+                    std::vector<float> original(kCount * dim);
+                    std::generate(original.begin(), original.end(), [&] {
+                        return normal(rng);
+                    });
+                    std::vector<float> moved = original;
+                    for (float& value : moved) {
+                        value += 0.2F * normal(rng);
+                    }
+                    QuantizedGraph<float> graph(
+                        kCount, dim, 32, metric, RotatorType::FhtKacRotator, 0, 42
+                    );
+                    QGBuilder builder(
+                        graph,
+                        kEfBuild,
+                        original.data(),
+                        threads,
+                        QGInitialization::PiPNN,
+                        42,
+                        cache
+                    );
+                    builder.build();
+                    const auto built_rows = QGConstructionTestAccess::rows(graph);
+                    const auto edges = QGConstructionTestAccess::neighbor_ids(graph);
+
+                    // Re-encoding the built vectors reproduces the built rows.
+                    builder.refresh(original.data());
+                    EXPECT_EQ(QGConstructionTestAccess::rows(graph), built_rows);
+
+                    builder.refresh(moved.data());
+                    EXPECT_EQ(QGConstructionTestAccess::neighbor_ids(graph), edges);
+                    const auto stored = QGConstructionTestAccess::codes(graph);
+                    ASSERT_EQ(stored.size(), moved.size() * sizeof(float));
+                    EXPECT_EQ(std::memcmp(stored.data(), moved.data(), stored.size()), 0);
+                    EXPECT_NE(QGConstructionTestAccess::rows(graph), built_rows);
+                    EXPECT_EQ(graph.num_points(), kCount);
+
+                    builder.refresh(original.data());
+                    EXPECT_EQ(QGConstructionTestAccess::rows(graph), built_rows);
+                }
+            }
+        }
+    }
+}
+
+TEST(QgConstructionTest, RefreshRejectsUnbuiltQuantizedAndInvalidInput) {
+    constexpr size_t kCount = 41;
+    constexpr size_t kDim = 65;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kCount * kDim);
+    std::generate(data.begin(), data.end(), [&] { return normal(rng); });
+
+    QuantizedGraph<float> graph(
+        kCount, kDim, 32, METRIC_L2, RotatorType::FhtKacRotator, 0, 42
+    );
+    QGBuilder builder(graph, 40, data.data(), 1, QGInitialization::PiPNN, 42);
+    EXPECT_THROW(builder.refresh(data.data()), std::logic_error);
+    builder.build();
+    const auto built_rows = QGConstructionTestAccess::rows(graph);
+
+    EXPECT_THROW(builder.refresh(nullptr), std::invalid_argument);
+    std::vector<float> invalid = data;
+    invalid[3] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_THROW(builder.refresh(invalid.data()), std::invalid_argument);
+    // Rejected input leaves the built graph unchanged and searchable.
+    EXPECT_EQ(QGConstructionTestAccess::rows(graph), built_rows);
+    EXPECT_EQ(graph.num_points(), kCount);
+
+    QuantizedGraph<float> quantized(
+        kCount, kDim, 32, METRIC_L2, RotatorType::FhtKacRotator, 4, 42
+    );
+    QGBuilder quantized_builder(quantized, 40, data.data(), 1, QGInitialization::PiPNN, 42);
+    quantized_builder.build();
+    EXPECT_THROW(quantized_builder.refresh(data.data()), std::logic_error);
 }
 
 TEST(QgCompatibilityTest, SupportsExplicitAndDeducedFloatTypes) {
