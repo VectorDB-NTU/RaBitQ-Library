@@ -207,7 +207,8 @@ the vectors in a seeded random order, in mini-batches. Before every mini-batch
 (by default; see `max_rebuild_gap`) the raw-vector centroid graph is rebuilt and searched for each vector's nearest
 and second-nearest centroids, without search hints. Each centroid then moves
 toward its mini-batch mean, weighted by its batch count against an
-exponentially decaying mass. Every fifth mini-batch, cost-based revival (the
+exponentially decaying mass. Every fifth mini-batch (by default; see
+`max_rebuild_gap`), cost-based revival (the
 Faiss default) moves centroids that cost little to remove: those whose removal
 cost, a decaying average of each vector's extra squared distance to its second
 centroid, is at most zero or below 0.3 times the median. The cheapest move

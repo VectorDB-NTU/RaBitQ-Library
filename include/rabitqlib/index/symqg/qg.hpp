@@ -117,6 +117,9 @@ class QuantizedGraph<float> {
     size_t record_bytes_ = 0;  // length of entire row
     size_t default_ef_search_ = 0;
     bool ready_ = false;
+    // Identifies the QGBuilder build that wrote the current rows; 0 after load. Not
+    // persisted.
+    uint64_t build_token_ = 0;
     uint32_t seed_ = 42;
     bool seed_known_ = false;  // false for files that do not record the seed
     // Construction settings a builder records; unknown (0 and no value) otherwise.

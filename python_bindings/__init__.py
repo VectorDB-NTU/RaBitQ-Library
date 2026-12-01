@@ -252,8 +252,9 @@ class QGEMeans(_KMeans):
     centroids and searched for each vector's nearest centroid. With
     max_rebuild_gap above 1, rebuilds after the first quarter of the run are
     spaced up to that many mini-batches apart; in between, the graph keeps its
-    edges and moves its vertices to the current centroids, and revival waits
-    for the next rebuild or the end of training. Centroids then
+    edges and moves its vertices to the current centroids, and a due revival
+    waits for the mini-batch before the next rebuild, or the last one;
+    several may run as one. Centroids then
     take the e-means mass-weighted step, and centroids that cost little to remove
     periodically split the centroids with the longest axes. The step size follows the
     e-means law and a cosine schedule, and the last iteration's means become the
@@ -339,7 +340,7 @@ class QGEMeans(_KMeans):
 
     @property
     def iteration_stats(self):
-        """Per-iteration statistics, or None before training: obj sums the mini-batch assignment distances, shift is the squared centroid displacement over the iteration and nsplit counts revived centroids."""
+        """Per-iteration statistics, or None before training: obj sums the mini-batch assignment distances, shift is the squared centroid displacement over the iteration and nsplit counts revived centroids; with max_rebuild_gap above 1 a waiting revival is counted in the iteration that runs it."""
         return super().iteration_stats
 
 

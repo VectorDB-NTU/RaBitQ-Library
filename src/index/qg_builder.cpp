@@ -32,6 +32,10 @@
 
 namespace rabitqlib::symqg {
 
+namespace {
+std::atomic<uint64_t> last_build_token{0};
+}  // namespace
+
 QGBuilder::BuildQuery::BuildQuery(
     const QuantizedGraph<float>& graph, const BuildCache* cache
 )
@@ -106,10 +110,18 @@ QGBuilder::QGBuilder(
           cache_vectors
       ) {}
 
+void QGBuilder::check_graph_storage() const {
+    // A moved-from graph keeps its flags and token but no rows or rotator.
+    if (qg_.rotator_ == nullptr) {
+        throw std::logic_error("QuantizedGraph builder's graph was moved from");
+    }
+}
+
 void QGBuilder::reset(const float* data) {
     if (data == nullptr) {
         throw std::invalid_argument("QuantizedGraph build data must not be null");
     }
+    check_graph_storage();
     check_coordinates(data, num_points_ * dim_, dim_, "QuantizedGraph build data");
     // The graph keeps its own copy of the vectors, so the normalized rows can go
     // when reset returns.
@@ -126,6 +138,7 @@ void QGBuilder::reset(const float* data) {
     } else {
         initialize_storage(data);
         random_init();
+        state_failed_ = false;
     }
 }
 
@@ -133,8 +146,18 @@ void QGBuilder::refresh(const float* data) {
     if (data == nullptr) {
         throw std::invalid_argument("QuantizedGraph build data must not be null");
     }
+    check_graph_storage();
     if (!qg_.ready_) {
-        throw std::logic_error("QuantizedGraph refresh requires a built graph");
+        throw std::logic_error(
+            "QuantizedGraph refresh requires a ready graph; call build() or reset()"
+        );
+    }
+    // degrees_ and the cache describe only rows this builder wrote; a load or another
+    // builder's build replaces them.
+    if (build_token_ == 0 || qg_.build_token_ != build_token_) {
+        throw std::logic_error(
+            "QuantizedGraph refresh requires a graph built by this builder"
+        );
     }
     if (qg_.is_quantized()) {
         throw std::logic_error("QuantizedGraph refresh requires a raw-vector graph");
@@ -145,8 +168,20 @@ void QGBuilder::refresh(const float* data) {
         normalized = index_detail::normalized_rows(data, num_points_, dim_, num_workers_);
         data = normalized.data();
     }
+    state_failed_ = true;  // cleared on success; state changes from here on
     qg_.ready_ = false;
+    // Pending scores were measured at the old positions; a later pass rescores the
+    // kept edges from the rows instead.
+    for (CandidateList& pending : new_neighbors_) {
+        pending.clear();
+    }
     qg_.copy_vectors(data, num_workers_);
+    // As in initialize_storage: start searches from the vertex nearest the mean.
+    const std::vector<float> centroid =
+        compute_centroid(data, num_points_, dim_, num_workers_);
+    qg_.set_ep(
+        exact_nn(data, centroid.data(), num_points_, dim_, num_workers_, qg_.raw_dist_func_)
+    );
     const size_t padded_dim = qg_.padded_dim_;
     index_detail::ParallelException failure;
     if (cache_) {
@@ -185,6 +220,7 @@ void QGBuilder::refresh(const float* data) {
         } catch (...) { failure.capture(); }
     }
     failure.rethrow();
+    state_failed_ = false;
     qg_.ready_ = true;
 }
 
@@ -241,6 +277,7 @@ void QGBuilder::initialize_seed(
         }
     }
     failure.rethrow();
+    state_failed_ = false;
 }
 
 void QGBuilder::refine() { run_passes(1); }
@@ -285,12 +322,26 @@ float QGBuilder::avg_degree() const {
 }
 
 void QGBuilder::run_passes(size_t num_iter) {
+    check_graph_storage();
+    if (state_failed_) {
+        throw std::logic_error(
+            "QuantizedGraph build after a failed reset or refresh requires reset()"
+        );
+    }
+    // Rows from a load or another builder do not match this builder's state.
+    if (build_token_ != 0 && qg_.build_token_ != build_token_) {
+        throw std::logic_error(
+            "QuantizedGraph build requires reset() after a load or another build"
+        );
+    }
     qg_.ready_ = false;
     // Entry points guarantee a positive count; only the last pass completes degrees.
     for (size_t i = 1; i < num_iter; ++i) {
         run_pass(/*final_pass=*/false);
     }
     run_pass(/*final_pass=*/true);
+    build_token_ = ++last_build_token;
+    qg_.build_token_ = build_token_;
     qg_.ready_ = true;
 }
 
@@ -340,6 +391,12 @@ void QGBuilder::initialize_storage(const float* data) {
     if (data == nullptr) {
         throw std::invalid_argument("QuantizedGraph build data must not be null");
     }
+    // Invalidate the old graph before anything below can throw, so a failed reset
+    // never leaves stale degrees behind a ready graph; reset() clears the flag.
+    state_failed_ = true;
+    qg_.ready_ = false;
+    build_token_ = 0;
+    qg_.build_token_ = 0;
     // Allocate refinement scratch after PiPNN releases its dense workspace.
     // Clear old graph-dependent state on reset while retaining vector capacities.
     new_neighbors_.resize(num_points_);
@@ -359,7 +416,6 @@ void QGBuilder::initialize_storage(const float* data) {
     degrees_.assign(num_points_, max_degree_);
     std::vector<float> centroid = compute_centroid(data, num_points_, dim_, num_workers_);
 
-    qg_.ready_ = false;
     qg_.set_quantization_centroid(centroid.data());
     qg_.copy_vectors(data, num_workers_);
 
