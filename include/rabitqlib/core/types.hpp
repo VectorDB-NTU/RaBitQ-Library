@@ -4,7 +4,7 @@
 
 namespace rabitqlib {
 enum ScalarQuantizerType : uint8_t { RECONSTRUCTION, UNBIASED_ESTIMATION, PLAIN };
-enum class RotatorType : uint8_t { MatrixRotator, FhtKacRotator };
+enum class RotatorType : uint8_t { MatrixRotator, FhtKacRotator, FhtBlockRotator };
 
 namespace quant {
 struct RabitqConfig {

@@ -142,8 +142,8 @@ TEST(SymqgIndexTest, ConstructorRejectsInvalidSettings) {
         expect_error<std::invalid_argument>([&] { SymqgIndex(dim, settings); }, message);
     };
     const auto keep = [](SymqgOptions&) {};
-    invalid(63, keep, "Unsupported dimension for FhtKacRotator");
-    invalid(65537, keep, "Unsupported dimension for FhtKacRotator");
+    invalid(63, keep, "Unsupported dimension for FhtBlockRotator");
+    invalid(65537, keep, "Unsupported dimension for FhtBlockRotator");
     for (size_t bad : {size_t{0}, size_t{48}}) {
         invalid(
             kDim,
@@ -177,7 +177,7 @@ TEST(SymqgIndexTest, ConstructorRejectsInvalidSettings) {
     several.nbits = 16;
     several.ef_construction = 0;
     expect_error<std::invalid_argument>(
-        [&] { SymqgIndex(10, several); }, "Unsupported dimension for FhtKacRotator"
+        [&] { SymqgIndex(10, several); }, "Unsupported dimension for FhtBlockRotator"
     );
     expect_error<std::invalid_argument>(
         [&] { SymqgIndex(kDim, several); }, "max_degree must be a positive multiple of 32"
@@ -228,7 +228,7 @@ TEST(SymqgIndexTest, AddBuildsTheGraphWithTheConstructorSettings) {
             kDim,
             settings.max_degree,
             settings.metric,
-            RotatorType::FhtKacRotator,
+            RotatorType::FhtBlockRotator,
             settings.nbits == 32 ? 0 : settings.nbits,
             *settings.seed
         );

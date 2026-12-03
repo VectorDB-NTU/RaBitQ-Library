@@ -261,14 +261,14 @@ def test_code_only_build_saves_the_specified_layout(bits, metric, tmp_path):
     index.save(str(path))
     payload = path.read_bytes()
     assert payload[:8] == format2_file.MAGIC
-    # Format-2 sections: the FHT/Kac rotator blob, the centroid, and per vertex its
+    # Format-2 sections: the FHT/block rotator blob, the centroid, and per vertex its
     # single-code record, neighbor batches and neighbor IDs.
     padded = 96
     assert format2_file.padded_dim(payload) == padded
     row_bytes = padded * bits // 8 + 8 + padded * 4 + 256 + 128
     sizes = {kind: size for kind, (_, size) in format2_file.sections(payload).items()}
     assert sizes == {
-        format2_file.ROTATOR: 64 + padded // 2,
+        format2_file.ROTATOR: 64 + 3 * padded // 8,
         format2_file.QG_PARAMS: 32,
         format2_file.QG_CENTROID: padded * 4,
         format2_file.QG_RECORDS: 65 * row_bytes,

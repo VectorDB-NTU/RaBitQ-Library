@@ -169,7 +169,8 @@ void QuantizedGraph<float>::validate_configuration() const {
         throw std::invalid_argument("QuantizedGraph dimension must be positive");
     }
     if (rotator_type_ != RotatorType::MatrixRotator &&
-        rotator_type_ != RotatorType::FhtKacRotator) {
+        rotator_type_ != RotatorType::FhtKacRotator &&
+        rotator_type_ != RotatorType::FhtBlockRotator) {
         throw std::invalid_argument("QuantizedGraph rotator type is invalid");
     }
     if (max_degree_ == 0 || max_degree_ % fastscan::kBatchSize != 0) {
@@ -578,6 +579,10 @@ void QuantizedGraph<float>::load(const char* filename) {
         loaded.validate_configuration();
     } catch (const std::invalid_argument& error) {
         throw FormatError(error.what());  // stored settings that do not fit
+    }
+    // These layouts predate FHT/block rotation.
+    if (loaded.rotator_type_ == RotatorType::FhtBlockRotator) {
+        throw FormatError("QuantizedGraph rotator type is invalid");
     }
     if (stored_padded_dim < loaded.dim_ || stored_padded_dim % 32 != 0) {
         throw FormatError("QuantizedGraph file has an invalid padded dimension");

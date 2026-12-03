@@ -351,10 +351,11 @@ def check_paths(
 
 
 def check_quant(x: npt.NDArray[np.float32]) -> None:
-    rotator = quant.Rotator(64, method="fht_kac", seed=0)
+    rotator = quant.Rotator(64, method="fht_block", seed=0)
+    quant.Rotator(64, method="fht_kac")
     assert_type(rotator.padded_dim, int)
     assert_type(rotator.seed, int | None)
-    assert_type(rotator.method, Literal["fht_kac", "matrix"])
+    assert_type(rotator.method, Literal["fht_block", "fht_kac", "matrix"])
     residuals = rotator.rotate(x, num_threads=1)
     assert_type(residuals, npt.NDArray[np.float32])
     assert_type(quant.Rotator.from_bytes(rotator.to_bytes()), quant.Rotator)

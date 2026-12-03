@@ -244,7 +244,10 @@ TEST(IvfSearchTest, RawRerankingUsesOriginalCoordinates) {
         data[i] = static_cast<float>(i % 71) / 71.0F;
     }
     for (auto metric : {METRIC_L2, METRIC_IP}) {
-        for (auto rotator : {RotatorType::FhtKacRotator, RotatorType::MatrixRotator}) {
+        for (auto rotator :
+             {RotatorType::FhtBlockRotator,
+              RotatorType::FhtKacRotator,
+              RotatorType::MatrixRotator}) {
             IVF index(kCount, kDim, 1, 32, metric, rotator);
             EXPECT_EQ(index.nbits(), 32);
             index.construct(data.data(), centroid.data(), clusters.data(), false, 1);
@@ -443,7 +446,10 @@ TEST(IvfPersistenceTest, ReloadsRawAndQuantizedStorage) {
     const rabitq_test::TempFile path_file("rabitq_ivf_storage.index");
     const std::string& path = path_file.path();
     IVF loaded;
-    for (auto rotator : {RotatorType::FhtKacRotator, RotatorType::MatrixRotator}) {
+    for (auto rotator :
+         {RotatorType::FhtBlockRotator,
+          RotatorType::FhtKacRotator,
+          RotatorType::MatrixRotator}) {
         for (size_t bits : {32UL, 1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL}) {
             IVF index(kCount, kDim, 1, bits, METRIC_L2, rotator);
             index.construct(data.data(), centroid.data(), clusters.data(), false, 1);
@@ -1177,7 +1183,10 @@ TEST(IvfConstructionTest, RebuildMatchesIncrementalEncodingWithSkewedClustersAnd
     const rabitq_test::TempFile path_file("rabitq_ivf_rebuild.index");
     const std::string& path = path_file.path();
     for (auto metric : {METRIC_L2, METRIC_IP}) {
-        for (auto rotation : {RotatorType::FhtKacRotator, RotatorType::MatrixRotator}) {
+        for (auto rotation :
+             {RotatorType::FhtBlockRotator,
+              RotatorType::FhtKacRotator,
+              RotatorType::MatrixRotator}) {
             for (size_t bits : {1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL, 32UL}) {
                 SCOPED_TRACE(
                     ::testing::Message() << "bits=" << bits << " metric=" << metric
@@ -1816,7 +1825,10 @@ TEST(IvfTrainTest, SetCentroidsAndAddMatchConstructByteForByte) {
             IvfTestAccess::rotator(constructed)
                 .reset(
                     choose_rotator<float>(
-                        kDynDim, RotatorType::FhtKacRotator, constructed.padded_dim(), kSeed
+                        kDynDim,
+                        RotatorType::FhtBlockRotator,
+                        constructed.padded_dim(),
+                        kSeed
                     )
                 );
             IvfTestAccess::seed(constructed) = kSeed;

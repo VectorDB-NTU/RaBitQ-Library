@@ -38,7 +38,7 @@ SymqgIndex::SymqgIndex(size_t dim, const SymqgOptions& options)
     validate_metric_type(index_detail::stored_metric(options.metric));
     // Checked now; the graph is created only on add.
     if (dim < 64 || dim > rotator_impl::FhtKacRotator::kMaxDim) {
-        throw std::invalid_argument("Unsupported dimension for FhtKacRotator");
+        throw std::invalid_argument("Unsupported dimension for FhtBlockRotator");
     }
     if (options.max_degree == 0 || options.max_degree % fastscan::kBatchSize != 0) {
         throw std::invalid_argument("max_degree must be a positive multiple of 32");
@@ -107,7 +107,7 @@ Id SymqgIndex::add(const float* data, size_t num_points, size_t num_threads) {
         dim_,
         max_degree_,
         metric_,
-        RotatorType::FhtKacRotator,
+        RotatorType::FhtBlockRotator,
         graph_bits(nbits_),
         seed
     );

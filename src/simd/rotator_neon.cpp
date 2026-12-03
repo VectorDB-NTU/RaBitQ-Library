@@ -6,6 +6,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "fht_block_kernels.hpp"
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
 
 namespace rabitqlib::simd {
@@ -76,6 +77,11 @@ void rescale(float* data, size_t dim, float factor) {
     for (size_t i = 0; i < dim; i += 4) {
         vst1q_f32(data + i, vmulq_f32(vld1q_f32(data + i), scale));
     }
+}
+
+void fht_normalized(float* data, size_t len, float factor) {
+    fht(data, len);
+    rescale(data, len, factor);
 }
 }  // namespace
 
@@ -148,5 +154,19 @@ void fht_rotate_neon(
     if (padded_dim != trunc_dim) {
         rescale(rotated_data, padded_dim, 0.25F);
     }
+}
+
+void fht_block_rotate_neon(
+    const float* data,
+    float* rotated_data,
+    size_t dim,
+    size_t padded_dim,
+    size_t stride,
+    const uint8_t* flip,
+    float* scratch
+) {
+    fht_block_rotate_impl<flip_sign_neon, fht_normalized>(
+        data, rotated_data, dim, padded_dim, stride, flip, scratch
+    );
 }
 }  // namespace rabitqlib::simd

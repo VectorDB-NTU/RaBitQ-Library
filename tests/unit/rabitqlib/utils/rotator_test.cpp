@@ -9,6 +9,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -24,12 +25,13 @@ class RotatorTest : public ::testing::Test {
     size_t dim = 128;
 };
 
-// Test that FhtKacRotator is chosen by default
+// Test that FhtBlockRotator is chosen by default
 TEST_F(RotatorTest, DefaultRotatorType) {
     std::unique_ptr<Rotator<float>> rotator(choose_rotator<float>(dim));
     ASSERT_NE(rotator, nullptr);
+    EXPECT_NE(dynamic_cast<rotator_impl::FhtBlockRotator*>(rotator.get()), nullptr);
 
-    // FhtKacRotator pads to multiple of 32
+    // FhtBlockRotator pads to multiple of 32
     size_t padded_dim = rotator->size();
     EXPECT_EQ(padded_dim % 32, 0);
     EXPECT_GE(padded_dim, dim);
@@ -516,7 +518,9 @@ TEST(FhtNeonTest, MatchesSavedScalarRotationInPlaceAndWithExtraPadding) {
                 1.0F / std::sqrt(static_cast<float>(trunc)),
                 flip.data()
             );
-            rotator_impl::FhtKacRotator rotator(dim, padded);
+            // Restore saved signs through the loading constructor, which also accepts
+            // padding past twice the transform window that new rotators refuse.
+            rotator_impl::FhtKacRotator rotator(dim, padded, rotator_impl::AllocateOnly{});
             rotator.load(reinterpret_cast<const char*>(flip.data()));
             for (size_t offset : {0U, 1U}) {
                 std::vector<float> actual(padded + 2, 12345);
@@ -767,4 +771,300 @@ TEST(MatrixRotatorFactoryTest, DoublePreservesNormAndRejectsFloatOnlyRotation) {
     } catch (const std::invalid_argument& error) {
         EXPECT_STREQ(error.what(), "FhtKacRotator only supports float");
     }
+}
+
+namespace {
+
+uint64_t fnv1a(const void* data, size_t size) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (size_t i = 0; i < size; ++i) {
+        hash ^= static_cast<const uint8_t*>(data)[i];
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+// FHT/block rotation written from docs/formats.md (rotator method 3), independently of
+// the library kernels. Butterflies, scaling and gathers follow the specified order, so
+// every backend must match it bit for bit.
+std::vector<float> fht_block_reference(
+    const float* input, size_t dim, size_t padded, const uint8_t* flip
+) {
+    size_t stride = (padded * 618034 / 1000000) | 1U;
+    while (std::gcd(stride, padded) != 1) {
+        stride += 2;
+    }
+    std::vector<float> x(padded, 0.0F), next(padded);
+    std::copy(input, input + dim, x.begin());
+    for (size_t round = 0; round < 3; ++round) {
+        for (size_t i = 0; i < padded; ++i) {
+            if ((flip[(round * padded / 8) + (i / 8)] >> (i % 8)) & 1U) {
+                x[i] = -x[i];
+            }
+        }
+        size_t offset = 0;
+        for (size_t block = 65536; block >= 32; block /= 2) {
+            if ((padded & block) == 0) {
+                continue;
+            }
+            for (size_t width = 1; width < block; width *= 2) {
+                for (size_t start = 0; start < block; start += 2 * width) {
+                    for (size_t i = 0; i < width; ++i) {
+                        float& a = x[offset + start + i];
+                        float& b = x[offset + start + i + width];
+                        const float sum = a + b, difference = a - b;
+                        a = sum;
+                        b = difference;
+                    }
+                }
+            }
+            const float factor = 1.0F / std::sqrt(static_cast<float>(block));
+            for (size_t i = 0; i < block; ++i) {
+                x[offset + i] *= factor;
+            }
+            offset += block;
+        }
+        if (round < 2) {
+            for (size_t i = 0; i < padded; ++i) {
+                next[i] = x[(i * stride) % padded];
+            }
+            x.swap(next);
+        }
+    }
+    return x;
+}
+
+std::vector<decltype(&simd::fht_block_rotate_generic)> fht_block_backends() {
+    std::vector<decltype(&simd::fht_block_rotate_generic)> backends{
+        simd::fht_block_rotate_generic};
+#if defined(__x86_64__) || defined(_M_X64)
+    if (cpu::has_avx2()) {
+        backends.push_back(simd::fht_block_rotate_avx2);
+    }
+    if (cpu::has_avx512_core()) {
+        backends.push_back(simd::fht_block_rotate_avx512);
+    }
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+    if (cpu::has_neon()) {
+        backends.push_back(simd::fht_block_rotate_neon);
+    }
+#endif
+    return backends;
+}
+
+}  // namespace
+
+// Hashes computed with an independent NumPy implementation of docs/formats.md: the seed-42
+// sign bytes and the rotation of an exactly representable input.
+TEST(FhtBlockRotatorTest, MatchesFrozenReferenceRotations) {
+    struct Golden {
+        size_t dim;
+        size_t padded_dim;
+        uint64_t signs_fnv1a;
+        uint64_t output_fnv1a;
+    };
+    const std::array<Golden, 7> goldens{{
+        {64, 64, 0x8ba4eb7f7055982aULL, 0x488ec0290379df2bULL},
+        {70, 96, 0x584aff693e8ee659ULL, 0x10d3c24a22c179afULL},
+        {100, 128, 0xd9e9cf1fc973e865ULL, 0xdeda25ddb5b683b2ULL},
+        {420, 448, 0x2c24fb3011267d87ULL, 0xbe470390b9940196ULL},
+        {768, 768, 0xf7d277f7e5c21ce6ULL, 0x607b52d7846081a8ULL},
+        {1000, 1024, 0x31d5343b7828f931ULL, 0xb086297bc1b7caf3ULL},
+        {3000, 3008, 0x58a2a35911979959ULL, 0x66b0fd1c57026f78ULL},
+    }};
+    for (const Golden& golden : goldens) {
+        SCOPED_TRACE(golden.dim);
+        rotator_impl::FhtBlockRotator rotator(golden.dim, golden.padded_dim, 42);
+        const std::vector<char> state = rotator_state(rotator);
+        ASSERT_EQ(state.size(), 3 * golden.padded_dim / 8);
+        EXPECT_EQ(fnv1a(state.data(), state.size()), golden.signs_fnv1a);
+        std::vector<float> input(golden.dim), output(golden.padded_dim);
+        for (size_t i = 0; i < golden.dim; ++i) {
+            input[i] = static_cast<float>(static_cast<int>((i * 37) % 101) - 50) / 16.0F;
+        }
+        rotator.rotate(input.data(), output.data());
+        EXPECT_EQ(fnv1a(output.data(), sizeof(float) * output.size()), golden.output_fnv1a);
+    }
+}
+
+TEST(FhtBlockDispatchTest, BackendsMatchScalarReferenceBitwise) {
+    const auto backends = fht_block_backends();
+    for (size_t dim :
+         {64U,  65U,   95U,   96U,   100U,  127U,  128U,  129U,   420U,   768U,
+          960U, 1000U, 1024U, 1056U, 2049U, 3000U, 4095U, 16385U, 65504U, 65536U}) {
+        SCOPED_TRACE(dim);
+        for (size_t multiple : {32U, 64U}) {
+            const size_t padded = (dim + multiple - 1) / multiple * multiple;
+            if (padded > 65536) {
+                continue;
+            }
+            SCOPED_TRACE(padded);
+            const size_t stride = rotator_impl::FhtBlockRotator::permutation_stride(padded);
+            std::vector<uint8_t> flip(3 * padded / 8);
+            for (size_t i = 0; i < flip.size(); ++i) {
+                flip[i] = static_cast<uint8_t>(i * 73 + 13);
+            }
+            // Offset by one float so that no buffer is 32-byte aligned.
+            std::vector<float> data(dim + 1);
+            for (size_t i = 0; i < dim; ++i) {
+                data[i + 1] = std::sin(static_cast<float>(i) * 0.13F);
+            }
+            const std::vector<float> expected =
+                fht_block_reference(data.data() + 1, dim, padded, flip.data());
+            std::vector<float> scratch(padded + 1);
+            for (auto backend : backends) {
+                std::vector<float> actual(padded + 2, 12345);
+                backend(
+                    data.data() + 1,
+                    actual.data() + 1,
+                    dim,
+                    padded,
+                    stride,
+                    flip.data(),
+                    scratch.data() + 1
+                );
+                EXPECT_TRUE(
+                    std::equal(expected.begin(), expected.end(), actual.begin() + 1)
+                );
+                EXPECT_EQ(actual.front(), 12345);
+                EXPECT_EQ(actual.back(), 12345);
+                // In place: the input occupies the start of the output.
+                std::vector<float> in_place(padded + 2, 12345);
+                std::copy(data.begin() + 1, data.end(), in_place.begin() + 1);
+                backend(
+                    in_place.data() + 1,
+                    in_place.data() + 1,
+                    dim,
+                    padded,
+                    stride,
+                    flip.data(),
+                    scratch.data() + 1
+                );
+                EXPECT_TRUE(
+                    std::equal(expected.begin(), expected.end(), in_place.begin() + 1)
+                );
+                EXPECT_EQ(in_place.back(), 12345);
+            }
+            std::vector<float> dispatched(padded);
+            simd::fht_block_rotate(
+                data.data() + 1, dispatched.data(), dim, padded, stride, flip.data()
+            );
+            EXPECT_EQ(dispatched, expected);
+        }
+    }
+}
+
+TEST(FhtBlockRotatorTest, IsOrthonormal) {
+    for (size_t padded : {64U, 96U, 448U, 960U, 1024U}) {
+        SCOPED_TRACE(padded);
+        rotator_impl::FhtBlockRotator rotator(padded, padded, 5);
+        // Row i of rows is the image of basis vector i.
+        std::vector<double> rows(padded * padded);
+        std::vector<float> basis(padded, 0.0F), image(padded);
+        for (size_t i = 0; i < padded; ++i) {
+            basis[i] = 1.0F;
+            rotator.rotate(basis.data(), image.data());
+            basis[i] = 0.0F;
+            std::copy(image.begin(), image.end(), rows.begin() + (i * padded));
+        }
+        double max_error = 0;
+        for (size_t i = 0; i < padded; ++i) {
+            for (size_t j = i; j < padded; ++j) {
+                double dot = 0;
+                for (size_t k = 0; k < padded; ++k) {
+                    dot += rows[(i * padded) + k] * rows[(j * padded) + k];
+                }
+                max_error = std::max(max_error, std::abs(dot - (i == j ? 1.0 : 0.0)));
+            }
+        }
+        EXPECT_LT(max_error, 1e-5);
+    }
+}
+
+// Every basis vector spreads like under a random rotation (largest padded * R_ij^2 about
+// 26 to 31 for a Haar rotation at these sizes). FHT/Kac leaves spikes of 59 to 147 here,
+// and transforms that skip mixing the blocks keep each input inside its own block.
+TEST(FhtBlockRotatorTest, SpreadsEveryCoordinateOverAllBlocks) {
+    for (size_t padded : {448U, 768U, 960U, 1536U}) {
+        SCOPED_TRACE(padded);
+        for (uint32_t seed : {1U, 2U}) {
+            rotator_impl::FhtBlockRotator rotator(padded, padded, seed);
+            const size_t first_block = size_t{1} << floor_log2(padded);
+            std::vector<float> basis(padded, 0.0F), image(padded);
+            double max_entry = 0, max_share_error = 0;
+            for (size_t i = 0; i < padded; ++i) {
+                basis[i] = 1.0F;
+                rotator.rotate(basis.data(), image.data());
+                basis[i] = 0.0F;
+                double first_share = 0;
+                for (size_t j = 0; j < padded; ++j) {
+                    const double energy = static_cast<double>(image[j]) * image[j];
+                    max_entry = std::max(max_entry, energy * static_cast<double>(padded));
+                    if (j < first_block) {
+                        first_share += energy;
+                    }
+                }
+                max_share_error = std::max(
+                    max_share_error,
+                    std::abs(first_share - (static_cast<double>(first_block) / padded))
+                );
+            }
+            EXPECT_LT(max_entry, 50.0);
+            EXPECT_LT(max_share_error, 0.15);
+        }
+    }
+}
+
+TEST(FhtBlockRotatorTest, SavedRotationRoundTripsAndRejectsBadDimensions) {
+    rotator_impl::FhtBlockRotator rotator(420, 448, 9);
+    std::unique_ptr<Rotator<float>> loaded =
+        rotator_impl::make_rotator_for_loading(420, RotatorType::FhtBlockRotator, 448);
+    ASSERT_EQ(loaded->dump_bytes(), 3 * 448 / 8);
+    loaded->load(rotator_state(rotator).data());
+    std::vector<float> input(420), expected(448), actual(448);
+    for (size_t i = 0; i < input.size(); ++i) {
+        input[i] = std::cos(static_cast<float>(i));
+    }
+    rotator.rotate(input.data(), expected.data());
+    loaded->rotate(input.data(), actual.data());
+    EXPECT_EQ(actual, expected);
+
+    rotator_impl::FhtBlockRotator copy(64, 64, 1);
+    copy = rotator;
+    EXPECT_EQ(copy.size(), 448U);
+    copy.rotate(input.data(), actual.data());
+    EXPECT_EQ(actual, expected);
+
+    for (const auto& [dim, padded] : std::vector<std::pair<size_t, size_t>>{
+             {63, 64}, {64, 48}, {65, 80}, {100, 96}, {65536, 65568}}) {
+        SCOPED_TRACE(dim);
+        EXPECT_THROW((rotator_impl::FhtBlockRotator(dim, padded)), std::invalid_argument);
+    }
+    try {
+        std::unique_ptr<Rotator<double>> rejected(
+            choose_rotator<double>(128, RotatorType::FhtBlockRotator)
+        );
+        FAIL() << "double FHT/block must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "FhtBlockRotator only supports float");
+    }
+}
+
+// Padding past twice the FHT/Kac window leaves coordinates untransformed. New rotators
+// reject it; saved ones still load.
+TEST(FhtRotatorTest, RejectsPaddingPastTwiceTheWindowButLoadsIt) {
+    EXPECT_NO_THROW((rotator_impl::FhtKacRotator(768, 1024, 1)));
+    EXPECT_NO_THROW((rotator_impl::FhtKacRotator(65, 128, 1)));
+    EXPECT_THROW((rotator_impl::FhtKacRotator(768, 1056, 1)), std::invalid_argument);
+    EXPECT_THROW((rotator_impl::FhtKacRotator(64, 160, 1)), std::invalid_argument);
+    EXPECT_THROW(
+        (std::unique_ptr<Rotator<float>>(
+            choose_rotator<float>(768, RotatorType::FhtKacRotator, 2048, 1)
+        )),
+        std::invalid_argument
+    );
+    std::unique_ptr<Rotator<float>> loaded =
+        rotator_impl::make_rotator_for_loading(768, RotatorType::FhtKacRotator, 2048);
+    EXPECT_EQ(loaded->size(), 2048U);
 }

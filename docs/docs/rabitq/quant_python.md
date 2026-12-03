@@ -29,7 +29,7 @@ q = rot.rotate(query[None])[0]
 c = x.mean(axis=0)                            # a centroid in the working space
 ```
 
-A seeded `"fht_kac"` rotation (the default, for 64 dimensions and up) is identical on every platform. A `"matrix"` rotation drawn from a seed is reproducible only with the same standard library and build, so persist rotators with `to_bytes()` and load them with `Rotator.from_bytes(data)`. Rotators also pickle.
+A seeded FHT rotation, `"fht_block"` (the default) or the earlier `"fht_kac"`, both for 64 dimensions and up, is identical on every platform. A `"matrix"` rotation drawn from a seed is reproducible only with the same standard library and build, so persist rotators with `to_bytes()` and load them with `Rotator.from_bytes(data)`. Rotators also pickle.
 
 ## Encoding
 
@@ -127,6 +127,6 @@ The layouts are specified in [`docs/formats.md`](https://github.com/VectorDB-NTU
 | `quant.FACTORS_VERSION` | `FACTORS_DTYPE`, `ESTIMATE_DTYPE` and `QUERY_TERMS_DTYPE` |
 | `quant.FASTSCAN_BLOCKS_VERSION` | `pack_fastscan_blocks` output |
 
-`Rotator.to_bytes()` writes a self-describing blob with a magic, a kind, a version and a CRC-32. A change to any layout is a new version, never an edit of an existing one, and golden files in the test suite freeze each version. While the module is provisional, a release may stop reading an old version; reading it then raises `FormatError`. A promise that every released version stays readable comes with stabilisation.
+`Rotator.to_bytes()` writes a self-describing blob with a magic, a kind, a version and a CRC-32. A change to any layout is a new version, never an edit of an existing one, and golden files in the test suite freeze each version. A version may gain a value of a field that its readers reject when unknown, such as a new rotator method: an older release then refuses the blob instead of misreading it. While the module is provisional, a release may stop reading an old version; reading it then raises `FormatError`. A promise that every released version stays readable comes with stabilisation.
 
-Byte layouts, rotator blobs and seeded FHT/Kac rotations are identical everywhere. Rotated values, codes, factors and distances are identical with the same wheel and CPU features, and otherwise agree within float32 rounding, because kernels are chosen at runtime by CPU.
+Byte layouts, rotator blobs and seeded FHT rotations are identical everywhere. Rotated values, codes, factors and distances are identical with the same wheel and CPU features, and otherwise agree within float32 rounding, because kernels are chosen at runtime by CPU.

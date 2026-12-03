@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "dispatch_resolver.hpp"
+#include "fht_block_scratch.hpp"
 #include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/pack_excode_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
@@ -168,6 +169,32 @@ void fht_rotate(
     );
 
     kFhtRotateFn(data, rotated_data, dim, padded_dim, trunc_dim, scale_factor, flip);
+}
+
+void fht_block_rotate(
+    const float* data,
+    float* rotated_data,
+    size_t dim,
+    size_t padded_dim,
+    size_t stride,
+    const uint8_t* flip
+) {
+    static const auto kFhtBlockRotateFn = RABITQ_RESOLVE_NEON(
+        fht_block_rotate_neon,
+        fht_block_rotate_avx512,
+        fht_block_rotate_avx2,
+        fht_block_rotate_generic
+    );
+
+    kFhtBlockRotateFn(
+        data,
+        rotated_data,
+        dim,
+        padded_dim,
+        stride,
+        flip,
+        detail::fht_block_scratch(padded_dim)
+    );
 }
 
 void flip_sign(const uint8_t* flip, float* data, size_t dim) {

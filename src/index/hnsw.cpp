@@ -107,11 +107,12 @@ HierarchicalNSW::HierarchicalNSW(
     rotator_.reset(
         choose_rotator<float>(
             dim,
-            RotatorType::FhtKacRotator,
+            RotatorType::FhtBlockRotator,
             round_up_to_multiple(dim_, 32),
             static_cast<uint32_t>(random_seed)
         )
     );
+    rotator_type_ = RotatorType::FhtBlockRotator;
     padded_dim_ = rotator_->size();
     assert(padded_dim_ % 32 == 0);
     assert(padded_dim_ >= dim_);
@@ -193,11 +194,11 @@ void HierarchicalNSW::write_file(const char* filename) const {
 
     // The rotation was drawn from the low 32 bits of the seed.
     std::vector<uint8_t> rotator(
-        rabitqlib::detail::rotator_blob_bytes(RotatorType::FhtKacRotator, dim_, padded_dim_)
+        rabitqlib::detail::rotator_blob_bytes(rotator_type_, dim_, padded_dim_)
     );
     rabitqlib::detail::encode_rotator_blob(
         *rotator_,
-        RotatorType::FhtKacRotator,
+        rotator_type_,
         dim_,
         seed_.has_value() ? std::optional<uint32_t>(static_cast<uint32_t>(*seed_))
                           : std::nullopt,
@@ -333,6 +334,7 @@ void HierarchicalNSW::load(const char* filename) {
     swap(visited_set_pool_, loaded.visited_set_pool_);
     swap(ip_func_, loaded.ip_func_);
     swap(rotator_, loaded.rotator_);
+    swap(rotator_type_, loaded.rotator_type_);
     swap(query_config_, loaded.query_config_);
     swap(raw_dist_func_, loaded.raw_dist_func_);
     swap(seed_, loaded.seed_);
@@ -412,9 +414,8 @@ void HierarchicalNSW::read_legacy(std::ifstream& input) {
     // Validate pointer-table capacity before allocating it.
     (void)checked_product(max_elements_, sizeof(LinkStorage));
     const size_t link_headers_bytes = checked_product(element_count, sizeof(uint32_t));
-    rotator_ = rotator_impl::make_rotator_for_loading(
-        dim_, RotatorType::FhtKacRotator, padded_dim_
-    );
+    rotator_type_ = RotatorType::FhtKacRotator;
+    rotator_ = rotator_impl::make_rotator_for_loading(dim_, rotator_type_, padded_dim_);
     const size_t rotator_bytes = rotator_->dump_bytes();
 
     const auto payload_start = input.tellg();
@@ -582,10 +583,11 @@ void HierarchicalNSW::read_format2(std::istream& input) {
             std::string("HNSW index file has an invalid rotator (") + error.what() + ")"
         );
     }
-    if (rotator.type != RotatorType::FhtKacRotator || rotator.dim != dim_ ||
+    if (rotator.type == RotatorType::MatrixRotator || rotator.dim != dim_ ||
         rotator.padded_dim != padded_dim_) {
         throw f2::FormatError("HNSW index file rotator does not match its dimensions");
     }
+    rotator_type_ = rotator.type;
     rotator_ = std::move(rotator.rotator);
 
     const size_t centroids_bytes = sizeof(float) * num_clusters_ * padded_dim_;

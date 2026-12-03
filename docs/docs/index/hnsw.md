@@ -80,7 +80,7 @@ For build setup, see [C++ integration](../cpp_integration.md).
 In C++, the construction settings are fields of `HnswOptions`, and `ef_search`
 and `num_threads` fields of `GraphSearchOptions`.
 
-`seed` controls graph levels and the FHT/Kac rotation (using its low 32 bits).
+`seed` controls graph levels and the FHT/block rotation (using its low 32 bits).
 With identical inputs and parameters, single-threaded construction is reproducible
 within the same build environment. A seed is drawn unless one is given, and
 `train` and `add` default to every available CPU, so **default builds are not

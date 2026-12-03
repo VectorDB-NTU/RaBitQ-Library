@@ -58,7 +58,7 @@ class RaBitQAssignment {
     uint32_t num_workers_;
     MetricType metric_type_;
     size_t padded_dim_;
-    rotator_impl::FhtKacRotator rotator_;
+    rotator_impl::FhtBlockRotator rotator_;
     std::vector<float> center_;
     std::vector<char> batch_data_;
     std::vector<BatchQuery<float>> centroid_queries_;
@@ -92,7 +92,7 @@ class RaBitQAssignment {
         , num_batches_(1 + (n - 1) / fastscan::kBatchSize)
         , num_workers_(static_cast<uint32_t>(std::min<size_t>(num_workers, num_batches_)))
         , metric_type_(cp.spherical ? METRIC_IP : METRIC_L2)
-        , padded_dim_(rotator_impl::padding_requirement(d, RotatorType::FhtKacRotator))
+        , padded_dim_(rotator_impl::padding_requirement(d, RotatorType::FhtBlockRotator))
         , rotator_(d, padded_dim_, cp.seed)
         , center_(d)
         , batch_data_(num_batches_ * QGBatchDataMap<float>::data_bytes(padded_dim_), 0)

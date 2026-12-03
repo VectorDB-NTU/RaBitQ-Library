@@ -1792,7 +1792,10 @@ TEST(QgPersistenceTest, PreservesNewAndLegacyPaddedDomains) {
     const rabitq_test::TempFile path_file("rabitq_qg_padding.index");
     const std::string& path = path_file.path();
     for (auto metric : {METRIC_L2, METRIC_IP}) {
-        for (auto rotator : {RotatorType::FhtKacRotator, RotatorType::MatrixRotator}) {
+        for (auto rotator :
+             {RotatorType::FhtBlockRotator,
+              RotatorType::FhtKacRotator,
+              RotatorType::MatrixRotator}) {
             for (size_t bits : {0U, 4U, 8U}) {
                 for (bool legacy : {false, true}) {
                     SCOPED_TRACE(::testing::Message() << bits << '/' << legacy);
@@ -1802,7 +1805,8 @@ TEST(QgPersistenceTest, PreservesNewAndLegacyPaddedDomains) {
                     EXPECT_EQ(source.padded_dim(), 96U);
                     if (legacy) {
                         // The raw and version-1 quantized file layouts are unchanged.
-                        // Recreate their original 64-padded rotation, codes, and rows.
+                        // Recreate their original 64-padded rotation, codes, and rows;
+                        // FHT/block, which they predate, checks the same padding.
                         QGConstructionTestAccess::use_legacy_padding(source);
                     }
                     QGBuilder builder(source, kDegree, data.data(), 1);

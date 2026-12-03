@@ -67,4 +67,47 @@ void fht_rotate_avx2(
     );
 }
 
+namespace {
+// stride_gather with hardware gathers; indices stay below 2 * n, so signed compares work.
+void stride_gather_avx2(
+    const float* in, float* out, size_t n, size_t stride, const uint8_t* flip
+) {
+    alignas(32) int32_t first[8];
+    for (size_t lane = 0; lane < 8; ++lane) {
+        first[lane] = static_cast<int32_t>((lane * stride) % n);
+    }
+    __m256i index = _mm256_load_si256(reinterpret_cast<const __m256i*>(first));
+    const __m256i limit = _mm256_set1_epi32(static_cast<int32_t>(n));
+    const __m256i last = _mm256_set1_epi32(static_cast<int32_t>(n - 1));
+    const __m256i step = _mm256_set1_epi32(static_cast<int32_t>((8 * stride) % n));
+    const __m256i bit_select =
+        _mm256_setr_epi32(0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80);
+    const __m256i sign = _mm256_set1_epi32(std::numeric_limits<int32_t>::min());
+    for (size_t i = 0; i < n; i += 8) {
+        const __m256i bits = _mm256_and_si256(_mm256_set1_epi32(flip[i / 8]), bit_select);
+        const __m256i flips = _mm256_and_si256(_mm256_cmpeq_epi32(bits, bit_select), sign);
+        const __m256 values = _mm256_i32gather_ps(in, index, 4);
+        _mm256_storeu_ps(out + i, _mm256_xor_ps(values, _mm256_castsi256_ps(flips)));
+        index = _mm256_add_epi32(index, step);
+        index = _mm256_sub_epi32(
+            index, _mm256_and_si256(_mm256_cmpgt_epi32(index, last), limit)
+        );
+    }
+}
+}  // namespace
+
+void fht_block_rotate_avx2(
+    const float* data,
+    float* rotated_data,
+    size_t dim,
+    size_t padded_dim,
+    size_t stride,
+    const uint8_t* flip,
+    float* scratch
+) {
+    fht_block_rotate_impl<flip_sign_avx2, fht_normalized, stride_gather_avx2>(
+        data, rotated_data, dim, padded_dim, stride, flip, scratch
+    );
+}
+
 }  // namespace rabitqlib::simd

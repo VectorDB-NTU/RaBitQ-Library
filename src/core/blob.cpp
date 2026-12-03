@@ -18,6 +18,7 @@ constexpr uint32_t kRotatorVersion = 1;
 constexpr uint32_t kSeedKnown = 1;
 constexpr uint32_t kMethodFhtKac = 1;
 constexpr uint32_t kMethodMatrix = 2;
+constexpr uint32_t kMethodFhtBlock = 3;
 constexpr uint32_t kScalarFloat32 = 1;
 constexpr uint32_t kScalarFloat64 = 2;
 constexpr size_t kMaxRotatorDim = rotator_impl::FhtKacRotator::kMaxDim;
@@ -80,9 +81,11 @@ void check_dimensions(RotatorType type, size_t dim, size_t padded_dim) {
             std::to_string(dim)
         );
     }
-    if (type == RotatorType::FhtKacRotator && dim < 64) {
+    if (type != RotatorType::MatrixRotator && dim < 64) {
         throw std::invalid_argument(
-            "dim must be at least 64 for method 'fht_kac'; got " + std::to_string(dim)
+            std::string("dim must be at least 64 for method '") +
+            (type == RotatorType::FhtKacRotator ? "fht_kac" : "fht_block") + "'; got " +
+            std::to_string(dim)
         );
     }
     if (padded_dim % 32 != 0 || padded_dim < dim || padded_dim > kMaxRotatorDim) {
@@ -94,8 +97,27 @@ void check_dimensions(RotatorType type, size_t dim, size_t padded_dim) {
 }
 
 size_t body_bytes(RotatorType type, size_t dim, size_t padded_dim) {
-    return type == RotatorType::FhtKacRotator ? padded_dim / 2
-                                              : sizeof(float) * dim * padded_dim;
+    switch (type) {
+        case RotatorType::FhtKacRotator:
+            return padded_dim / 2;
+        case RotatorType::FhtBlockRotator:
+            return rotator_impl::FhtBlockRotator::kRounds * (padded_dim / 8);
+        case RotatorType::MatrixRotator:
+            break;
+    }
+    return sizeof(float) * dim * padded_dim;
+}
+
+uint32_t method_id(RotatorType type) {
+    switch (type) {
+        case RotatorType::FhtKacRotator:
+            return kMethodFhtKac;
+        case RotatorType::FhtBlockRotator:
+            return kMethodFhtBlock;
+        case RotatorType::MatrixRotator:
+            break;
+    }
+    return kMethodMatrix;
 }
 
 }  // namespace
@@ -134,7 +156,7 @@ void encode_rotator_blob(
     put_u32(out + 16, static_cast<uint32_t>(kRotatorBlobHeaderBytes));
     put_u32(out + 20, seed.has_value() ? kSeedKnown : 0);
     put_u64(out + 24, body);
-    put_u32(out + 40, type == RotatorType::FhtKacRotator ? kMethodFhtKac : kMethodMatrix);
+    put_u32(out + 40, method_id(type));
     put_u32(out + 44, kScalarFloat32);
     put_u32(out + 48, static_cast<uint32_t>(dim));
     put_u32(out + 52, static_cast<uint32_t>(padded_dim));
@@ -185,7 +207,7 @@ DecodedRotator decode_rotator_blob(const uint8_t* data, size_t size) {
         throw std::invalid_argument("data has non-zero reserved fields");
     }
     const uint32_t method = get_u32(data + 40);
-    if (method != kMethodFhtKac && method != kMethodMatrix) {
+    if (method != kMethodFhtKac && method != kMethodMatrix && method != kMethodFhtBlock) {
         throw std::invalid_argument(
             "data has an unknown rotator method " + std::to_string(method)
         );
@@ -203,8 +225,9 @@ DecodedRotator decode_rotator_blob(const uint8_t* data, size_t size) {
     }
 
     DecodedRotator result;
-    result.type =
-        method == kMethodFhtKac ? RotatorType::FhtKacRotator : RotatorType::MatrixRotator;
+    result.type = method == kMethodFhtKac     ? RotatorType::FhtKacRotator
+                  : method == kMethodFhtBlock ? RotatorType::FhtBlockRotator
+                                              : RotatorType::MatrixRotator;
     result.dim = get_u32(data + 48);
     result.padded_dim = get_u32(data + 52);
     try {

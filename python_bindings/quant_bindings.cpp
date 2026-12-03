@@ -1504,6 +1504,7 @@ constexpr size_t kRotatorHeaderBytes = 64;
 constexpr uint32_t kSeedKnown = 1;
 constexpr uint32_t kMethodFhtKac = 1;
 constexpr uint32_t kMethodMatrix = 2;
+constexpr uint32_t kMethodFhtBlock = 3;
 constexpr uint32_t kScalarFloat32 = 1;
 constexpr uint32_t kScalarFloat64 = 2;
 
@@ -1588,29 +1589,61 @@ class ByteView {
 // --- Rotator --------------------------------------------------------------------
 
 RotatorType rotator_method(const std::string& method) {
+    if (method == "fht_block") {
+        return RotatorType::FhtBlockRotator;
+    }
     if (method == "fht_kac" || method == "fht") {
         return RotatorType::FhtKacRotator;
     }
     if (method == "matrix") {
         return RotatorType::MatrixRotator;
     }
-    throw std::invalid_argument("method must be 'fht_kac' (alias 'fht') or 'matrix'");
+    throw std::invalid_argument(
+        "method must be 'fht_block', 'fht_kac' (alias 'fht') or 'matrix'"
+    );
 }
 
 const char* method_name(RotatorType type) {
-    return type == RotatorType::FhtKacRotator ? "fht_kac" : "matrix";
+    switch (type) {
+        case RotatorType::FhtBlockRotator:
+            return "fht_block";
+        case RotatorType::FhtKacRotator:
+            return "fht_kac";
+        case RotatorType::MatrixRotator:
+            break;
+    }
+    return "matrix";
+}
+
+uint32_t method_id(RotatorType type) {
+    switch (type) {
+        case RotatorType::FhtBlockRotator:
+            return kMethodFhtBlock;
+        case RotatorType::FhtKacRotator:
+            return kMethodFhtKac;
+        case RotatorType::MatrixRotator:
+            break;
+    }
+    return kMethodMatrix;
 }
 
 size_t rotator_body_bytes(RotatorType type, size_t dim, size_t padded_dim) {
-    return type == RotatorType::FhtKacRotator ? padded_dim / 2
-                                              : sizeof(float) * dim * padded_dim;
+    switch (type) {
+        case RotatorType::FhtBlockRotator:
+            return rotator_impl::FhtBlockRotator::kRounds * (padded_dim / 8);
+        case RotatorType::FhtKacRotator:
+            return padded_dim / 2;
+        case RotatorType::MatrixRotator:
+            break;
+    }
+    return sizeof(float) * dim * padded_dim;
 }
 
 // Python's quant.Rotator: immutable, so copies and threads may share it.
 class QuantRotator {
    private:
     std::shared_ptr<const Rotator<float>> rotator_;
-    RotatorType type_ = RotatorType::FhtKacRotator;
+    RotatorType type_ = RotatorType::FhtBlockRotator;
     size_t dim_ = 0;
     size_t padded_dim_ = 0;
     std::optional<uint32_t> seed_;
@@ -1624,9 +1657,10 @@ class QuantRotator {
                 std::to_string(dim)
             );
         }
-        if (type == RotatorType::FhtKacRotator && dim < 64) {
+        if (type != RotatorType::MatrixRotator && dim < 64) {
             throw std::invalid_argument(
-                "dim must be at least 64 for method 'fht_kac'; got " + std::to_string(dim)
+                std::string("dim must be at least 64 for method '") + method_name(type) +
+                "'; got " + std::to_string(dim)
             );
         }
         if (padded_dim % 32 != 0 || padded_dim < dim || padded_dim > kMaxRotatorDim) {
@@ -1657,6 +1691,15 @@ class QuantRotator {
         padded_dim_ = padded.is_none() ? (dim == 0 ? 0 : padded_dim(dim))
                                        : checked_padded_dim_argument(padded);
         check_dimensions(type_, dim_, padded_dim_);
+        // Saved rotators with larger padding still load: see from_bytes.
+        const size_t window = size_t{1} << floor_log2(dim_);
+        if (type_ == RotatorType::FhtKacRotator && padded_dim_ > 2 * window) {
+            throw std::invalid_argument(
+                "padded_dim must be at most " + std::to_string(2 * window) +
+                " for method 'fht_kac' and dim " + std::to_string(dim_) + "; got " +
+                std::to_string(padded_dim_)
+            );
+        }
         seed_ = seed.is_none() ? std::random_device{}()
                                : static_cast<uint32_t>(checked_seed(
                                      seed, std::numeric_limits<uint32_t>::max()
@@ -1713,9 +1756,7 @@ class QuantRotator {
         put_u32(&blob[16], static_cast<uint32_t>(kRotatorHeaderBytes));
         put_u32(&blob[20], seed_.has_value() ? kSeedKnown : 0);
         put_u64(&blob[24], body);
-        put_u32(
-            &blob[40], type_ == RotatorType::FhtKacRotator ? kMethodFhtKac : kMethodMatrix
-        );
+        put_u32(&blob[40], method_id(type_));
         put_u32(&blob[44], kScalarFloat32);
         put_u32(&blob[48], static_cast<uint32_t>(dim_));
         put_u32(&blob[52], static_cast<uint32_t>(padded_dim_));
@@ -1768,7 +1809,8 @@ class QuantRotator {
             throw FormatError("data has non-zero reserved fields");
         }
         const uint32_t method = get_u32(blob + 40);
-        if (method != kMethodFhtKac && method != kMethodMatrix) {
+        if (method != kMethodFhtKac && method != kMethodMatrix &&
+            method != kMethodFhtBlock) {
             throw FormatError(
                 "data has an unknown rotator method " + std::to_string(method)
             );
@@ -1781,8 +1823,9 @@ class QuantRotator {
             throw FormatError("data has an unknown scalar type " + std::to_string(scalar));
         }
         QuantRotator result;
-        result.type_ = method == kMethodFhtKac ? RotatorType::FhtKacRotator
-                                               : RotatorType::MatrixRotator;
+        result.type_ = method == kMethodFhtKac     ? RotatorType::FhtKacRotator
+                       : method == kMethodFhtBlock ? RotatorType::FhtBlockRotator
+                                                   : RotatorType::MatrixRotator;
         result.dim_ = get_u32(blob + 48);
         result.padded_dim_ = get_u32(blob + 52);
         try {
@@ -2037,15 +2080,19 @@ codes : numpy.ndarray of uint8, shape (n, d))doc"
 Parameters
 ----------
 dim : int
-    Original vector dimension: 64 to 65536 for 'fht_kac', 1 to 65536 for
-    'matrix'.
-method : {'fht_kac', 'fht', 'matrix'}, optional
-    FHT/Kac rotation (default; 'fht' is an alias) or a dense random matrix.
+    Original vector dimension: 64 to 65536 for 'fht_block' and 'fht_kac',
+    1 to 65536 for 'matrix'.
+method : {'fht_block', 'fht_kac', 'fht', 'matrix'}, optional
+    FHT/block rotation (default), the earlier FHT/Kac rotation ('fht' is an
+    alias), or a dense random matrix. FHT/Kac mixes some coordinates poorly
+    when the largest power of two not above dim is below three quarters of
+    padded_dim.
 padded_dim : int, optional
     Working dimension, a multiple of 32 in [dim, 65536]. Default is
-    padded_dim(dim).
+    padded_dim(dim). For 'fht_kac', at most twice the largest power of two
+    not above dim.
 seed : int, optional
-    Seed in [0, 2**32 - 1]; None (the default) draws one. A seeded FHT/Kac
+    Seed in [0, 2**32 - 1]; None (the default) draws one. A seeded FHT
     rotation is identical on every platform; a matrix rotation only with the
     same standard library and build, so persist rotators with to_bytes.
 
@@ -2068,7 +2115,7 @@ Examples
             py::init<size_t, const std::string&, const py::object&, const py::object&>(),
             py::arg("dim"),
             py::kw_only(),
-            py::arg("method") = "fht_kac",
+            py::arg("method") = "fht_block",
             py::arg("padded_dim") = py::none(),
             py::arg("seed") = py::none(),
             kRotatorDoc
@@ -2084,7 +2131,7 @@ Examples
         .def_property_readonly(
             "method",
             &QuantRotator::method,
-            R"doc(Canonical method name, 'fht_kac' or 'matrix'.)doc"
+            R"doc(Canonical method name: 'fht_block', 'fht_kac' or 'matrix'.)doc"
         )
         .def_property_readonly(
             "seed",

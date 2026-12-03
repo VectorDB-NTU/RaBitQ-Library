@@ -36,7 +36,7 @@ IvfIndex::IvfIndex(size_t dim, size_t num_clusters, const IvfOptions& options) {
         options.nbits,
         options.metric,
         seed,
-        RotatorType::FhtKacRotator,
+        RotatorType::FhtBlockRotator,
         options.routing
     );
     cp_ = std::make_unique<RaBitQKMeansParameters>(
@@ -119,7 +119,7 @@ Id IvfIndex::add(const float* data, size_t num_points, const AddOptions& options
         index_->nbits(),
         index_->metric_type(),
         index_->seed().value(),
-        RotatorType::FhtKacRotator,
+        index_->rotator_type(),
         index_->initializer_type()
     );
     staged->train(num_points, data, training_parameters(options.num_threads));

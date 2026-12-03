@@ -27,7 +27,7 @@ int main() {
         // Data, centroid and query must use the same rotation and padded domain.
         std::unique_ptr<rabitqlib::Rotator<float>> rotator(
             rabitqlib::choose_rotator<float>(
-                kDim, rabitqlib::RotatorType::FhtKacRotator, 0, 42
+                kDim, rabitqlib::RotatorType::FhtBlockRotator, 0, 42
             )
         );
         const size_t padded_dim = rotator->size();

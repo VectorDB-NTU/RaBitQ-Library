@@ -80,6 +80,7 @@ PYBIND11_MODULE(_rabitqlib, m) {
         )
         .value("FhtKacRotator", rabitqlib::RotatorType::FhtKacRotator)
         .value("MatrixRotator", rabitqlib::RotatorType::MatrixRotator)
+        .value("FhtBlockRotator", rabitqlib::RotatorType::FhtBlockRotator)
         .export_values();
 
     // Register each index's bindings into the same module

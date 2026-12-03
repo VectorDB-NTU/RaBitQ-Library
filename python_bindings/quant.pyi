@@ -45,7 +45,7 @@ class Rotator:
         self,
         dim: int,
         *,
-        method: Literal["fht_kac", "fht", "matrix"] = "fht_kac",
+        method: Literal["fht_block", "fht_kac", "fht", "matrix"] = "fht_block",
         padded_dim: int | None = None,
         seed: int | None = None,
     ) -> None: ...
@@ -56,8 +56,8 @@ class Rotator:
     def padded_dim(self) -> int:
         """Working dimension of rotated vectors."""
     @property
-    def method(self) -> Literal["fht_kac", "matrix"]:
-        """Canonical method name, 'fht_kac' or 'matrix'."""
+    def method(self) -> Literal["fht_block", "fht_kac", "matrix"]:
+        """Canonical method name: 'fht_block', 'fht_kac' or 'matrix'."""
     @property
     def seed(self) -> int | None:
         """The seed the rotation was drawn from, or None if unknown."""

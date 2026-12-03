@@ -96,7 +96,7 @@ class IVF {
     bool read_only_ = false;
     std::optional<uint32_t> seed_;  // the construction seed, when known
     size_t ex_bits_ = 0;            // total bits = ex_bits_ + 1; 0 with raw reranking
-    RotatorType rotator_type_ = RotatorType::FhtKacRotator;
+    RotatorType rotator_type_ = RotatorType::FhtBlockRotator;
     std::unique_ptr<Rotator<float>> rotator_;
     std::vector<Cluster> clusters_;
     MetricType metric_type_ = METRIC_L2;  // METRIC_IP for the cosine metric
@@ -246,7 +246,7 @@ class IVF {
         size_t num_clusters,
         size_t total_bits,
         MetricType metric_type = METRIC_L2,
-        RotatorType rotator_type = RotatorType::FhtKacRotator,
+        RotatorType rotator_type = RotatorType::FhtBlockRotator,
         InitializerType initializer_type = InitializerType::Auto
     );
 
@@ -274,7 +274,7 @@ class IVF {
         size_t total_bits,
         MetricType metric_type,
         uint32_t seed,
-        RotatorType rotator_type = RotatorType::FhtKacRotator,
+        RotatorType rotator_type = RotatorType::FhtBlockRotator,
         InitializerType initializer_type = InitializerType::Auto
     );
 

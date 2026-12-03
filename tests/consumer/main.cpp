@@ -114,10 +114,12 @@ int main() {
         return 1;
     }
 
-    // Exercise the compiled IVF and SymphonyQG implementations with both
-    // rotators, including Eigen-backed ownership across the library boundary.
+    // Exercise the compiled IVF and SymphonyQG implementations with every
+    // rotator, including Eigen-backed ownership across the library boundary.
     for (const auto rotator :
-         {rabitqlib::RotatorType::FhtKacRotator, rabitqlib::RotatorType::MatrixRotator}) {
+         {rabitqlib::RotatorType::FhtBlockRotator,
+          rabitqlib::RotatorType::FhtKacRotator,
+          rabitqlib::RotatorType::MatrixRotator}) {
         rabitqlib::ivf::IVF index(
             kPoints,
             kDimension,
