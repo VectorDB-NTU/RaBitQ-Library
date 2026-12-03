@@ -93,7 +93,7 @@ class QuantizedGraph<float> {
     PID entry_point_id_ = 0;
     MetricType metric_type_ = METRIC_L2;  // METRIC_IP for the cosine metric
     bool cosine_ = false;  // normalize data and queries; metric_type_ is METRIC_IP
-    RotatorType rotator_type_ = RotatorType::FhtKacRotator;
+    RotatorType rotator_type_ = RotatorType::FhtBlockRotator;
     size_t quantization_bits_ = 0;  // 0: raw vectors, 4/8: packed RaBitQ vectors
     std::vector<float> centroid_;   // rotated global centroid for qg-quant
     float (*quantized_ip_func_)(const float*, const uint8_t*, size_t) = nullptr;
@@ -260,7 +260,7 @@ class QuantizedGraph<float> {
         size_t dim,
         size_t max_degree,
         MetricType metric_type = METRIC_L2,
-        RotatorType rotator_type = RotatorType::FhtKacRotator,
+        RotatorType rotator_type = RotatorType::FhtBlockRotator,
         size_t quantization_bits = 0,
         uint32_t seed = std::random_device{}()
     );
@@ -394,7 +394,7 @@ QuantizedGraph(
     size_t,
     size_t,
     MetricType = METRIC_L2,
-    RotatorType = RotatorType::FhtKacRotator,
+    RotatorType = RotatorType::FhtBlockRotator,
     size_t = 0,
     uint32_t = std::random_device{}()
 ) -> QuantizedGraph<float>;

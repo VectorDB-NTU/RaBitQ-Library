@@ -39,6 +39,11 @@ def padded_dim(data: bytes) -> int:
     return struct.unpack_from("<Q", data, 56)[0]
 
 
+def rotator_method(data: bytes) -> int:
+    """The rotator blob's method: 1 FHT/Kac, 2 matrix, 3 FHT/block."""
+    return struct.unpack_from("<I", section(data, ROTATOR), 40)[0]
+
+
 def reseal(data: bytearray) -> None:
     """Recompute section and header checksums after a same-size edit in place."""
     table, count = struct.unpack_from("<QI", data, 96)
@@ -59,7 +64,10 @@ def to_rabqidx1(data: bytes) -> tuple[bytes, bytes | None]:
     """Convert an IVF-RaBitQ format-2 file to the layout releases up to 0.8 wrote.
 
     Returns the RABQIDX1 version 2 index and, for HNSW routing, its ``.hnsw``
-    sidecar. Tests use it to build earlier layouts that no fixture covers.
+    sidecar. Tests use it to build earlier layouts that no fixture covers. Those
+    layouts predate FHT/block rotation (rotator method 3): such a file gets an
+    FHT/Kac rotation of the same dimensions instead, so its codes no longer match
+    its rotation and its search results differ from the source file's.
     """
     assert data[:8] == MAGIC
     present = sections(data)
@@ -69,7 +77,10 @@ def to_rabqidx1(data: bytes) -> tuple[bytes, bytes | None]:
     num_points = struct.unpack_from("<Q", data, 88)[0]
     num_clusters, initializer = struct.unpack_from("<QI", section(data, IVF_PARAMS))
     blob = section(data, ROTATOR)
-    rotator_type = 1 if struct.unpack_from("<I", blob, 40)[0] == 1 else 0
+    method = struct.unpack_from("<I", blob, 40)[0]
+    if method == 3:
+        blob = blob[:64] + (bytes(range(256)) * (padded // 512 + 1))[: padded // 2]
+    rotator_type = 1 if method in (1, 3) else 0
     raw = raw_type == 1
     routing = section(data, IVF_ROUTING[initializer])
     main = b"RABQIDX1" + struct.pack("<IIQI", 2, int(raw), padded, initializer)

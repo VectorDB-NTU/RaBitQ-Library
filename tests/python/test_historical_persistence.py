@@ -240,6 +240,10 @@ def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
     resaved = tmp_path / "resaved.index"
     original = cls.load(str(path))
     original.save(str(resaved))
+    # A resave keeps the stored rotation, FHT/Kac or matrix, which the codes rely on.
+    expected_method = 2 if "matrix" in name else 1
+    assert format2_file.rotator_method(path.read_bytes()) == expected_method
+    assert format2_file.rotator_method(resaved.read_bytes()) == expected_method
     assert not path.with_name(path.name + ".hnsw").exists()
     assert not resaved.with_name(resaved.name + ".hnsw").exists()
     for index in (original, cls.load(str(resaved))):
@@ -256,6 +260,25 @@ def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
         actual_ids, actual_distances = index.search(queries, k, **options)
         np.testing.assert_array_equal(actual_ids, ids)
         np.testing.assert_allclose(actual_distances, distances, rtol=2e-4, atol=2e-4)
+
+
+def test_new_indexes_record_fht_block_rotation(tmp_path):
+    data = np.random.default_rng(3).standard_normal((40, 65)).astype(np.float32)
+    ivf = IvfIndex(65, 2, nbits=4, seed=1)
+    ivf.train(data)
+    ivf.add(data)
+    hnsw = HnswIndex(65, nbits=4, num_clusters=2, seed=1)
+    hnsw.train(data)
+    hnsw.add(data)
+    qg = SymqgIndex(65, max_degree=32, seed=1)
+    qg.add(data)
+    for name, index in (("ivf", ivf), ("hnsw", hnsw), ("qg", qg)):
+        path = tmp_path / f"{name}.index"
+        index.save(str(path))
+        assert format2_file.rotator_method(path.read_bytes()) == 3, name
+        loaded = type(index).load(str(path))
+        for left, right in zip(index.search(data[:3], 5), loaded.search(data[:3], 5)):
+            np.testing.assert_array_equal(left, right)
 
 
 def test_rejected_files_raise_format_error(tmp_path):

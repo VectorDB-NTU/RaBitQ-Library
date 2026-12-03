@@ -16,7 +16,7 @@ These entry points execute serially. Core/FastScan can be built without OpenMP u
 
 The call sequence is `requirements` → `encode` → `prepare_query` → `compute`.
 This complete example generates 128-dimensional data and a query with a fixed
-seed, applies the same seeded [FHT/Kac rotation](rotator.md) to both, and uses
+seed, applies the same seeded [FHT/block rotation](rotator.md) to both, and uses
 unpacked four-bit codes with a zero centroid. It compares the estimated squared
 L2 distance with the true distance computed from the original vectors.
 Rotation is explicit caller-side preprocessing; the v1 API does not perform it.
@@ -44,7 +44,7 @@ int main() {
     }
 
     std::unique_ptr<rabitqlib::Rotator<float>> rotator(rabitqlib::choose_rotator<float>(
-        kDim, rabitqlib::RotatorType::FhtKacRotator, 0, 42
+        kDim, rabitqlib::RotatorType::FhtBlockRotator, 0, 42
     ));
     std::vector<float> rotated_input(rotator->size()), rotated_query(rotator->size());
     rotator->rotate(input.data(), rotated_input.data());
@@ -233,7 +233,10 @@ that allocates on every operation.
 Allocate application storage and initialize any rotation/configuration objects before
 entering the hot path. Allocation failures during setup and allocation by exception
 machinery for invalid calls are outside this guarantee. Other numerical APIs have their own allocation behavior; for example,
-`MatrixRotator` uses temporary storage. Callers may supply their own rotation pipeline.
+`MatrixRotator` uses temporary storage, and `FhtBlockRotator`, the default, allocates
+per-thread scratch on a thread's first `rotate` call (and again for a larger padded
+dimension), so call it once on each thread before the hot path. `FhtKacRotator` allocates
+nothing after construction. Callers may supply their own rotation pipeline.
 
 Concurrent encodes/conversions use separate workspaces and writable outputs. Read-only
 codes, factors, parameters and prepared query state can be shared; callers synchronize
@@ -268,8 +271,9 @@ ctest --no-tests=error --test-dir build-stable-example --output-on-failure
 
 The frozen v1 consumer (`tests/fixtures/core_api_v1/consumer.cpp`) is compiled
 against source-tree and installed packages in CI. The internal workspace resource
-uses only caller memory with no upstream allocator. A separate test checks the
-FHT rotator's first `rotate` call after construction for allocations.
+uses only caller memory with no upstream allocator. A separate test checks that
+the FHT/Kac rotator's first `rotate` call after construction makes no allocations, and that
+the FHT/block rotator makes none after one warm-up call.
 
 The unit suite covers bits 1–9, both metrics, dimensions around packing boundaries,
 non-padded logical codes, zero residuals, buffer guards, code/factor parity, legacy packed

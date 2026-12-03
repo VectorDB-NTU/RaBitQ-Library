@@ -229,13 +229,16 @@ def test_legacy_formats_infer_historical_initializer(
     # Format 2 honors the stored type even when today's Auto would choose differently.
     assert IvfIndex.load(str(path)).routing == index.routing
     # Build the earlier layouts from the RABQIDX1 version 2 layout of 0.8. HNSW
-    # routing, chosen from 20000 clusters, lives in the sidecar of all three.
+    # routing, chosen from 20000 clusters, lives in the sidecar of all three. They
+    # cannot hold this index's FHT/block rotation, so the converter substitutes an
+    # FHT/Kac one: the older layouts must load as the same index as version 2.
     main, sidecar = format2_file.to_rabqidx1(path.read_bytes())
     if sidecar is not None:
         Path(str(path) + ".hnsw").write_bytes(sidecar)
     path.write_bytes(main)
     # RABQIDX1 version 2 also records the routing type.
-    assert IvfIndex.load(str(path)).routing == index.routing
+    version2 = IvfIndex.load(str(path))
+    assert version2.routing == index.routing
     payload = bytearray(main)
     if format_version == "v1":
         # v1 has the same payload but no initializer field after padded_dim.
@@ -249,7 +252,9 @@ def test_legacy_formats_infer_historical_initializer(
     path.write_bytes(payload)
     loaded = IvfIndex.load(str(path))
     assert loaded.routing == index.routing
-    for left, right in zip(index.search(queries, 1, 2), loaded.search(queries, 1, 2)):
+    for left, right in zip(
+        version2.search(queries, 1, 2), loaded.search(queries, 1, 2)
+    ):
         np.testing.assert_array_equal(left, right)
 
 

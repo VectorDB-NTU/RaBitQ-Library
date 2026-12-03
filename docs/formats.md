@@ -2,7 +2,7 @@
 
 This is the specification of the byte formats `rabitqlib.quant` reads and writes. Index files ([format 2](#index-format-2)) use their own container and nest blobs in its sections. While `rabitqlib.quant` is provisional, a release may stop reading an old format version; reading it then raises `rabitqlib.FormatError` (also `quant.FormatError`) instead of returning wrong results. A promise that every released version stays readable comes with stabilisation.
 
-Every format has a version. A change to any layout is a new version, never an edit of an existing one. The golden files in `tests/python/fixtures/quant/` freeze each version and are never regenerated.
+Every format has a version. A change to any layout is a new version, never an edit of an existing one. A version may gain a value of a field that its readers reject when unknown, such as the rotator `method`: an older reader then refuses the blob instead of misreading it. The golden files in `tests/python/fixtures/quant/` freeze each version and are never regenerated.
 
 All multi-byte fields are little-endian.
 
@@ -75,9 +75,9 @@ Readers check, in order: the length covers the common header, the magic, the kin
 
 | Offset | Size | Type | Field | Rule |
 | --- | --- | --- | --- | --- |
-| 40 | 4 | u32 | `method` | 1 = FHT/Kac, 2 = matrix |
+| 40 | 4 | u32 | `method` | 1 = FHT/Kac, 2 = matrix, 3 = FHT/block (written since 0.10; earlier readers reject it as an unknown method) |
 | 44 | 4 | u32 | `scalar` | 1 = float32. 2 = float64 is reserved and rejected in version 1 |
-| 48 | 4 | u32 | `dim` | 1–65536 for matrix; 64–65536 for FHT/Kac |
+| 48 | 4 | u32 | `dim` | 1–65536 for matrix; 64–65536 for FHT/Kac and FHT/block |
 | 52 | 4 | u32 | `padded_dim` | A multiple of 32 in `[dim, 65536]` |
 | 56 | 4 | u32 | `seed` | Informational. Valid only when flag bit 0 (`seed_known`) is set; zero otherwise |
 | 60 | 4 | — | reserved | Writers write zero; readers reject anything else |
@@ -90,8 +90,20 @@ The body is what `Rotator<float>::save()` writes, and `body_bytes` must equal it
 | --- | --- | --- |
 | FHT/Kac | The sign-flip bytes | `padded_dim / 2` |
 | Matrix | The rotation matrix as row-major float32 | `4 * dim * padded_dim` |
+| FHT/block | The sign-flip bytes | `3 * padded_dim / 8` |
 
-The body defines the rotation; `seed` only records where it came from. A seeded FHT/Kac rotation is identical on every platform, while a matrix drawn from a seed is reproducible only with the same standard library and build, which is why the matrix itself is stored.
+The body defines the rotation; `seed` only records where it came from. A seeded FHT rotation is identical on every platform, while a matrix drawn from a seed is reproducible only with the same standard library and build, which is why the matrix itself is stored.
+
+#### FHT rotations
+
+Both FHT methods map a vector of `dim` float32 values, zero-padded to `n = padded_dim`, through rounds of sign flips and Walsh-Hadamard transforms. Every operation below is a float32 operation, performed in the order given, so the result is identical on every platform.
+
+- **Sign flip of round r.** Bit `i` of round `r` is bit `i % 8` of body byte `r * n / 8 + i / 8`; a set bit negates coordinate `i`. A seeded rotator fills the body with the most significant byte of each successive output of `std::mt19937(seed)`.
+- **Transform of `m` consecutive coordinates**, `m` a power of two: butterflies `(a, b) -> (a + b, a - b)`, with `a` the lower coordinate, on all pairs 1 apart, then 2 apart, and so on up to `m / 2` apart (within aligned groups of twice the distance); then every coordinate is multiplied by `1 / sqrt(m)`, computed as a float32 square root and division.
+
+**FHT/Kac (method 1).** Let `t` be the largest power of two at most `dim`. If `t = n`, there are four rounds, each a sign flip followed by the transform of all `n` coordinates. Otherwise round `r = 0, 1, 2, 3` is a sign flip, the transform of coordinates `[0, t)` for even `r` and `[n - t, n)` for odd `r`, and a Kac step that replaces `(x[i], x[i + n/2])` by `(x[i] + x[i + n/2], x[i] - x[i + n/2])` for `i < n/2`; finally every coordinate is multiplied by 0.25. When `t < 3n/4`, each input `i` in `[t, min(dim, 3n/2 - t))` keeps one path through the Kac steps that misses every transform window: it leaves as two fixed spikes of magnitude 1/4, at outputs `i` and `i - n/2`, which FHT/block avoids. Since 0.10, a new FHT/Kac rotator requires `n <= 2t`, because larger padding leaves coordinates untransformed; readers still accept stored rotators with larger padding.
+
+**FHT/block (method 3).** The blocks of `n` are its binary digits: `n = 2^k1 + 2^k2 + ...` with `k1 > k2 > ...`, and block `j` covers the next `2^kj` coordinates, starting at coordinate 0. Since `n` is a multiple of 32, every block has at least 32 coordinates. The stride `s` is `floor(618034 * n / 1000000)` with its lowest bit set, increased by 2 until it is coprime to `n`. There are three rounds: round `r = 0, 1, 2` is a sign flip followed by the transform of every block, and after rounds 0 and 1, `x` is replaced by `y` with `y[i] = x[(i * s) mod n]`. Every coordinate passes through a transform in every round, for any `n`.
 
 <a id="index-format-2"></a>
 
@@ -315,7 +327,7 @@ Besides the rules above, an IVF-RaBitQ reader requires:
 
 ### HNSW-RaBitQ files
 
-An HNSW-RaBitQ reader requires `num_points` from 1 to 2^31, `code_bits` from 1 to 9, `raw_type` none, `id_bits = 32`, `dim` at least 64, and an FHT/Kac rotator. In `hnsw_params`: `max_elements` from `num_points` to 2^31; `num_clusters` from 1 to 2^31; `M` from 2 to 10,000, with `upper_max_degree = M` and `base_max_degree = 2 * M`; `ef_construction` at least `M`; a finite positive `level_multiplier`; `max_level` at least 0; `entry_point` below `num_points`; and the reserved field zero. Every level in `hnsw_levels` is at most `max_level`, and the entry point's level equals it. Every record's cluster ID (without the removal mark) is below `num_clusters`, its labels are distinct, its base-layer neighbor count is at most `base_max_degree` and each upper-layer count at most `M`, and every neighbor ID is below `num_points` with at least the level of the list that holds it.
+An HNSW-RaBitQ reader requires `num_points` from 1 to 2^31, `code_bits` from 1 to 9, `raw_type` none, `id_bits = 32`, `dim` at least 64, and an FHT/Kac or FHT/block rotator. In `hnsw_params`: `max_elements` from `num_points` to 2^31; `num_clusters` from 1 to 2^31; `M` from 2 to 10,000, with `upper_max_degree = M` and `base_max_degree = 2 * M`; `ef_construction` at least `M`; a finite positive `level_multiplier`; `max_level` at least 0; `entry_point` below `num_points`; and the reserved field zero. Every level in `hnsw_levels` is at most `max_level`, and the entry point's level equals it. Every record's cluster ID (without the removal mark) is below `num_clusters`, its labels are distinct, its base-layer neighbor count is at most `base_max_degree` and each upper-layer count at most `M`, and every neighbor ID is below `num_points` with at least the level of the list that holds it.
 
 ### SymphonyQG files
 

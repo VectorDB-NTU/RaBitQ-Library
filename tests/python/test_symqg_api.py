@@ -32,12 +32,12 @@ def test_constructor_options_are_keyword_only_with_defaults():
         (
             lambda: SymqgIndex(10),
             ValueError,
-            "^Unsupported dimension for FhtKacRotator$",
+            "^Unsupported dimension for FhtBlockRotator$",
         ),
         (
             lambda: SymqgIndex(65537),
             ValueError,
-            "^Unsupported dimension for FhtKacRotator$",
+            "^Unsupported dimension for FhtBlockRotator$",
         ),
         (lambda: SymqgIndex(DIM, nbits=0), ValueError, "^nbits must be 4, 8, or 32$"),
         (lambda: SymqgIndex(DIM, nbits=16), ValueError, "^nbits must be 4, 8, or 32$"),

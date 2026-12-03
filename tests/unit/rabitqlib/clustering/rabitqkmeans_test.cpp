@@ -50,8 +50,8 @@ std::vector<PID> scalar_rabitq_assignments(
     const size_t clusters = centroids.size() / dim;
     const size_t points = data.size() / dim;
     const size_t padded =
-        rotator_impl::padding_requirement(dim, RotatorType::FhtKacRotator);
-    rotator_impl::FhtKacRotator rotator(dim, padded, seed);
+        rotator_impl::padding_requirement(dim, RotatorType::FhtBlockRotator);
+    rotator_impl::FhtBlockRotator rotator(dim, padded, seed);
     std::vector<float> center(dim), rotated_center(padded), rotated(points * padded);
     for (size_t j = 0; j < dim; ++j) {
         double sum = 0;

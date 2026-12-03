@@ -183,7 +183,7 @@ class QGAssigner {
             dim_,
             settings.max_degree,
             settings.metric_type,
-            RotatorType::FhtKacRotator,
+            RotatorType::FhtBlockRotator,
             settings.quantization_bits,
             settings.seed
         );

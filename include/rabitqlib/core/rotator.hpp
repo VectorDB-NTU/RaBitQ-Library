@@ -9,6 +9,7 @@
 #include <ios>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <type_traits>
@@ -50,7 +51,7 @@ inline size_t padding_requirement(size_t dim, RotatorType type) {
     if (type == RotatorType::MatrixRotator) {
         return dim;
     }
-    if (type == RotatorType::FhtKacRotator) {
+    if (type == RotatorType::FhtKacRotator || type == RotatorType::FhtBlockRotator) {
         if (dim > std::numeric_limits<size_t>::max() - 31) {
             throw std::invalid_argument("Rotator dimension is too large to pad");
         }
@@ -187,6 +188,14 @@ class FhtKacRotator : public Rotator<float> {
         size_t dim, size_t padded_dim, uint32_t seed = std::random_device{}()
     )
         : FhtKacRotator(dim, padded_dim, AllocateOnly{}) {
+        // Beyond twice the transform window, some coordinates are never transformed.
+        // Loading (AllocateOnly) still accepts such saved rotations.
+        if (padded_dim > 2 * trunc_dim_) {
+            throw std::invalid_argument(
+                "FhtKacRotator padded_dim must be at most twice the largest power of two "
+                "not above dim"
+            );
+        }
         // Frozen, portable mapping: the top byte of each mt19937 output. Its output
         // sequence is fixed by the standard, unlike std::uniform_int_distribution;
         // GCC 11+ libstdc++'s uniform_int_distribution<int>(0, 255) yields these same
@@ -256,10 +265,104 @@ class FhtKacRotator : public Rotator<float> {
         );
     }
 };
+// FHT/block rotation (method 3 in docs/formats.md). Each of kRounds rounds flips signs and
+// applies a normalized Walsh-Hadamard transform to every power-of-two block of padded_dim,
+// largest first; a fixed stride permutation mixes the blocks between rounds. Unlike the
+// FHT/Kac windows, every coordinate is transformed in every round for any padded_dim.
+class FhtBlockRotator : public Rotator<float> {
+   private:
+    std::vector<uint8_t> flip_;
+    size_t stride_ = 0;
+
+    static constexpr size_t kByteLen = 8;
+
+   public:
+    static constexpr size_t kMaxDim = 65536;
+    static constexpr size_t kRounds = 3;
+
+    explicit FhtBlockRotator(
+        size_t dim, size_t padded_dim, uint32_t seed = std::random_device{}()
+    )
+        : FhtBlockRotator(dim, padded_dim, AllocateOnly{}) {
+        // The FHT/Kac mapping: the top byte of each mt19937 output.
+        std::mt19937 gen(seed);
+        for (auto& i : flip_) {
+            i = static_cast<uint8_t>(gen() >> 24);
+        }
+    }
+
+    FhtBlockRotator(size_t dim, size_t padded_dim, AllocateOnly)
+        : Rotator<float>(dim, padded_dim) {
+        if (dim < 64 || padded_dim < dim || padded_dim % 32 != 0 || padded_dim > kMaxDim) {
+            throw std::invalid_argument("Unsupported dimension for FhtBlockRotator");
+        }
+        flip_.resize(kRounds * (padded_dim / kByteLen));
+        stride_ = permutation_stride(padded_dim);
+    }
+    ~FhtBlockRotator() override = default;
+
+    // The first odd number from floor(0.618034 * padded_dim) up that is coprime to
+    // padded_dim.
+    static size_t permutation_stride(size_t padded_dim) {
+        size_t stride =
+            static_cast<size_t>(static_cast<uint64_t>(padded_dim) * 618034 / 1000000) | 1U;
+        while (std::gcd(stride, padded_dim) != 1) {
+            stride += 2;
+        }
+        return stride;
+    }
+
+    void load(std::ifstream& input) override {
+        input.read(
+            reinterpret_cast<char*>(flip_.data()),
+            static_cast<std::streamsize>(FhtBlockRotator::dump_bytes())
+        );
+    }
+
+    void save(std::ofstream& output) const override {
+        output.write(
+            reinterpret_cast<const char*>(flip_.data()),
+            static_cast<std::streamsize>(FhtBlockRotator::dump_bytes())
+        );
+    }
+
+    void load(const char* data) override {
+        std::memcpy(flip_.data(), data, FhtBlockRotator::dump_bytes());
+    }
+
+    void save(char* data) const override {
+        std::memcpy(data, flip_.data(), FhtBlockRotator::dump_bytes());
+    }
+
+    [[nodiscard]] size_t dump_bytes() const override {
+        return sizeof(uint8_t) * flip_.size();
+    }
+
+    FhtBlockRotator(const FhtBlockRotator&) = default;
+
+    FhtBlockRotator& operator=(const FhtBlockRotator& other) {
+        // Preserve the old dimensions if copying the sign storage fails.
+        flip_ = other.flip_;
+        dim_ = other.dim_;
+        padded_dim_ = other.padded_dim_;
+        stride_ = other.stride_;
+        return *this;
+    }
+
+    void rotate(const float* data, float* rotated_data) const override {
+        simd::fht_block_rotate(
+            data, rotated_data, dim_, padded_dim_, stride_, flip_.data()
+        );
+    }
+};
+
 inline std::unique_ptr<Rotator<float>> make_rotator_for_loading(
     size_t dim, RotatorType type, size_t padded_dim
 ) {
     padded_dim = checked_padded_dimension(dim, type, padded_dim);
+    if (type == RotatorType::FhtBlockRotator) {
+        return std::make_unique<FhtBlockRotator>(dim, padded_dim, AllocateOnly{});
+    }
     if (type == RotatorType::FhtKacRotator) {
         return std::make_unique<FhtKacRotator>(dim, padded_dim, AllocateOnly{});
     }
@@ -268,17 +371,26 @@ inline std::unique_ptr<Rotator<float>> make_rotator_for_loading(
 }  // namespace rotator_impl
 
 // Return an owning pointer; wrap it in RAII and use size() for the output dimension.
-// FHT/Kac supports float; its seed gives the same rotation on every platform.
+// FHT/block (the default) and FHT/Kac support float; their seeds give the same rotation on
+// every platform.
 // Matrix rotation supports float/double; its seed reproduces the matrix only with
 // the same standard library and build, so persist matrix rotators with save().
 template <typename T>
 Rotator<T>* choose_rotator(
     size_t dim,
-    RotatorType type = RotatorType::FhtKacRotator,
+    RotatorType type = RotatorType::FhtBlockRotator,
     size_t padded_dim = 0,
     uint32_t seed = std::random_device{}()
 ) {
     padded_dim = rotator_impl::checked_padded_dimension(dim, type, padded_dim);
+
+    if (type == RotatorType::FhtBlockRotator) {
+        if constexpr (std::is_same_v<T, float>) {
+            return ::new rotator_impl::FhtBlockRotator(dim, padded_dim, seed);
+        } else {
+            throw std::invalid_argument("FhtBlockRotator only supports float");
+        }
+    }
 
     if (type == RotatorType::FhtKacRotator) {
         if constexpr (std::is_same_v<T, float>) {

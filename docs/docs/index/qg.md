@@ -116,7 +116,7 @@ The input may be released after `add` returns.
 
 ### Random seeds
 
-The seed controls the FHT/Kac rotation, which is the same on every platform, and
+The seed controls the FHT/block rotation, which is the same on every platform, and
 random initialization and fallback edges. PiPNN uses fixed internal seeds.
 
 ## Querying

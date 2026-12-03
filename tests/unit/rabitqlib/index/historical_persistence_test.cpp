@@ -412,6 +412,52 @@ TEST(HistoricalPersistenceTest, MalformedEarlierHeadersRaiseFormatError) {
     fs::remove(path);
 }
 
+// The earlier layouts store the rotator type as a byte and predate FHT/block rotation,
+// so its value (2) is rejected rather than read with an FHT/Kac-sized rotator.
+TEST(HistoricalPersistenceTest, EarlierLayoutsRejectFhtBlockRotatorType) {
+    namespace fs = std::filesystem;
+    const fs::path path =
+        fs::temp_directory_path() / rabitq_test::process_unique("historical_rotator");
+    struct Case {
+        const char* fixture;
+        size_t offset;  // the rotator type byte
+        const char* message;
+    };
+    const Case cases[] = {
+        {"ivf4_flat_l2", 60, "Invalid IVF rotator type"},
+        {"qg4_l2", 48, "QuantizedGraph rotator type is invalid"},
+        {"qg0_ip", 36, "QuantizedGraph rotator type is invalid"},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.fixture);
+        fs::copy_file(
+            fs::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3" /
+                (std::string(c.fixture) + ".index"),
+            path,
+            fs::copy_options::overwrite_existing
+        );
+        {
+            std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+            file.seekg(static_cast<std::streamoff>(c.offset));
+            ASSERT_EQ(file.get(), static_cast<int>(RotatorType::FhtKacRotator));
+            file.seekp(static_cast<std::streamoff>(c.offset));
+            file.put(static_cast<char>(RotatorType::FhtBlockRotator));
+        }
+        const std::string file = path.string();
+        try {
+            if (c.fixture[0] == 'i') {
+                ivf::IVF index;
+                index.load(file.c_str());
+            } else {
+                symqg::QuantizedGraph<float> index;
+                index.load(file.c_str());
+            }
+            ADD_FAILURE() << "accepted";
+        } catch (const FormatError& error) { EXPECT_STREQ(error.what(), c.message); }
+    }
+    fs::remove(path);
+}
+
 // Truncated files of the earlier layouts raise FormatError like format-2 files.
 TEST(HistoricalPersistenceTest, TruncatedEarlierFilesRaiseFormatError) {
     namespace fs = std::filesystem;

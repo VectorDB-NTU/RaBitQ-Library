@@ -23,7 +23,7 @@ int main() {
         constexpr size_t kDim = 65, kCount = 49, kExBits = 3;
         std::unique_ptr<rabitqlib::Rotator<float>> rotator(
             rabitqlib::choose_rotator<float>(
-                kDim, rabitqlib::RotatorType::FhtKacRotator, 0, 42
+                kDim, rabitqlib::RotatorType::FhtBlockRotator, 0, 42
             )
         );
         const size_t padded_dim = rotator->size();

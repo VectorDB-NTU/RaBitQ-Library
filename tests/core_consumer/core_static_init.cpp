@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "rabitqlib/core/api.hpp"
@@ -60,7 +61,25 @@ const bool kBeforeMain = [] {
             }
         }
     }
-    return true;
+    // FHT/block (its dispatch and thread-local scratch) before main, against the FNV-1a
+    // hash an independent NumPy model gives for this exactly representable input.
+    std::array<float, 64> exact{}, block_rotated{};
+    for (size_t i = 0; i < exact.size(); ++i) {
+        exact[i] = static_cast<float>(static_cast<int>((i * 37) % 101) - 50) / 16.0F;
+    }
+    block_rotated.fill(12345.0F);
+    rabitqlib::rotator_impl::FhtBlockRotator block(64, 64, 42);
+    block.rotate(exact.data(), block_rotated.data());
+    uint64_t hash = 14695981039346656037ULL;
+    for (const float value : block_rotated) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        for (size_t byte = 0; byte < sizeof(bits); ++byte) {
+            hash ^= (bits >> (8 * byte)) & 0xFFU;
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash == 0x488ec0290379df2bULL;
 }();
 }  // namespace
 

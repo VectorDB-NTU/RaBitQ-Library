@@ -16,7 +16,7 @@ def vectors(n, dim, seed=0):
     return np.random.default_rng(seed).standard_normal((n, dim)).astype(np.float32)
 
 
-@pytest.mark.parametrize("method", ["fht_kac", "matrix"])
+@pytest.mark.parametrize("method", ["fht_block", "fht_kac", "matrix"])
 def test_rotation_preserves_norms_and_round_trips(method):
     rotator = quant.Rotator(100, method=method, seed=5)
     assert (rotator.dim, rotator.padded_dim, rotator.method, rotator.seed) == (
@@ -56,6 +56,7 @@ def test_seeds_threads_and_out():
     np.testing.assert_array_equal(
         quant.Rotator(64, seed=drawn.seed).rotate(x), drawn.rotate(x)
     )
+    assert quant.Rotator(64).method == "fht_block"
     assert quant.Rotator(64, method="fht").method == "fht_kac"
     out = np.empty((50, 64), np.float32)
     assert first.rotate(x, out=out) is out
@@ -78,28 +79,69 @@ def test_matrix_rotation_takes_both_signs():
 
 def test_golden_blobs():
     for name, rotator in (
-        ("rotator_fht_kac_dim64_seed0.bin", quant.Rotator(64, seed=0)),
+        (
+            "rotator_fht_kac_dim64_seed0.bin",
+            quant.Rotator(64, method="fht_kac", seed=0),
+        ),
         (
             "rotator_fht_kac_dim100_padded128_seed42.bin",
+            quant.Rotator(100, method="fht_kac", padded_dim=128, seed=42),
+        ),
+        (
+            "rotator_fht_block_dim100_padded128_seed42.bin",
             quant.Rotator(100, padded_dim=128, seed=42),
         ),
+        ("rotator_fht_block_dim420_seed42.bin", quant.Rotator(420, seed=42)),
     ):
         golden = (FIXTURES / name).read_bytes()
         assert rotator.to_bytes() == golden, name
         assert repr(quant.Rotator.from_bytes(golden)) == repr(rotator)
 
 
-def test_blob_header_fields():
-    blob = quant.Rotator(100, padded_dim=128, seed=42).to_bytes()
+@pytest.mark.parametrize(
+    ("method", "method_id", "body_bytes"), [("fht_block", 3, 48), ("fht_kac", 1, 64)]
+)
+def test_blob_header_fields(method, method_id, body_bytes):
+    blob = quant.Rotator(100, method=method, padded_dim=128, seed=42).to_bytes()
     assert blob[:8] == b"RABQBLOB"
     fields = np.frombuffer(blob[8:64], dtype="<u4")
     kind, version, header_bytes, flags = fields[:4]
     assert (kind, version, header_bytes, flags) == (1, 1, 64, 1)
-    assert int.from_bytes(blob[24:32], "little") == len(blob) - 64 == 64
-    method, scalar, dim, padded_dim, seed, reserved = fields[8:]
-    assert (method, scalar, dim, padded_dim, seed, reserved) == (1, 1, 100, 128, 42, 0)
+    assert int.from_bytes(blob[24:32], "little") == len(blob) - 64 == body_bytes
+    method_field, scalar, dim, padded_dim, seed, reserved = fields[8:]
+    assert (method_field, scalar, dim, padded_dim, seed, reserved) == (
+        method_id,
+        1,
+        100,
+        128,
+        42,
+        0,
+    )
     unchecked = blob[:32] + b"\0\0\0\0" + blob[36:]
     assert int.from_bytes(blob[32:36], "little") == zlib.crc32(unchecked)
+
+
+def test_fht_kac_padding_past_twice_the_window():
+    # Larger padding would leave coordinates untransformed: new rotators refuse it.
+    assert quant.Rotator(768, method="fht_kac", padded_dim=1024).padded_dim == 1024
+    with pytest.raises(
+        ValueError,
+        match=r"padded_dim must be at most 1024 for method 'fht_kac' and dim 768; got 1056",
+    ):
+        quant.Rotator(768, method="fht_kac", padded_dim=1056)
+    assert quant.Rotator(768, padded_dim=2048).padded_dim == 2048
+    # A rotator saved by an earlier release with such padding still loads.
+    blob = bytearray(
+        quant.Rotator(768, method="fht_kac", padded_dim=1024, seed=3).to_bytes()
+    )
+    blob[24:32] = (2048 // 2).to_bytes(8, "little")
+    blob[52:56] = (2048).to_bytes(4, "little")
+    blob = blob[:64] + bytes(range(256)) * 4
+    blob[32:36] = b"\0\0\0\0"
+    blob[32:36] = zlib.crc32(bytes(blob)).to_bytes(4, "little")
+    loaded = quant.Rotator.from_bytes(bytes(blob))
+    assert (loaded.method, loaded.padded_dim) == ("fht_kac", 2048)
+    assert loaded.rotate(vectors(2, 768)).shape == (2, 2048)
 
 
 def patched(blob, offset, value):
@@ -125,7 +167,7 @@ def test_corrupt_and_unsupported_blobs():
         (patched(blob, 20, 3), "unknown flags"),
         (patched(blob, 36, 1), "non-zero reserved"),
         (patched(blob, 60, 1), "non-zero reserved"),
-        (patched(blob, 40, 3), "unknown rotator method 3"),
+        (patched(blob, 40, 4), "unknown rotator method 4"),
         (patched(blob, 44, 2), "float64 rotator"),
         (patched(blob, 44, 7), "unknown scalar type 7"),
         (patched(blob, 48, 63), "invalid rotator dimensions"),
@@ -145,9 +187,13 @@ def test_corrupt_and_unsupported_blobs():
 
 def test_rejected_arguments():
     with pytest.raises(
-        ValueError, match=r"dim must be at least 64 for method 'fht_kac'"
+        ValueError, match=r"dim must be at least 64 for method 'fht_block'"
     ):
         quant.Rotator(40)
+    with pytest.raises(
+        ValueError, match=r"dim must be at least 64 for method 'fht_kac'"
+    ):
+        quant.Rotator(40, method="fht_kac")
     with pytest.raises(ValueError, match=r"dim must be in \[1, 65536\]"):
         quant.Rotator(0, method="matrix")
     with pytest.raises(ValueError, match="padded_dim must be a multiple of 32"):
@@ -156,7 +202,7 @@ def test_rejected_arguments():
         quant.Rotator(100, padded_dim=96)
     with pytest.raises(TypeError, match="padded_dim must be an integer"):
         quant.Rotator(64, padded_dim=True)
-    with pytest.raises(ValueError, match="method must be 'fht_kac'"):
+    with pytest.raises(ValueError, match="method must be 'fht_block', 'fht_kac'"):
         quant.Rotator(64, method="hadamard")
     with pytest.raises(
         TypeError, match=r"seed must be an integer in \[0, 4294967295\]"

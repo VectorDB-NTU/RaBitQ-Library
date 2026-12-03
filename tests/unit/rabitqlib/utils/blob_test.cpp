@@ -87,18 +87,30 @@ TEST(CoreBlobTest, Crc32MatchesZlib) {
 TEST(CoreBlobTest, ReadsAndRewritesTheQuantGoldenRotators) {
     const struct {
         const char* name;
+        RotatorType type;
         size_t dim;
         size_t padded_dim;
         uint32_t seed;
     } cases[] = {
-        {"rotator_fht_kac_dim64_seed0.bin", 64, 64, 0},
-        {"rotator_fht_kac_dim100_padded128_seed42.bin", 100, 128, 42},
+        {"rotator_fht_kac_dim64_seed0.bin", RotatorType::FhtKacRotator, 64, 64, 0},
+        {"rotator_fht_kac_dim100_padded128_seed42.bin",
+         RotatorType::FhtKacRotator,
+         100,
+         128,
+         42},
+        {"rotator_fht_block_dim100_padded128_seed42.bin",
+         RotatorType::FhtBlockRotator,
+         100,
+         128,
+         42},
+        {"rotator_fht_block_dim420_seed42.bin", RotatorType::FhtBlockRotator, 420, 448, 42},
     };
     for (const auto& c : cases) {
+        SCOPED_TRACE(c.name);
         const std::vector<uint8_t> golden = read_fixture(c.name);
         const detail::DecodedRotator decoded =
             detail::decode_rotator_blob(golden.data(), golden.size());
-        EXPECT_EQ(decoded.type, RotatorType::FhtKacRotator);
+        EXPECT_EQ(decoded.type, c.type);
         EXPECT_EQ(decoded.dim, c.dim);
         EXPECT_EQ(decoded.padded_dim, c.padded_dim);
         ASSERT_TRUE(decoded.seed.has_value());
@@ -108,9 +120,7 @@ TEST(CoreBlobTest, ReadsAndRewritesTheQuantGoldenRotators) {
         );
 
         const std::unique_ptr<rabitqlib::Rotator<float>> fresh(
-            rabitqlib::choose_rotator<float>(
-                c.dim, RotatorType::FhtKacRotator, c.padded_dim, c.seed
-            )
+            rabitqlib::choose_rotator<float>(c.dim, c.type, c.padded_dim, c.seed)
         );
         EXPECT_EQ(rotate(*decoded.rotator, c.dim), rotate(*fresh, c.dim));
     }
@@ -185,7 +195,7 @@ TEST(CoreBlobTest, RejectsInvalidBlobsWithTheQuantMessages) {
     expect_rejected(blob, "data checksum mismatch (corrupt blob)");
     expect_rejected(edited(20, 2), "data has unknown flags");
     expect_rejected(edited(60, 1), "data has non-zero reserved fields");
-    expect_rejected(edited(40, 3), "data has an unknown rotator method 3");
+    expect_rejected(edited(40, 4), "data has an unknown rotator method 4");
     expect_rejected(
         edited(44, 2), "data stores a float64 rotator, which version 1 cannot load"
     );

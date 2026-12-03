@@ -7,7 +7,7 @@ SymphonyQG. Start with the [Python quick start](../quick_start.md) for a complet
 
 `IvfIndex`, `HnswIndex`, and `SymqgIndex` accept data and query arrays with shape
 `(count, dim)`, converted to contiguous float32; the C++ classes of the same names
-take row-major float32 buffers. Their FHT/Kac rotation requires
+take row-major float32 buffers. Their FHT/block rotation requires
 `64 <= dim <= 65536`. Supply the original dimension; the indexes pad internally
 to a multiple of 32. Queries and centroids must have the same original dimension
 as the indexed data.

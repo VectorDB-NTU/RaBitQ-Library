@@ -4,7 +4,10 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+#include <vector>
 
+#include "fht_block_kernels.hpp"
+#include "fht_block_scratch.hpp"
 #include "rabitqlib/core/detail/simd/pack_excode_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/space_dispatch.hpp"
@@ -370,4 +373,38 @@ void fht_rotate_generic(
         }
     }
 }
+
+namespace {
+void fht_normalized_generic(float* data, size_t len, float factor) {
+    fht(data, len);
+    for (size_t i = 0; i < len; ++i) {
+        data[i] *= factor;
+    }
+}
+}  // namespace
+
+void fht_block_rotate_generic(
+    const float* data,
+    float* rotated_data,
+    size_t dim,
+    size_t padded_dim,
+    size_t stride,
+    const uint8_t* flip,
+    float* scratch
+) {
+    fht_block_rotate_impl<flip_sign_generic, fht_normalized_generic>(
+        data, rotated_data, dim, padded_dim, stride, flip, scratch
+    );
+}
+
+namespace detail {
+float* fht_block_scratch(size_t padded_dim) {
+    // Rotation does not re-enter itself; keep the largest buffer on each thread.
+    thread_local std::vector<float> scratch;
+    if (scratch.size() < padded_dim) {
+        scratch.resize(padded_dim);
+    }
+    return scratch.data();
+}
+}  // namespace detail
 }  // namespace rabitqlib::simd

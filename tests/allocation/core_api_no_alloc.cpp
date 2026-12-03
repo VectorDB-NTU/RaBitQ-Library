@@ -230,8 +230,8 @@ int main() {
                 f
             );
         }
-        // Rotation remains optional. The existing default FHT path is allocation-free
-        // after constructing its state, including its first rotate call.
+        // Rotation remains optional. FHT/Kac is allocation-free after constructing its
+        // state, including its first rotate call.
         std::unique_ptr<rabitqlib::Rotator<float>> rotation(
             rabitqlib::choose_rotator<float>(
                 65, rabitqlib::RotatorType::FhtKacRotator, 0, 42
@@ -240,6 +240,18 @@ int main() {
         {
             Watch guard;
             rotation->rotate(data.data(), rotated.data());
+        }
+        // FHT/block, the default, sizes per-thread gather scratch on a thread's first
+        // rotate at a given padded dimension; after that warm-up call it allocates nothing.
+        std::unique_ptr<rabitqlib::Rotator<float>> block(
+            rabitqlib::choose_rotator<float>(
+                65, rabitqlib::RotatorType::FhtBlockRotator, 0, 42
+            )
+        );
+        block->rotate(data.data(), rotated.data());
+        {
+            Watch guard;
+            block->rotate(data.data(), rotated.data());
         }
     } catch (const std::exception& error) {
         std::fprintf(stderr, "Unexpected error: %s\n", error.what());

@@ -897,7 +897,7 @@ Do not provide global fake `omp_*` functions. Test both configurations, includin
 
 ### Rotation and padded dimensions
 
-Indexes quantize and search in the rotated, padded domain. FHT/Kac, RaBitQKMeans, QGKMeans,
+Indexes quantize and search in the rotated, padded domain. FHT rotation, RaBitQKMeans, QGKMeans,
 SymphonyQG, IVF (all bit widths), and HNSW pad to multiples of 32. Packed extra-bit
 and sign codes retain the historical full 64-coordinate blocks and compact final
 32-coordinate tails. Binary query planes round their scratch storage up to
@@ -996,7 +996,7 @@ Select a cached function pointer through the private shared resolver in
 `src/simd/dispatch_resolver.hpp`. Core, FastScan and HNSW-RaBitQ have separate dispatch translation units.
 The x86 order is AVX-512, AVX2/FMA, then the portable generic implementation. ARM64
 selects NEON for raw float distances, FastScan, packed-code dot products (1–8 extra
-bits), masked sums, binary warmup, HNSW-RaBitQ search, and FHT/Kac rotation including
+bits), masked sums, binary warmup, HNSW-RaBitQ search, and FHT/block and FHT/Kac rotation including
 sign flipping, query-bit transposition, uint8/uint16 scalar quantization, and
 FastScan LUT construction. Extra-code packing retains a portable scalar implementation.
 Cache selection in thread-safe function-local statics, including tables; public calls must
@@ -1110,10 +1110,12 @@ generic on ARM.
 
 Complete estimator runs in the selected backend; non-float template paths remain generic.
 
-**FHT/Kac rotation**
+**FHT/block and FHT/Kac rotation**
 
 Complete rotation and scaling run in selected ISA translation units; shared AVX intrinsics
-preserve the FFHT butterfly order.
+preserve the FFHT butterfly order. FHT/block's cross-block gathers use thread-local scratch
+that generic code allocates (`src/simd/fht_block_scratch.hpp`), and every backend runs the
+same round sequence (`src/simd/fht_block_kernels.hpp`), so results are bit-identical.
 
 **Float matrix rotation and PiPNN construction**
 

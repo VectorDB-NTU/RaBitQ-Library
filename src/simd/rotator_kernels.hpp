@@ -5,6 +5,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "fht_block_kernels.hpp"
 #include "fht_kernels.hpp"
 
 namespace rabitqlib::simd {
@@ -36,6 +37,31 @@ inline void kacs_walk_rescale(float* data, size_t dim, float factor) {
     }
 #endif
 }
+// Normalized transform of one FHT/block block of 32 to 65536 floats.
+inline void fht_normalized(float* data, size_t len, float factor) {
+#define RABITQ_FHT_BLOCK_CASE(log_dim)         \
+    case size_t{1} << (log_dim):               \
+        fht_impl<log_dim, true>(data, factor); \
+        return;
+    switch (len) {
+        RABITQ_FHT_BLOCK_CASE(5)
+        RABITQ_FHT_BLOCK_CASE(6)
+        RABITQ_FHT_BLOCK_CASE(7)
+        RABITQ_FHT_BLOCK_CASE(8)
+        RABITQ_FHT_BLOCK_CASE(9)
+        RABITQ_FHT_BLOCK_CASE(10)
+        RABITQ_FHT_BLOCK_CASE(11)
+        RABITQ_FHT_BLOCK_CASE(12)
+        RABITQ_FHT_BLOCK_CASE(13)
+        RABITQ_FHT_BLOCK_CASE(14)
+        RABITQ_FHT_BLOCK_CASE(15)
+        RABITQ_FHT_BLOCK_CASE(16)
+        default:
+            throw std::invalid_argument("Unsupported block size for FhtBlockRotator");
+    }
+#undef RABITQ_FHT_BLOCK_CASE
+}
+
 // Both backends and all compilers use the same AVX butterfly ordering.
 template <auto FlipSign, auto KacsWalk, auto KacsFlip = nullptr>
 void fht_rotate_impl(

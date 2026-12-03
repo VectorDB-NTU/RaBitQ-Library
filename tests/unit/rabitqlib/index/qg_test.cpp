@@ -1792,7 +1792,10 @@ TEST(QgPersistenceTest, PreservesNewAndLegacyPaddedDomains) {
     const rabitq_test::TempFile path_file("rabitq_qg_padding.index");
     const std::string& path = path_file.path();
     for (auto metric : {METRIC_L2, METRIC_IP}) {
-        for (auto rotator : {RotatorType::FhtKacRotator, RotatorType::MatrixRotator}) {
+        for (auto rotator :
+             {RotatorType::FhtBlockRotator,
+              RotatorType::FhtKacRotator,
+              RotatorType::MatrixRotator}) {
             for (size_t bits : {0U, 4U, 8U}) {
                 for (bool legacy : {false, true}) {
                     SCOPED_TRACE(::testing::Message() << bits << '/' << legacy);

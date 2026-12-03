@@ -176,7 +176,7 @@ TEST(QGAssignerTest, QuantizedSearchReturnsExactDistancesToOriginalCentroids) {
             );
 
             symqg::QuantizedGraph<float> graph(
-                kClusters, kDim, 32, metric, RotatorType::FhtKacRotator, bits, 42
+                kClusters, kDim, 32, metric, RotatorType::FhtBlockRotator, bits, 42
             );
             symqg::QGBuilder builder(graph, 33, centroids.data(), 1, 42);
             builder.build(2);
@@ -225,7 +225,7 @@ TEST(QGAssignerTest, GroupedQueriesPreserveIndependentSearchHintsAcrossRebuilds)
                     kDim, kClusters, 32, 64, kEf, 1, threads, 42, metric, bits
                 );
                 symqg::QuantizedGraph<float> graph(
-                    kClusters, kDim, 32, metric, RotatorType::FhtKacRotator, bits, 42
+                    kClusters, kDim, 32, metric, RotatorType::FhtBlockRotator, bits, 42
                 );
                 symqg::QGBuilder builder(
                     graph,

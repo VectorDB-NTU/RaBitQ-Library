@@ -31,6 +31,31 @@ void kacs_walk_flip(const uint8_t* flip, float* data, size_t len) {
     }
 }
 
+// stride_gather with hardware gathers.
+void stride_gather_avx512(
+    const float* in, float* out, size_t n, size_t stride, const uint8_t* flip
+) {
+    alignas(64) uint32_t first[16];
+    for (size_t lane = 0; lane < 16; ++lane) {
+        first[lane] = static_cast<uint32_t>((lane * stride) % n);
+    }
+    __m512i index = _mm512_load_si512(first);
+    const __m512i limit = _mm512_set1_epi32(static_cast<int32_t>(n));
+    const __m512i step = _mm512_set1_epi32(static_cast<int32_t>((16 * stride) % n));
+    const __m512 sign =
+        _mm512_castsi512_ps(_mm512_set1_epi32(std::numeric_limits<int>::min()));
+    for (size_t i = 0; i < n; i += 16) {
+        uint16_t bits;
+        std::memcpy(&bits, flip + (i / 8), sizeof(bits));
+        const __m512 values = _mm512_i32gather_ps(index, in, 4);
+        _mm512_storeu_ps(out + i, _mm512_mask_xor_ps(values, bits, values, sign));
+        index = _mm512_add_epi32(index, step);
+        index = _mm512_mask_sub_epi32(
+            index, _mm512_cmpge_epu32_mask(index, limit), index, limit
+        );
+    }
+}
+
 }  // namespace
 
 void flip_sign_avx512(const uint8_t* flip, float* data, size_t dim) {
@@ -120,6 +145,20 @@ void fht_rotate_avx512(
 ) {
     fht_rotate_impl<flip_sign_avx512, kacs_walk_avx512, kacs_walk_flip>(
         data, rotated_data, dim, padded_dim, trunc_dim, scale_factor, flip
+    );
+}
+
+void fht_block_rotate_avx512(
+    const float* data,
+    float* rotated_data,
+    size_t dim,
+    size_t padded_dim,
+    size_t stride,
+    const uint8_t* flip,
+    float* scratch
+) {
+    fht_block_rotate_impl<flip_sign_avx512, fht_normalized, stride_gather_avx512>(
+        data, rotated_data, dim, padded_dim, stride, flip, scratch
     );
 }
 

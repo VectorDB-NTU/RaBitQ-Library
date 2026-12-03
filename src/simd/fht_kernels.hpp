@@ -110,12 +110,47 @@ inline void fht_eight_registers(float* data, size_t stride, float factor = 1.0F)
     _mm256_storeu_ps(data + 7 * stride, h);
 }
 
+// The 32-point transform used by FHT/block rotation: three in-register stages,
+// then the stride-8 and stride-16 butterflies across four registers.
+template <bool Normalize>
+inline void fht_four_registers(float* data, float factor) {
+    __m256 a = fht_lane_stage<0>(_mm256_loadu_ps(data));
+    __m256 b = fht_lane_stage<0>(_mm256_loadu_ps(data + 8));
+    __m256 c = fht_lane_stage<0>(_mm256_loadu_ps(data + 16));
+    __m256 d = fht_lane_stage<0>(_mm256_loadu_ps(data + 24));
+    a = fht_lane_stage<1>(a);
+    b = fht_lane_stage<1>(b);
+    c = fht_lane_stage<1>(c);
+    d = fht_lane_stage<1>(d);
+    a = fht_lane_stage<2>(a);
+    b = fht_lane_stage<2>(b);
+    c = fht_lane_stage<2>(c);
+    d = fht_lane_stage<2>(d);
+    fht_butterfly(a, b);
+    fht_butterfly(c, d);
+    fht_butterfly(a, c);
+    fht_butterfly(b, d);
+    if constexpr (Normalize) {
+        const __m256 multiplier = _mm256_set1_ps(factor);
+        a = _mm256_mul_ps(a, multiplier);
+        b = _mm256_mul_ps(b, multiplier);
+        c = _mm256_mul_ps(c, multiplier);
+        d = _mm256_mul_ps(d, multiplier);
+    }
+    _mm256_storeu_ps(data, a);
+    _mm256_storeu_ps(data + 8, b);
+    _mm256_storeu_ps(data + 16, c);
+    _mm256_storeu_ps(data + 24, d);
+}
+
 // Only the outermost merge applies the rotation scale, after every butterfly.
 template <size_t LogDim, bool Normalize = false>
 void fht_impl(float* data, float factor = 1.0F) {
-    static_assert(LogDim >= 6 && LogDim <= 16);
+    static_assert(LogDim >= 5 && LogDim <= 16);
     constexpr size_t kDim = size_t{1} << LogDim;
-    if constexpr (LogDim == 6) {
+    if constexpr (LogDim == 5) {
+        fht_four_registers<Normalize>(data, factor);
+    } else if constexpr (LogDim == 6) {
         fht_eight_registers<true, Normalize>(data, 8, factor);
     } else if constexpr (LogDim < 9) {
         fht_impl<LogDim - 1>(data);
