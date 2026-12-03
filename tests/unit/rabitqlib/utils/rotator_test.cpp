@@ -518,7 +518,9 @@ TEST(FhtNeonTest, MatchesSavedScalarRotationInPlaceAndWithExtraPadding) {
                 1.0F / std::sqrt(static_cast<float>(trunc)),
                 flip.data()
             );
-            rotator_impl::FhtKacRotator rotator(dim, padded);
+            // Restore saved signs through the loading constructor, which also accepts
+            // padding past twice the transform window that new rotators refuse.
+            rotator_impl::FhtKacRotator rotator(dim, padded, rotator_impl::AllocateOnly{});
             rotator.load(reinterpret_cast<const char*>(flip.data()));
             for (size_t offset : {0U, 1U}) {
                 std::vector<float> actual(padded + 2, 12345);
