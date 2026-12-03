@@ -2216,7 +2216,7 @@ SymphonyQG. Start with the <a href="../../quick_start/">Python quick start</a> f
 <h2 id="input-requirements">Input requirements<a class="headerlink" href="#input-requirements" title="Permanent link">&para;</a></h2>
 <p><code>IvfIndex</code>, <code>HnswIndex</code>, and <code>SymqgIndex</code> accept data and query arrays with shape
 <code>(count, dim)</code>, converted to contiguous float32; the C++ classes of the same names
-take row-major float32 buffers. Their FHT/Kac rotation requires
+take row-major float32 buffers. Their FHT/block rotation requires
 <code>64 &lt;= dim &lt;= 65536</code>. Supply the original dimension; the indexes pad internally
 to a multiple of 32. Queries and centroids must have the same original dimension
 as the indexed data.</p>

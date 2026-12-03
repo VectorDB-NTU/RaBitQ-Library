@@ -1199,10 +1199,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ffht-kacs-walk" class="md-nav__link">
+  <a href="#kernels" class="md-nav__link">
     <span class="md-ellipsis">
       
-        FFHT + Kac’s walk
+        Kernels
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fhtblock-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FHT/block (default)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ffht-kacs-walk-fhtkac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FFHT + Kac’s walk (FHT/Kac)
       
     </span>
   </a>
@@ -2098,10 +2120,32 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ffht-kacs-walk" class="md-nav__link">
+  <a href="#kernels" class="md-nav__link">
     <span class="md-ellipsis">
       
-        FFHT + Kac’s walk
+        Kernels
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fhtblock-default" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FHT/block (default)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ffht-kacs-walk-fhtkac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FFHT + Kac’s walk (FHT/Kac)
       
     </span>
   </a>
@@ -2147,27 +2191,33 @@
 <h1 id="random-rotation">Random rotation<a class="headerlink" href="#random-rotation" title="Permanent link">&para;</a></h1>
 <p>Random rotation is the preprocessing step used by RaBitQ's distance estimators.
 Apply the same sampled transformation to data, centroids and queries.
-RaBitQ Library provides FHT/Kac rotation (the default) and a dense random
-orthogonal transformation.</p>
-<p>The default FHT/Kac transform is an efficient structured approximation to a
+RaBitQ Library provides FHT/block rotation (the default since 0.10), the earlier
+FHT/Kac rotation, and a dense random orthogonal transformation.</p>
+<p>The FHT rotations are efficient structured approximations to a
 random orthogonal rotation. <a href="https://dl.acm.org/doi/abs/10.1145/3709730">SymphonyQG, Section 3.1.4</a>
 describes using a Fast Hadamard-based Fast Johnson–Lindenstrauss Transform to
 reduce rotation work from <span class="arithmatex">\(O(D^2)\)</span> to <span class="arithmatex">\(O(D\log D)\)</span>. This library combines
-Hadamard transforms, random sign flips and the Givens steps described below.
-The transform preserves norms; its sampling distribution approximates the
+Hadamard transforms and random sign flips with the mixing steps described below.
+The transforms preserve norms; their sampling distribution approximates the
 uniform random rotation used in the RaBitQ analysis.</p>
-<p>The default FHT/Kac rotator supports <code>float</code> and accepts input dimensions from 64 through 65,536 inclusive. It pads to a multiple of 32 and uses AVX or NEON kernels
+<p>The FHT rotators support <code>float</code> and accept input dimensions from 64 through 65,536 inclusive. They pad to a multiple of 32 and use AVX or NEON kernels
 for power-of-two blocks through <code>2^16</code>. Allocate the
 output using <code>rotator-&gt;size()</code>, which can exceed the input dimension.</p>
 <p>RaBitQKMeans, QGKMeans, SymphonyQG, IVF-RaBitQ, and HNSW-RaBitQ also use multiples of 32
 for all their supported bit widths.
-Index loading preserves the padded domain used when the index was built.
+Index loading preserves the rotation and padded domain used when the index was
+built: indexes saved before 0.10 keep their FHT/Kac rotation.
 Reducing the padded dimension changes the sampled rotation and quantization even
 with the same seed. Newly built indexes can therefore have different recall and
 latency; smaller padding does not guarantee faster search or unchanged accuracy.
-When restoring a standalone rotator saved with earlier 64-dimension padding,
-pass that original padded dimension to <code>choose_rotator</code> before loading its state.
-The saved sign bytes do not contain dimension metadata.</p>
+When restoring standalone rotator state saved without a blob, pass its original
+type and padded dimension to <code>choose_rotator</code> before loading it: state saved before
+0.10 is FHT/Kac, and earlier releases padded to multiples of 64. The saved sign bytes
+do not contain this metadata. FHT/Kac state with <code>padded_dim</code> above <code>2 * trunc_dim</code>
+(see below) cannot be restored this way, because <code>choose_rotator</code> refuses to create such
+a rotator, and no public C++ function restores it: only the internal
+<code>rotator_impl::FhtKacRotator(dim, padded_dim, rotator_impl::AllocateOnly{})</code> followed by
+<code>load</code> does. Index files and <code>rabitqlib.quant</code> store blobs, which load whatever the padding.</p>
 <p>The rotation interfaces are in <code>rabitqlib/core/rotator.hpp</code>.</p>
 <h3 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;memory&gt;</span>
@@ -2177,7 +2227,7 @@ The saved sign bytes do not contain dimension metadata.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">dim</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">769</span><span class="p">;</span><span class="w">  </span><span class="c1">// deliberately not a multiple of 32</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">unique_ptr</span><span class="o">&lt;</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">Rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rotator</span><span class="p">(</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">        </span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">choose_rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span><span class="w"> </span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">RotatorType</span><span class="o">::</span><span class="n">FhtKacRotator</span><span class="p">)</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">        </span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">choose_rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span><span class="w"> </span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">RotatorType</span><span class="o">::</span><span class="n">FhtBlockRotator</span><span class="p">)</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="p">);</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="w"> </span><span class="n">x</span><span class="p">(</span><span class="n">dim</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0F</span><span class="p">);</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="w"> </span><span class="n">x_prime</span><span class="p">(</span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">size</span><span class="p">());</span><span class="w">  </span><span class="c1">// 800 elements</span>
@@ -2193,19 +2243,50 @@ padded dimension explicitly if subsequent packed-code operations require a multi
 of 32. Stored space and per-vector work are proportional to <code>dim * padded_dim</code>
 (quadratic when both dimensions are equal).
 Constructing the random matrix also performs QR factorization. The <code>seed</code> argument
-of <code>choose_rotator</code> seeds both rotators. FHT/Kac signs come from a fixed mapping of
+of <code>choose_rotator</code> seeds every rotator. FHT signs come from a fixed mapping of
 <code>std::mt19937</code> output, so a seed gives the same rotation on every platform and
 standard library. A seeded MatrixRotator is reproducible only with the same standard
 library and build, because <code>std::normal_distribution</code> and QR rounding differ between
 them. Save and restore the actual rotator state rather than relying on a seed to
 recreate a matrix rotation.</p>
-<h2 id="ffht-kacs-walk">FFHT + Kac’s walk<a class="headerlink" href="#ffht-kacs-walk" title="Permanent link">&para;</a></h2>
+<h2 id="kernels">Kernels<a class="headerlink" href="#kernels" title="Permanent link">&para;</a></h2>
 <p>On x86-64, transforms use the shared AVX intrinsics in <code>src/simd/fht_kernels.hpp</code>
 within the AVX2 or AVX-512 backend selected at runtime. GCC, Clang, and MSVC
 use the same implementation without inline assembly or MASM. ARM64 uses
 NEON kernels in <code>src/simd/rotator_neon.cpp</code>; a portable scalar implementation
 is also available. The backends preserve the FFHT butterfly order,
-normalization, four sign-flip passes, and saved rotation state.</p>
+normalization, sign-flip passes, and saved rotation state, so a rotation is
+bit-identical on every backend. <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#fht-rotations">The format specification</a>
+gives both FHT constructions exactly.</p>
+<h2 id="fhtblock-default">FHT/block (default)<a class="headerlink" href="#fhtblock-default" title="Permanent link">&para;</a></h2>
+<p>This rotation samples 3 sequences of random signs. It splits the padded
+dimension into its power-of-two blocks, largest first: 768 into 512 and 256,
+and 960 into 512, 256, 128 and 64. Each of three rounds:</p>
+<ol>
+<li>Flips the coordinates with the round's sequence of random signs.</li>
+<li>Applies a normalized FFHT to every block.</li>
+<li>Except after the last round, permutes the coordinates by a fixed stride
+   coprime to the padded dimension, which spreads every block over all blocks.</li>
+</ol>
+<p>Every coordinate passes through a transform in every round, whatever the padded
+dimension. When the padded dimension is a power of two, there is one block.
+The permutation needs a second buffer of <code>padded_dim</code> floats: each thread allocates
+it on its first rotation (and again for a larger padded dimension) and keeps it.</p>
+<table>
+<thead>
+<tr>
+<th>Space Consumption</th>
+<th>Time Complexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(3D\)</span> binary values (<span class="arithmatex">\(3D\)</span> bits)</td>
+<td><span class="arithmatex">\(O(D\log D)\)</span></td>
+</tr>
+</tbody>
+</table>
+<h2 id="ffht-kacs-walk-fhtkac">FFHT + Kac’s walk (FHT/Kac)<a class="headerlink" href="#ffht-kacs-walk-fhtkac" title="Permanent link">&para;</a></h2>
 <p>This method is a combination of the well-known Fast Johnson-Lindenstrauss Transformation algorithms based on <a href="https://www.cs.princeton.edu/~chazelle/pubs/FJLT-sicomp09.pdf">Fast Hadamard Transform</a> and ideas in <a href="https://projecteuclid.org/journals/annals-of-applied-probability/volume-27/issue-1/Kacs-walk-on-n-sphere-mixes-in-nlog-n-steps/10.1214/16-AAP1214.full">Kac’s Walk</a>.
 It first samples 4 sequences of random signs (i.e., Rademacher random variables).
 Let <code>trunc_dim</code> be the largest power of two not exceeding the original input
@@ -2232,6 +2313,16 @@ Otherwise, each round performs the following steps:</p>
 </tr>
 </tbody>
 </table>
+<p>When <code>trunc_dim</code> is below three quarters of <code>padded_dim</code> (for example at 768, 960
+or 1536 dimensions), the two windows and the fixed pairing leave a band of input
+coordinates that each keep one path through the Kac steps that misses every
+transform: each such input ends with two fixed spikes of magnitude 1/4, at its own
+position and <code>padded_dim / 2</code> below it. On typical dense embeddings this does not measurably change
+RaBitQ's estimates, but data whose variance concentrates on a few such coordinates
+gets noisier estimates than under a random rotation. FHT/block has no such band.
+A new FHT/Kac rotator requires <code>padded_dim</code> at most <code>2 * trunc_dim</code>, since larger
+padding leaves coordinates untransformed; rotators saved with larger padding still load
+from their blob.</p>
 <p>This implementation is based on the <a href="https://github.com/FALCONN-LIB/FFHT">FFHT library</a> developed by Alexandr Andoni, Piotr Indyk, Thijs Laarhoven, Ilya Razenshteyn and Ludwig Schmidt.</p>
 <h2 id="random-orthogonal-transformation">Random orthogonal transformation<a class="headerlink" href="#random-orthogonal-transformation" title="Permanent link">&para;</a></h2>
 <p>This method samples a Gaussian matrix and orthogonalizes it with QR decomposition.

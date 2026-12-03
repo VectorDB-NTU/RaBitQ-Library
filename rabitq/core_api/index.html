@@ -2301,7 +2301,7 @@ These entry points execute serially. Core/FastScan can be built without OpenMP u
 <h2 id="minimal-example">Minimal example<a class="headerlink" href="#minimal-example" title="Permanent link">&para;</a></h2>
 <p>The call sequence is <code>requirements</code> → <code>encode</code> → <code>prepare_query</code> → <code>compute</code>.
 This complete example generates 128-dimensional data and a query with a fixed
-seed, applies the same seeded <a href="../rotator/">FHT/Kac rotation</a> to both, and uses
+seed, applies the same seeded <a href="../rotator/">FHT/block rotation</a> to both, and uses
 unpacked four-bit codes with a zero centroid. It compares the estimated squared
 L2 distance with the true distance computed from the original vectors.
 Rotation is explicit caller-side preprocessing; the v1 API does not perform it.</p>
@@ -2327,7 +2327,7 @@ Rotation is explicit caller-side preprocessing; the v1 API does not perform it.<
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">    </span><span class="p">}</span>
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">unique_ptr</span><span class="o">&lt;</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">Rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">rotator</span><span class="p">(</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">choose_rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="p">(</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">        </span><span class="n">kDim</span><span class="p">,</span><span class="w"> </span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">RotatorType</span><span class="o">::</span><span class="n">FhtKacRotator</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">42</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">        </span><span class="n">kDim</span><span class="p">,</span><span class="w"> </span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">RotatorType</span><span class="o">::</span><span class="n">FhtBlockRotator</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">42</span>
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">    </span><span class="p">));</span>
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="w"> </span><span class="n">rotated_input</span><span class="p">(</span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">size</span><span class="p">()),</span><span class="w"> </span><span class="n">rotated_query</span><span class="p">(</span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">size</span><span class="p">());</span>
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="w">    </span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">rotate</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="n">data</span><span class="p">(),</span><span class="w"> </span><span class="n">rotated_input</span><span class="p">.</span><span class="n">data</span><span class="p">());</span>
@@ -2526,7 +2526,10 @@ that allocates on every operation.</p>
 <p>Allocate application storage and initialize any rotation/configuration objects before
 entering the hot path. Allocation failures during setup and allocation by exception
 machinery for invalid calls are outside this guarantee. Other numerical APIs have their own allocation behavior; for example,
-<code>MatrixRotator</code> uses temporary storage. Callers may supply their own rotation pipeline.</p>
+<code>MatrixRotator</code> uses temporary storage, and <code>FhtBlockRotator</code>, the default, allocates
+per-thread scratch on a thread's first <code>rotate</code> call (and again for a larger padded
+dimension), so call it once on each thread before the hot path. <code>FhtKacRotator</code> allocates
+nothing after construction. Callers may supply their own rotation pipeline.</p>
 <p>Concurrent encodes/conversions use separate workspaces and writable outputs. Read-only
 codes, factors, parameters and prepared query state can be shared; callers synchronize
 mutations and ensure borrowed query lifetimes.</p>
@@ -2569,8 +2572,9 @@ it is not a representative random-rotation quality benchmark.</p>
 </code></pre></div>
 <p>The frozen v1 consumer (<code>tests/fixtures/core_api_v1/consumer.cpp</code>) is compiled
 against source-tree and installed packages in CI. The internal workspace resource
-uses only caller memory with no upstream allocator. A separate test checks the
-FHT rotator's first <code>rotate</code> call after construction for allocations.</p>
+uses only caller memory with no upstream allocator. A separate test checks that
+the FHT/Kac rotator's first <code>rotate</code> call after construction makes no allocations, and that
+the FHT/block rotator makes none after one warm-up call.</p>
 <p>The unit suite covers bits 1–9, both metrics, dimensions around packing boundaries,
 non-padded logical codes, zero residuals, buffer guards, code/factor parity, legacy packed
 estimation and independent workspaces on concurrent callers. Separate allocation test

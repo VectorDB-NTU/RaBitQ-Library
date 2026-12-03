@@ -2719,7 +2719,7 @@ dimension <code>dim</code>.</p>
 </table>
 <p>In C++, the construction settings are fields of <code>HnswOptions</code>, and <code>ef_search</code>
 and <code>num_threads</code> fields of <code>GraphSearchOptions</code>.</p>
-<p><code>seed</code> controls graph levels and the FHT/Kac rotation (using its low 32 bits).
+<p><code>seed</code> controls graph levels and the FHT/block rotation (using its low 32 bits).
 With identical inputs and parameters, single-threaded construction is reproducible
 within the same build environment. A seed is drawn unless one is given, and
 <code>train</code> and <code>add</code> default to every available CPU, so <strong>default builds are not

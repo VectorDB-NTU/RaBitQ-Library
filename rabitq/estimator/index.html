@@ -2355,7 +2355,7 @@ The expressions below describe the data-code error with an unquantized query
 under the random-rotation model. They do not include floating-point roundoff or
 additional query/LUT quantization error. The one-bit probabilistic bound is
 derived in <a href="https://arxiv.org/pdf/2405.12497">RaBitQ, Section 3.2</a>.
-The default <a href="../rotator/">FHT/Kac rotation</a> efficiently approximates the random
+The default <a href="../rotator/">FHT/block rotation</a> efficiently approximates the random
 orthogonal rotation, following the Fast JLT implementation approach in SymphonyQG.
 For one-bit estimation, query/LUT quantization error is typically negligible
 relative to the data-code error. For higher-bit batch estimation,
