@@ -589,7 +589,8 @@ shared validators while loading; only a file that cannot be opened throws a plai
 Do not silently reinterpret an old file. Every index writes index format 2
 ([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`). Change it
 only by its [compatibility rules](formats.md#compatibility-rules): an additive change appends
-header fields, adds sections or adds feature bits, and keeps `version = 2`, because every 0.9
+header fields, adds sections, adds feature bits, or gives a nested blob's field a value that
+its readers reject when unknown (such as a new rotator `method`), and keeps `version = 2`, because every 0.9
 reader rejects any other `version`; a change an older reader cannot detect needs
 `version = 3`. Each released format change adds a frozen fixture, plus synthetic "future"
 fixtures for the rules (`tests/unit/rabitqlib/index/format2_test.cpp`). Use fixed-width fields

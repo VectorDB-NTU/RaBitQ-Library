@@ -1805,7 +1805,8 @@ TEST(QgPersistenceTest, PreservesNewAndLegacyPaddedDomains) {
                     EXPECT_EQ(source.padded_dim(), 96U);
                     if (legacy) {
                         // The raw and version-1 quantized file layouts are unchanged.
-                        // Recreate their original 64-padded rotation, codes, and rows.
+                        // Recreate their original 64-padded rotation, codes, and rows;
+                        // FHT/block, which they predate, checks the same padding.
                         QGConstructionTestAccess::use_legacy_padding(source);
                     }
                     QGBuilder builder(source, kDegree, data.data(), 1);

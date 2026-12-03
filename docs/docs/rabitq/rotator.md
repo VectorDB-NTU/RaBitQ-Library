@@ -28,7 +28,9 @@ type and padded dimension to `choose_rotator` before loading it: state saved bef
 0.10 is FHT/Kac, and earlier releases padded to multiples of 64. The saved sign bytes
 do not contain this metadata. FHT/Kac state with `padded_dim` above `2 * trunc_dim`
 (see below) cannot be restored this way, because `choose_rotator` refuses to create such
-a rotator; restore it from a blob, which index files and `Rotator.to_bytes()` store.
+a rotator, and no public C++ function restores it: only the internal
+`rotator_impl::FhtKacRotator(dim, padded_dim, rotator_impl::AllocateOnly{})` followed by
+`load` does. Index files and `rabitqlib.quant` store blobs, which load whatever the padding.
 
 The rotation interfaces are in `rabitqlib/core/rotator.hpp`.
 

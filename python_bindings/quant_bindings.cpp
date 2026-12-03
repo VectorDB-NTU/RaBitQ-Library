@@ -2085,7 +2085,8 @@ dim : int
 method : {'fht_block', 'fht_kac', 'fht', 'matrix'}, optional
     FHT/block rotation (default), the earlier FHT/Kac rotation ('fht' is an
     alias), or a dense random matrix. FHT/Kac mixes some coordinates poorly
-    when padded_dim is not a power of two.
+    when the largest power of two not above dim is below three quarters of
+    padded_dim.
 padded_dim : int, optional
     Working dimension, a multiple of 32 in [dim, 65536]. Default is
     padded_dim(dim). For 'fht_kac', at most twice the largest power of two

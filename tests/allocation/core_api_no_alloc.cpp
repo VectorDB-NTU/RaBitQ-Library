@@ -241,8 +241,9 @@ int main() {
             Watch guard;
             rotation->rotate(data.data(), rotated.data());
         }
-        // FHT/block, the default, sizes per-thread gather scratch on a thread's first
-        // rotate at a given padded dimension; after that warm-up call it allocates nothing.
+        // FHT/block, the default, grows per-thread gather scratch when a thread first
+        // rotates at a padded dimension above any it has used; after that warm-up call
+        // it allocates nothing.
         std::unique_ptr<rabitqlib::Rotator<float>> block(
             rabitqlib::choose_rotator<float>(
                 65, rabitqlib::RotatorType::FhtBlockRotator, 0, 42

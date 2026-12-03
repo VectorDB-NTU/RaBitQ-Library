@@ -382,5 +382,5 @@ Readers dispatch on the leading bytes: `"RABQINDX"`, then each index's legacy ma
 
 - A new release reads every earlier released index file.
 - An older release reads a newer format-2 file or rejects it with an error naming the problem; it never misreads it. Older releases reject `version` values other than 2, unknown `index_kind`, `metric` or `id_bits` values, unknown required sections and unknown `incompat` bits.
-- An additive change appends header fields (raising `header_bytes`), adds sections, or adds feature bits, chosen by the table in [Feature flags](#feature-flags). A change that an older reader cannot detect from these is not allowed; it needs `version = 3`.
+- An additive change appends header fields (raising `header_bytes`), adds sections, or adds feature bits, chosen by the table in [Feature flags](#feature-flags), or gives a field of a nested blob a value that the blob's readers reject when unknown, such as a new rotator `method`. A change that an older reader cannot detect from these is not allowed; it needs `version = 3`.
 - Every released change adds a frozen fixture. Synthetic "future" fixtures check the rules above: an unknown optional section loads; an unknown required section, an `incompat` bit or a larger `version` is rejected with its message; a `ro_compat` bit loads read-only; a longer header loads.
