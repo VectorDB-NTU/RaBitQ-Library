@@ -820,8 +820,10 @@ TEST(QGEMeansTest, RevivesCentroidsWhileTraining) {
 TEST(QGEMeansTest, SpacedRebuildsAreDeterministicAndKeepTheObjective) {
     // Overlapping clusters and small batches give many steps whose graph searches
     // depend on the graph, so refreshing instead of rebuilding changes results.
-    constexpr size_t kManyClusters = 128;
-    constexpr size_t kPerCluster = 16;
+    // 512 centroids give the graph builder 4 threads (one per 128 vertices) in the
+    // 4-worker run, so rebuilds and refreshes run in parallel there.
+    constexpr size_t kManyClusters = 512;
+    constexpr size_t kPerCluster = 8;
     constexpr size_t kPoints = kManyClusters * kPerCluster;
     std::mt19937 rng(11);
     std::normal_distribution<float> normal;

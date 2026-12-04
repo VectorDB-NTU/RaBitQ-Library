@@ -186,36 +186,34 @@ template <typename T>
 inline std::vector<T> compute_centroid(
     const T* data, size_t num_points, size_t dim, size_t num_threads
 ) {
+    // Fixed blocks summed in block order give the same rounding at any thread count.
+    constexpr size_t kBlock = 1024;
+    const size_t num_blocks = (num_points + kBlock - 1) / kBlock;
+    std::vector<T> block_sums(num_blocks * dim, 0);
 #if RABITQ_USE_OPENMP
-    const int thread_count = detail::openmp_team_size(num_threads, num_points);
+    const int thread_count = detail::openmp_team_size(num_threads, num_blocks);
+#pragma omp parallel for schedule(static) num_threads(thread_count)
 #else
     static_cast<void>(num_threads);
-    constexpr int thread_count = 1;
 #endif
-    std::vector<std::vector<T>> all_results(thread_count, std::vector<T>(dim, 0));
-
-#if RABITQ_USE_OPENMP
-#pragma omp parallel for schedule(dynamic) num_threads(thread_count)
-#endif
-    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points);
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_blocks);
          ++index) {
-        const size_t i = static_cast<size_t>(index);
-#if RABITQ_USE_OPENMP
-        const int tid = omp_get_thread_num();
-#else
-        constexpr int tid = 0;
-#endif
-        std::vector<T>& cur_results = all_results[tid];
-        const T* cur_data = data + (dim * i);
-        for (size_t k = 0; k < dim; ++k) {
-            cur_results[k] += cur_data[k];
+        const size_t block = static_cast<size_t>(index);
+        T* sum = block_sums.data() + (block * dim);
+        const size_t end = std::min(num_points, (block + 1) * kBlock);
+        for (size_t i = block * kBlock; i < end; ++i) {
+            const T* cur_data = data + (dim * i);
+            for (size_t k = 0; k < dim; ++k) {
+                sum[k] += cur_data[k];
+            }
         }
     }
 
     std::vector<T> centroid(dim, 0);
-    for (auto& one_res : all_results) {
+    for (size_t block = 0; block < num_blocks; ++block) {
+        const T* sum = block_sums.data() + (block * dim);
         for (size_t i = 0; i < dim; ++i) {
-            centroid[i] += one_res[i];
+            centroid[i] += sum[i];
         }
     }
     T inv_num_points = 1 / static_cast<T>(num_points);

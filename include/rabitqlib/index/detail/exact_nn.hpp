@@ -42,7 +42,8 @@ inline PID exact_nn(
         const T* point = data + (dim * i);
 
         T distance = dist_func(point, query, dim);
-        if (distance < best_entry.distance) {
+        if (distance < best_entry.distance ||
+            (distance == best_entry.distance && static_cast<PID>(i) < best_entry.id)) {
             best_entry.id = static_cast<PID>(i);
             best_entry.distance = distance;
         }
@@ -50,8 +51,10 @@ inline PID exact_nn(
 
     PID nearest_neighbor = 0;
     T min_dist = std::numeric_limits<T>::max();
+    // Ties go to the lowest ID, so the result does not depend on the thread count.
     for (const auto& entry : best_entries) {
-        if (entry.distance < min_dist) {
+        if (entry.distance < min_dist ||
+            (entry.distance == min_dist && entry.id < nearest_neighbor)) {
             nearest_neighbor = entry.id;
             min_dist = entry.distance;
         }

@@ -34,6 +34,15 @@ namespace rabitqlib::symqg {
 
 namespace {
 std::atomic<uint64_t> last_build_token{0};
+
+// Candidate lists are filled in thread order; ordering by distance, then ID, keeps
+// sorted and capped lists, and so the graph, independent of the thread count.
+bool by_distance_then_id(
+    const AnnCandidate<float>& first, const AnnCandidate<float>& second
+) {
+    return first.distance < second.distance ||
+           (first.distance == second.distance && first.id < second.id);
+}
 }  // namespace
 
 QGBuilder::BuildQuery::BuildQuery(
@@ -508,6 +517,10 @@ void QGBuilder::add_pruned_edges(
             if (dij_sqr > dik_sqr) {
                 break;
             }
+            // A neighbor at the vertex itself (duplicate points) defines no angle.
+            if (dij_sqr == 0) {
+                continue;
+            }
             float djk_sqr = query.distance_to(neighbor.id);
             float cosine =
                 (dik_sqr + dij_sqr - djk_sqr) / (2 * std::sqrt(dij_sqr * dik_sqr));
@@ -520,7 +533,7 @@ void QGBuilder::add_pruned_edges(
         if (!occlude) {
             new_result.emplace_back(candidate);
             neighbor_ids.emplace(candidate.id);
-            std::sort(new_result.begin(), new_result.end());
+            std::sort(new_result.begin(), new_result.end(), by_distance_then_id);
         }
 
         ++start;
@@ -652,9 +665,20 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
                 std::lock_guard lock(locks[destination % locks.size()]);
                 const size_t missing_slots =
                     max_degree_ - std::min(max_degree_, destination_neighbors.size());
-                if (reverse_buffer_[destination].size() <
-                    kMaxCandidatePoolSize + missing_slots) {
-                    reverse_buffer_[destination].emplace_back(source, neighbor.distance);
+                const size_t capacity = kMaxCandidatePoolSize + missing_slots;
+                CandidateList& pool = reverse_buffer_[destination];
+                const AnnCandidate<float> candidate(source, neighbor.distance);
+                // Keep the best candidates by (distance, id), whatever order threads
+                // deliver them in: a full pool is a max-heap whose top is replaced.
+                if (pool.size() < capacity) {
+                    pool.emplace_back(candidate);
+                    if (pool.size() == capacity) {
+                        std::make_heap(pool.begin(), pool.end(), by_distance_then_id);
+                    }
+                } else if (by_distance_then_id(candidate, pool.front())) {
+                    std::pop_heap(pool.begin(), pool.end(), by_distance_then_id);
+                    pool.back() = candidate;
+                    std::push_heap(pool.begin(), pool.end(), by_distance_then_id);
                 }
             }
         }
@@ -677,7 +701,7 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
             new_neighbors_[internal_id].begin(),
             new_neighbors_[internal_id].end()
         );
-        std::sort(candidate_pool.begin(), candidate_pool.end());
+        std::sort(candidate_pool.begin(), candidate_pool.end(), by_distance_then_id);
         auto& worker = workers_[thread];
         worker.pruned.clear();
         if (final_pass) {
@@ -737,7 +761,7 @@ void QGBuilder::complete_degree(PID internal_id, BuildWorker& worker) {
     CandidateList& new_result = worker.completion_result;
     new_result.reserve(max_degree_);
 
-    std::sort(pruned_list.begin(), pruned_list.end());
+    std::sort(pruned_list.begin(), pruned_list.end(), by_distance_then_id);
 
     // Use binary search to get refined results.
     CandidateList& successful_result = worker.successful_result;
