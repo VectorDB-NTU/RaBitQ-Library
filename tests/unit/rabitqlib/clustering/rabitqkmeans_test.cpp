@@ -508,8 +508,8 @@ TEST(RaBitQKMeansTest, PointCodesPreserveBorrowedCentroidsDuringRetraining) {
                     reference.train(count, original.data() + offset * kDim);
                     model.k = kClusters;
                     model.seed = parameters.seed;
-                    // The point-code cache must bind to the preserved copy, because
-                    // both updates and returned distances still read original input.
+                    // x borrows the previous centroids, which updates and returned
+                    // distances read, so they must stay intact until the commit.
                     model.train(count, model.centroids.data() + offset * kDim);
                     EXPECT_EQ(model.centroids, reference.centroids);
                     EXPECT_EQ(model.assignments, reference.assignments);
