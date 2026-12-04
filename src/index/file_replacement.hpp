@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <initializer_list>
 #include <random>
 #include <string>
 #include <system_error>
@@ -41,21 +40,11 @@ inline void copy_permissions(const std::string& existing, const std::string& rep
 // Save through a temporary sibling that replaces `filename` only after `write` succeeds,
 // so a failed save leaves any existing file unchanged and removes what it wrote.
 // A replaced file keeps its permission bits, but not its owner or other hard links.
-//
-// `write(path)` writes the main file at `path` and each sidecar at `path + suffix`.
-// Sidecars are renamed into place before the main file. If any destination exists but
-// is not a regular file, every file is written in place instead, as before.
+// `write(path)` writes the file at `path`. If the destination exists but is not a
+// regular file, it is written in place instead.
 template <class Write>
-void save_replacing(
-    const std::string& filename,
-    std::initializer_list<const char*> sidecar_suffixes,
-    Write write
-) {
-    bool in_place = !replaceable_by_rename(filename);
-    for (const char* suffix : sidecar_suffixes) {
-        in_place = in_place || !replaceable_by_rename(filename + suffix);
-    }
-    if (in_place) {
+void save_replacing(const std::string& filename, Write write) {
+    if (!replaceable_by_rename(filename)) {
         write(filename);
         return;
     }
@@ -67,15 +56,6 @@ void save_replacing(
     try {
         write(temporary);
         copy_permissions(filename, temporary);
-        for (const char* suffix : sidecar_suffixes) {
-            copy_permissions(filename + suffix, temporary + suffix);
-        }
-        for (const char* suffix : sidecar_suffixes) {
-            std::filesystem::rename(
-                io_impl::filesystem_path(temporary + suffix),
-                io_impl::filesystem_path(filename + suffix)
-            );
-        }
         std::filesystem::rename(
             io_impl::filesystem_path(temporary), io_impl::filesystem_path(filename)
         );
@@ -83,11 +63,6 @@ void save_replacing(
         try {
             std::error_code ignored;
             std::filesystem::remove(io_impl::filesystem_path(temporary), ignored);
-            for (const char* suffix : sidecar_suffixes) {
-                std::filesystem::remove(
-                    io_impl::filesystem_path(temporary + suffix), ignored
-                );
-            }
         } catch (...) {  // NOLINT(bugprone-empty-catch): report the save failure instead.
         }
         throw;

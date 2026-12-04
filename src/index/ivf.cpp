@@ -951,7 +951,7 @@ void IVF::save(const char* filename) const {
             " dimensions"
         );
     }
-    index_detail::save_replacing(filename, {}, [this](const std::string& path) {
+    index_detail::save_replacing(filename, [this](const std::string& path) {
         write_file(path.c_str());
     });
 }
@@ -1322,29 +1322,8 @@ void IVF::read_format2(std::istream& input) {
         seed_ = static_cast<uint32_t>(*header.seed);
     }
 
-    // A section of this kind, whose size, when given, must match before it is read.
-    const auto require = [&reader](uint32_t kind, std::optional<uint64_t> size) {
-        const f2::Section* section = reader.find(kind);
-        if (section == nullptr) {
-            throw f2::FormatError(
-                "IVF index file has no section kind " + std::to_string(kind)
-            );
-        }
-        if (size.has_value() && section->size != *size) {
-            throw f2::FormatError(
-                "IVF index file section kind " + std::to_string(kind) + " has " +
-                std::to_string(section->size) + " bytes; expected " + std::to_string(*size)
-            );
-        }
-        return section;
-    };
-    const auto read_all = [&reader](const f2::Section& section) {
-        std::vector<uint8_t> bytes(static_cast<size_t>(section.size));
-        reader.read(section, 0, bytes.data(), bytes.size());
-        return bytes;
-    };
-
-    const std::vector<uint8_t> params = read_all(*require(kParamsSection, kParamsBytes));
+    const std::vector<uint8_t> params =
+        reader.read_all(reader.require(kParamsSection, kParamsBytes));
     const uint64_t num_clusters = get_u64(params.data());
     const uint32_t initializer = get_u32(params.data() + 8);
     if (num_clusters == 0 || num_clusters > buffer::kSearchBufferMaxPointCount) {
@@ -1360,8 +1339,9 @@ void IVF::read_format2(std::istream& input) {
     num_clusters_ = static_cast<size_t>(num_clusters);
     initializer_type_ = static_cast<InitializerType>(initializer);
 
-    const std::vector<uint8_t> sizes =
-        read_all(*require(kClusterSizesSection, sizeof(uint64_t) * num_clusters_));
+    const std::vector<uint8_t> sizes = reader.read_all(
+        reader.require(kClusterSizesSection, sizeof(uint64_t) * num_clusters_)
+    );
     std::vector<size_t> cluster_sizes(num_clusters_);
     uint64_t total = 0;
     uint64_t codes_bytes = 0;
@@ -1382,18 +1362,7 @@ void IVF::read_format2(std::istream& input) {
         );
     }
 
-    const std::vector<uint8_t> blob = read_all(*require(f2::kRotatorSection, std::nullopt));
-    rabitqlib::detail::DecodedRotator rotator;
-    try {
-        rotator = rabitqlib::detail::decode_rotator_blob(blob.data(), blob.size());
-    } catch (const std::invalid_argument& error) {
-        throw f2::FormatError(
-            std::string("IVF index file has an invalid rotator (") + error.what() + ")"
-        );
-    }
-    if (rotator.dim != dim_ || rotator.padded_dim != padded_dim_) {
-        throw f2::FormatError("IVF index file rotator does not match its dimensions");
-    }
+    rabitqlib::detail::DecodedRotator rotator = reader.read_rotator_section();
     rotator_type_ = rotator.type;
     rotator_ = std::move(rotator.rotator);
 
@@ -1404,30 +1373,30 @@ void IVF::read_format2(std::istream& input) {
             throw f2::FormatError("IVF index file has routing data of another initializer");
         }
     }
-    const f2::Section* routing = require(
+    const f2::Section& routing = reader.require(
         routing_kind,
         initializer_type_ == InitializerType::HNSW
             ? std::nullopt
             : std::optional<uint64_t>(flat_routing_bytes())
     );
-    const f2::Section* codes = require(kCodesSection, codes_bytes);
+    const f2::Section& codes = reader.require(kCodesSection, codes_bytes);
     const f2::Section* rerank = nullptr;
     if (has_rerank_data()) {
-        rerank = require(kRerankSection, rerank_bytes);
+        rerank = &reader.require(kRerankSection, rerank_bytes);
     } else if (reader.find(kRerankSection) != nullptr) {
         throw f2::FormatError(
             "IVF index file has rerank data that its code bits do not use"
         );
     }
-    const f2::Section* ids = require(kIdsSection, ids_bytes(max_elements_));
+    const f2::Section& ids = reader.require(kIdsSection, ids_bytes(max_elements_));
 
     allocate_storage(cluster_sizes);
     std::istream routing_input(input.rdbuf());
-    routing_input.seekg(static_cast<std::streamoff>(routing->offset));
-    initializer_->read(routing_input, routing->size);
+    routing_input.seekg(static_cast<std::streamoff>(routing.offset));
+    initializer_->read(routing_input, routing.size);
     // Read each bulk section front to back: a seek per cluster would discard the file
     // buffer every time.
-    f2::SectionInput codes_input = reader.open(*codes);
+    f2::SectionInput codes_input = reader.open(codes);
     for (size_t i = 0; i < num_clusters_; ++i) {
         codes_input.read(
             cluster_storage_[i].batch_data(), batch_data_bytes(cluster_sizes[i])
@@ -1441,7 +1410,7 @@ void IVF::read_format2(std::istream& input) {
             );
         }
     }
-    f2::SectionInput ids_input = reader.open(*ids);
+    f2::SectionInput ids_input = reader.open(ids);
     for (size_t i = 0; i < num_clusters_; ++i) {
         ids_input.read(cluster_storage_[i].ids(), ids_bytes(cluster_sizes[i]));
     }

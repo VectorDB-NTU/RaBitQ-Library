@@ -1608,6 +1608,12 @@ TEST(QgFormat2Test, RejectsContentsThatDoNotFitTheGraph) {
         "QuantizedGraph index file has no section kind 769"
     );
     expect_rejected(
+        "corrupt rotator",
+        [](auto& c) { c.bytes(1)[70] ^= 1; },
+        "QuantizedGraph index file has an invalid rotator (data checksum mismatch "
+        "(corrupt blob))"
+    );
+    expect_rejected(
         "raw vectors with a centroid",
         [](auto& c) {
             c.header.code_bits = 0;

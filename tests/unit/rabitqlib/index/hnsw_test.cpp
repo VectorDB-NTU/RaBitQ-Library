@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -14,6 +15,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -21,11 +23,13 @@
 #include <utility>
 #include <vector>
 
+#include "blob.hpp"
 #include "cosine.hpp"
 #include "format2_file.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
+#include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/hnsw_dispatch.hpp"
 #include "rabitqlib/index/hnsw/hnsw_quant.hpp"
@@ -932,12 +936,8 @@ TEST_F(HnswSaveTest, ReportsWriteOrCloseFailure) {
     if (!std::filesystem::exists("/dev/full")) {
         GTEST_SKIP() << "/dev/full is unavailable";
     }
-    try {
-        index_.save("/dev/full");
-        FAIL() << "Saving to a full destination must fail";
-    } catch (const std::runtime_error& error) {
-        EXPECT_STREQ(error.what(), "HNSW index file cannot be written");
-    }
+    // The writer's stream exception mask reports the failure, as for IVF and QG.
+    EXPECT_THROW(index_.save("/dev/full"), std::ios_base::failure);
 }
 
 TEST_F(HnswSaveTest, SuccessfulSavePreservesSearchAfterLoading) {
@@ -1099,6 +1099,44 @@ TEST_F(HnswFormat2Test, RejectsContentsThatDoNotFitTheGraph) {
     rabitq_test::format2::put_u32(reinterpret_cast<uint8_t*>(record), 1);  // one neighbor
     rabitq_test::format2::put_u32(reinterpret_cast<uint8_t*>(record) + 4, kCount);
     expect_rejected(damaged, "HNSW index file is invalid or truncated");
+}
+
+TEST_F(HnswFormat2Test, RejectsAnInvalidOrMismatchedRotator) {
+    const auto saved = contents();
+    const auto with_rotator = [&](RotatorType type, size_t dim, size_t padded_dim) {
+        const std::unique_ptr<Rotator<float>> rotator(
+            choose_rotator<float>(dim, type, padded_dim, 1)
+        );
+        std::string blob(
+            rabitqlib::detail::rotator_blob_bytes(type, dim, padded_dim), '\0'
+        );
+        rabitqlib::detail::encode_rotator_blob(
+            *rotator, type, dim, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
+        );
+        auto damaged = saved;
+        damaged.bytes(1) = blob;
+        return damaged;
+    };
+
+    auto damaged = saved;
+    damaged.bytes(1)[70] ^= 1;
+    expect_rejected(
+        damaged,
+        "HNSW index file has an invalid rotator (data checksum mismatch (corrupt blob))"
+    );
+    expect_rejected(
+        with_rotator(RotatorType::FhtKacRotator, kDim, 2 * kDim),
+        "HNSW index file rotator does not match its dimensions"
+    );
+    // HNSW writes only FHT rotations, so a matrix rotation of the right size is rejected.
+    expect_rejected(
+        with_rotator(RotatorType::MatrixRotator, kDim, kDim),
+        "HNSW index file rotator does not match its dimensions"
+    );
+    // The same file with its own rotation still loads.
+    EXPECT_NO_THROW(rabitq_test::write_format2_file(path_, saved));
+    HierarchicalNSW loaded;
+    EXPECT_NO_THROW(loaded.load(path_.c_str()));
 }
 
 TEST_F(HnswFormat2Test, UnknownReadOnlyFeaturesAllowSearchButNoChanges) {

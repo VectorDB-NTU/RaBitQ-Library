@@ -9,6 +9,7 @@
 #include <string_view>
 #include <unordered_set>
 
+#include "../core/blob.hpp"
 #include "../core/crc32.hpp"
 
 namespace rabitqlib::index_detail::format2 {
@@ -542,6 +543,40 @@ const Section* Reader::find(uint32_t kind) const {
         }
     }
     return nullptr;
+}
+
+const Section& Reader::require(uint32_t kind, std::optional<uint64_t> size) const {
+    const Section* section = find(kind);
+    if (section == nullptr) {
+        throw FormatError(component_ + " has no section kind " + std::to_string(kind));
+    }
+    if (size.has_value() && section->size != *size) {
+        throw FormatError(
+            component_ + " section kind " + std::to_string(kind) + " has " +
+            std::to_string(section->size) + " bytes; expected " + std::to_string(*size)
+        );
+    }
+    return *section;
+}
+
+std::vector<uint8_t> Reader::read_all(const Section& section) {
+    std::vector<uint8_t> bytes(static_cast<size_t>(section.size));
+    read(section, 0, bytes.data(), bytes.size());
+    return bytes;
+}
+
+rabitqlib::detail::DecodedRotator Reader::read_rotator_section() {
+    const std::vector<uint8_t> blob = read_all(require(kRotatorSection));
+    rabitqlib::detail::DecodedRotator rotator;
+    try {
+        rotator = rabitqlib::detail::decode_rotator_blob(blob.data(), blob.size());
+    } catch (const std::invalid_argument& error) {
+        throw FormatError(component_ + " has an invalid rotator (" + error.what() + ")");
+    }
+    if (rotator.dim != header_.dim || rotator.padded_dim != header_.padded_dim) {
+        throw FormatError(component_ + " rotator does not match its dimensions");
+    }
+    return rotator;
 }
 
 void Reader::read(const Section& section, uint64_t offset, void* out, size_t size) {
