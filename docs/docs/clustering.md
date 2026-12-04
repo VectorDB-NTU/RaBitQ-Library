@@ -99,6 +99,9 @@ input; the default is `l2`.
 ## Parameters and input
 
 Set Python keyword arguments or fields of the corresponding C++ parameter type.
+C++ constructors throw `std::invalid_argument` for invalid values. Python checks
+`final_assignment` when it is set and reports other invalid values when `train`
+builds the native model.
 QGEMeans takes `num_threads`, `seed`, `verbose` and `final_assignment` from this
 table; its other parameters are listed [with the method](#qgemeans).
 
@@ -301,8 +304,10 @@ In C++ the parameters are public members of the k-means object, and `assign`
 reads their current values: changing them after training, for example
 `final_assignment`, `seed`, `spherical` (where the class has it) or, for the QG
 classes, the graph parameters and `num_threads`, can change later assignments, and an
-invalid value makes `assign` throw `std::invalid_argument`. Leave them unchanged to
-assign as the fit did.
+invalid value makes `assign` throw `std::invalid_argument`. QGKMeans checks
+`max_degree`, `ef_construction`, `ef_search` and `graph_build_iterations` there only
+for approximate assignment, the only mode that uses the graph. Leave them unchanged
+to assign as the fit did.
 
 `assign` uses no labels or search hints from training, so each vector's
 result is independent of the other vectors in the call. Approximate
