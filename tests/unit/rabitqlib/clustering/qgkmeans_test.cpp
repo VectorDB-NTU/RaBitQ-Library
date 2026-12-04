@@ -1278,6 +1278,78 @@ TEST(QGKMeansTest, RejectsTooFewClustersForGraphDegreeInBothFinalModes) {
     }
 }
 
+// Graph settings are checked at construction and, because parameters stay live,
+// again by train() and by approximate assign(), with the same error at every stage.
+TEST(QGKMeansTest, RejectsInvalidGraphParametersAtConstructionAndUse) {
+    constexpr size_t kDim = 64, kClusters = 40, kPoints = 120;
+    std::mt19937 generator(7);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kPoints * kDim);
+    for (float& value : data) {
+        value = normal(generator);
+    }
+    struct Case {
+        void (*apply)(QGKMeansParameters&);
+        const char* message;
+    };
+    const Case cases[] = {
+        {[](QGKMeansParameters& cp) { cp.max_degree = 48; },
+         "QGKMeans max_degree must be a positive multiple of 32"},
+        {[](QGKMeansParameters& cp) { cp.max_degree = 0; },
+         "QGKMeans max_degree must be a positive multiple of 32"},
+        {[](QGKMeansParameters& cp) { cp.max_degree = 64; },
+         "QGKMeans requires more centroids than max_degree"},
+        {[](QGKMeansParameters& cp) { cp.ef_construction = 0; },
+         "QGKMeans ef_construction and ef_search must be positive"},
+        {[](QGKMeansParameters& cp) { cp.ef_search = 0; },
+         "QGKMeans ef_construction and ef_search must be positive"},
+        {[](QGKMeansParameters& cp) { cp.graph_build_iterations = 0; },
+         "QGKMeans graph_build_iterations must be positive"},
+    };
+    QGKMeansParameters valid;
+    valid.niter = 1;
+    valid.num_threads = 1;
+    for (const Case& test_case : cases) {
+        SCOPED_TRACE(test_case.message);
+        QGKMeansParameters invalid = valid;
+        test_case.apply(invalid);
+        try {
+            const QGKMeans model(kDim, kClusters, invalid);
+            ADD_FAILURE() << "construction accepted invalid graph settings";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_STREQ(error.what(), test_case.message);
+        }
+
+        // Training builds the graph in both final modes.
+        for (const auto mode :
+             {FinalAssignmentMode::Approximate, FinalAssignmentMode::Exact}) {
+            QGKMeans untrained(kDim, kClusters, valid);
+            untrained.final_assignment = mode;
+            test_case.apply(untrained);
+            try {
+                untrained.train(kPoints, data.data());
+                ADD_FAILURE() << "train accepted invalid graph settings";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_STREQ(error.what(), test_case.message);
+            }
+            EXPECT_TRUE(untrained.centroids.empty());
+        }
+
+        // Approximate assignment searches the graph; exact assignment does not use it.
+        QGKMeans trained(kDim, kClusters, valid);
+        trained.train(kPoints, data.data());
+        test_case.apply(trained);
+        std::vector<PID> assignments(kPoints);
+        std::vector<float> distances(kPoints);
+        try {
+            trained.assign(kPoints, data.data(), assignments.data(), distances.data());
+            ADD_FAILURE() << "assign accepted invalid graph settings";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_STREQ(error.what(), test_case.message);
+        }
+    }
+}
+
 TEST(QGKMeansTest, RejectsInvalidNativeParametersBeforeAllocation) {
     QGKMeansParameters parameters;
     parameters.num_threads = std::numeric_limits<uint32_t>::max();

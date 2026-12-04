@@ -7,8 +7,6 @@
 // schedule and cost-based revival. EMeans runs it over a pluggable assignment, as
 // LloydKMeans does for Lloyd's algorithm.
 
-#include <omp.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -26,6 +24,7 @@
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
+#include "rabitqlib/utils/openmp.hpp"
 #include "rabitqlib/utils/tools.hpp"
 
 namespace rabitqlib::qgemeans::detail {

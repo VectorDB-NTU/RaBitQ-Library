@@ -1,7 +1,5 @@
 #pragma once
 
-#include <omp.h>
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -20,6 +18,7 @@
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/detail/parallel_exception.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "rabitqlib/utils/openmp.hpp"
 #include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::rabitqkmeans {
