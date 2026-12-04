@@ -262,6 +262,11 @@ class HierarchicalNSW {
 
     // Serializes entry-point and maximum-level updates during insertion.
     std::mutex entry_point_mutex_;
+    // One mutex per capacity slot, guarding that node's link lists. Concurrent insertion
+    // relies on the protocol described in add_point (src/index/hnsw.cpp). Striped locks
+    // would deadlock: two nodes sharing a mutex let an insertion block on the mutex it
+    // already holds. The mutexes are created with the capacity (the constructor, load,
+    // resize), not for each add call, which would cost O(capacity) per call.
     std::vector<std::mutex> link_list_locks_;
 
     PID entry_point_id_{kPidMax};
