@@ -140,8 +140,8 @@ To apply Python formatting and safe automatic lint fixes before running the
 check:
 
 ```bash
-ruff check --fix python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks
-ruff format python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks
+ruff check --fix python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts
+ruff format python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts
 ```
 
 `check-python.sh` does not cover the CI automation in `.github/scripts`. CI also
@@ -183,6 +183,97 @@ estimator correction is written as plain loops rather than Eigen expressions so 
 ISA source instantiates a shared Eigen helper; keep it that way, since a static library
 only hides such sharing while its generic objects precede the ISA objects. The script
 only sees `src/`, needs GNU binutils, and does not cover MSVC or ARM-only builds.
+
+### Consumer ISA probe
+
+The same weak-copy problem reaches consumers: a program that includes installed headers in
+files compiled with different ISA flags gets one copy of each inline function per file, and
+the linker keeps one of them for every caller, including calls from the static library
+itself ([C++ integration](docs/cpp_integration.md#choose-a-component)). This check covers
+that side. Until the 0.10 work moves vectorizable code out of the headers, the current
+divergence is a recorded baseline that may only shrink:
+
+```bash
+./scripts/check-consumer-isa.sh [WORK_DIR]           # compare with the allowlists
+./scripts/check-consumer-isa.sh --update [WORK_DIR]  # rewrite them, then review the diff
+```
+
+It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake
+and GNU objdump. The defaults are `g++-14`, `clang++-23`, `llvm-objdump-23` and
+`llvm-cxxfilt-23`; `CONSUMER_ISA_GCC`, `CONSUMER_ISA_CLANG`, `CONSUMER_ISA_OBJDUMP` and
+`CONSUMER_ISA_CXXFILT` select other executables. The script configures portable
+(`RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`) Release builds with both compilers in `WORK_DIR`
+(a temporary directory by default), installs the GCC build there, and compiles each unit
+below twice, for the x86-64 baseline and with `-mavx512f -mavx512bw -mavx512dq -mavx512vl
+-mavx2 -mfma`:
+
+- **Consumer units**, against the installed headers: the probes in
+  `scripts/consumer_isa/probes.py`, each calling or instantiating one public inline function
+  or template, at `-O2` with assertions enabled, which keeps their count comparable across
+  revisions, and per OpenMP group one unit generated from the installed header list, so
+  every installed header, detail headers included, is compiled. These two units use `-O3`,
+  the CMake Release default, because GCC's `-O2` leaves most loops with a run-time trip
+  count scalar; GCC also gets `-fkeep-inline-functions` there, so every inline non-template
+  function is emitted even if nothing calls it.
+- **Library sources**: every source compiled without ISA flags is compiled again with the
+  build's own flags (the copy in the static archive) and with the AVX-512 flags appended
+  (the copy a consumer file making the same instantiation emits), so the inline functions
+  and template instantiations the library emits out of line need no list.
+
+A copy of a weak function includes the local functions its code reaches (GCC clones and
+`.cold` parts, OpenMP bodies, `static` helpers), since the linker keeps them with whichever
+copy it picks, and copies from different units of one compiler are compared with each other.
+A function fails when an AVX-512 copy contains zmm, an opmask register, any EVEX-encoded
+instruction or a VEX-encoded ymm instruction and a baseline copy contains none. Copies that
+differ only in VEX-encoded scalar or xmm instructions (including FMA and AVX2) are accepted,
+which is why programs that mix ISA flags need a CPU with those extensions (see the C++
+integration page). Functions defined in installed headers count, including vendored Eigen
+and hnswlib where a probe or library source emits them. Functions of the C++ standard
+library (`std::`, `__gnu_cxx::`, also when instantiated over library types or lambdas) and
+of the global namespace do not, nor do functions from private `src/` headers or from
+namespaces only library sources create (the renamed Eigen of the matrix backends), nor
+vendored functions that only the generated header units emit.
+
+`scripts/consumer_isa/isa_allowlist.txt` lists the baseline as
+`<compiler><TAB><demangled symbol>`. A divergent function missing from it fails, and so does
+an entry that no longer diverges: the change that fixes a function removes its entries in
+the same pull request, because a stale entry would let that function regress unnoticed. Do
+not add entries for new code; fix the divergence instead. The script also lists the
+installed non-detail headers whose include closure reaches `rabitqlib/third/Eigen` and
+compares them with `eigen_allowlist.txt` the same way (target: none; the vendored Eigen
+stays installed). `WORK_DIR/report.json` records which units found each entry, and
+`WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
+temporary directory is kept when the check fails.
+
+CI runs the check as `Consumer ISA probe` when `include/`, `src/`, the root CMake files or the
+checker change, and uploads `WORK_DIR`'s lists and report when it fails. Its toolchain is
+the reference: `g++-14` of the Ubuntu 24.04 runner image and the official
+`LLVM-23.1.6-Linux-X64.tar.xz` release, fixed by URL and SHA-256 in
+`.github/workflows/test.yaml`, for Clang, `llvm-objdump` and `llvm-cxxfilt`. Other compiler
+releases inline and vectorize differently, so the lists record the toolchain they come from
+(`# toolchain:` in `isa_allowlist.txt`), and the check starts by comparing the exact GCC and
+Clang versions with it. On a mismatch it reports the difference and fails; with
+`--allow-toolchain-mismatch` it runs anyway, and the result is only a reference, since CI
+decides. With GCC 14.3, for example, it reports one extra entry.
+
+To move to new compiler releases (a runner image with another GCC 14 patch release fails the
+job the same way):
+
+1. Change the LLVM release URL and SHA-256 in the `Consumer ISA probe` job, or let the new
+   runner image supply the new `g++-14`.
+2. Push. The job reports the toolchain mismatch, still compares, and uploads the lists the
+   new toolchain produced as the `consumer-isa-lists` artifact.
+3. Check that the differences come from the toolchain rather than from code changes, then
+   commit the artifact's `isa_allowlist.txt` and `eigen_allowlist.txt`, which record the new
+   versions, in the same pull request.
+
+Not covered: templates that the library does not emit out of line and no probe calls, such
+as consumer-only instantiations (add a probe for a new public template); inline
+non-template functions under Clang unless a probe or library source emits them (Clang has no
+`-fkeep-inline-functions`); local functions reached only through function pointers stored in
+data, such as dispatch tables; other ISA pairs (AVX2 against baseline), other optimization
+levels for the probes, LTO and `-ffast-math`; the library's OpenMP OFF configuration
+(library sources use OpenMP ON; the core probes use OFF); MSVC and ARM.
 
 ### Static analysis
 

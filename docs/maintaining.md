@@ -15,7 +15,7 @@ only the affected job groups:
 | `docs/docs/quick_start.md` | Documentation build plus the Python source-install jobs; the Linux job runs the page's Python blocks |
 | Issue forms/configuration and CODEOWNERS | No C++/Python builds |
 | `benchmarks/core/`, `benchmarks/hotpaths/` code/build files | Ubuntu benchmark build and bounded smoke tests; C++ formatting or Python lint as applicable, without the wheel/platform matrix for benchmark-only edits |
-| `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), and benchmark smoke |
+| `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), benchmark smoke, and the consumer ISA probe |
 | Known root benchmark Python scripts | Python lint and dataset-independent benchmark protocol tests; no index or wheel builds |
 | `tests/python/test_benchmark_protocol.py` | Python lint and benchmark protocol tests; no index or wheel builds |
 | `.github/workflows/docs.yml` | Documentation build and Python quality checks for workflow regression tests |
@@ -28,7 +28,7 @@ only the affected job groups:
 | `sample/run_cpp.sh`, `sample/run_python.sh` | ShellCheck, including these runners |
 | `tests/core_consumer/`, `tests/fixtures/core_api_v1/` | C++ checks; the frozen v1 fixture is excluded from formatting |
 | `tests/core_consumer/run.cmake`, `scripts/check-format.sh`, `scripts/check-tidy.sh` | Their usual checks, plus Python quality to run their failure-path regression tests |
-| C++ headers or library sources | C++ formatting, clang-tidy, platform tests, sanitizers, consumer build, and Python builds/wheels |
+| C++ headers or library sources | C++ formatting, clang-tidy, platform tests, sanitizers, consumer build, Python builds/wheels, and the consumer ISA probe |
 | C++ tests or examples | C++ formatting and platform tests; no clang-tidy. Index/clustering-only sources, tests and examples skip the core/FastScan consumer matrix |
 | `tests/allocation/`, `tests/failures/` | C++ formatting and platform tests, including sanitizer and allocation-failure coverage; no Python builds or wheels |
 | Compiled Python bindings | C++ formatting and clang-tidy, plus Python builds and wheel tests |
@@ -38,7 +38,8 @@ only the affected job groups:
 | `tests/python/conftest.py` | Python lint, C++ checks, and Python builds/wheels |
 | `sample/python/` | Python lint, source-install smoke tests, comparison tests, and wheels |
 | Python automation under `.github/scripts/` | Python lint (CI routing scripts trigger broader checks) |
-| Root `CMakeLists.txt` or `cmake/` | C++ tests and clang-tidy, the C++ benchmark build, plus Python builds/wheels |
+| Root `CMakeLists.txt` or `cmake/` | C++ tests and clang-tidy, the C++ benchmark build, Python builds/wheels, and the consumer ISA probe (build flags and the installed header set feed it) |
+| `scripts/check-consumer-isa.sh`, `scripts/consumer_isa/` | The consumer ISA probe; ShellCheck for the script, Python lint for the checker, probe list and unit tests |
 | `tests/CMakeLists.txt` | C++ platform tests and the core/FastScan consumer matrix; no formatting, clang-tidy or Python builds |
 | `pyproject.toml` | Python lint, builds, wheels, and the C++ benchmark build; no other C++ checks |
 | Shell scripts | ShellCheck and any check driven by the changed script |

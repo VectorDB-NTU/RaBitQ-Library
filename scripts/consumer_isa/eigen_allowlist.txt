@@ -1,0 +1,17 @@
+# Installed non-detail headers whose include closure reaches
+# rabitqlib/third/Eigen (target: none). Regenerate with
+#   ./scripts/check-consumer-isa.sh --update
+rabitqlib/clustering/qgemeans.hpp
+rabitqlib/clustering/qgkmeans.hpp
+rabitqlib/clustering/rabitqkmeans.hpp
+rabitqlib/core/encoder.hpp
+rabitqlib/core/estimator.hpp
+rabitqlib/core/query.hpp
+rabitqlib/core/rotator.hpp
+rabitqlib/fastscan/encoder.hpp
+rabitqlib/fastscan/estimator.hpp
+rabitqlib/fastscan/query.hpp
+rabitqlib/index/hnsw/hnsw_quant.hpp
+rabitqlib/index/ivf/initializer.hpp
+rabitqlib/index/training.hpp
+rabitqlib/utils/space.hpp

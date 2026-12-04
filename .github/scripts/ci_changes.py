@@ -17,6 +17,7 @@ GROUPS = (
     "wheels",
     "benchmarks",
     "docs",
+    "consumer_isa",
 )
 
 CPP_SUFFIXES = (".c", ".cc", ".cpp", ".h", ".hpp")
@@ -142,8 +143,17 @@ def classify(paths):
         elif path == "pyproject.toml":
             selected.update(("python_quality", "python_build", "wheels", "benchmarks"))
         elif path == "CMakeLists.txt" or path.startswith("cmake/"):
+            # Build flags and the installed header set feed the consumer ISA probe.
             selected.update(
-                ("cpp", "cpp_core", "cpp_tidy", "python_build", "wheels", "benchmarks")
+                (
+                    "cpp",
+                    "cpp_core",
+                    "cpp_tidy",
+                    "python_build",
+                    "wheels",
+                    "benchmarks",
+                    "consumer_isa",
+                )
             )
         elif path.startswith(("include/", "src/")):
             selected.update(
@@ -154,6 +164,7 @@ def classify(paths):
                     "python_build",
                     "wheels",
                     "benchmarks",
+                    "consumer_isa",
                 )
             )
             if selects_core(path):
@@ -218,6 +229,7 @@ def classify(paths):
                     "shell",
                     "python_quality",
                     "benchmarks",
+                    "consumer_isa",
                 )
             )
         elif path == ".github/workflows/python.yml":
@@ -228,6 +240,11 @@ def classify(paths):
             selected.add("cpp_format")
         elif path == ".clang-tidy":
             selected.add("cpp_tidy")
+        elif path.startswith("scripts/consumer_isa/"):
+            # Probe list, allowlists, checker and its unit tests.
+            selected.add("consumer_isa")
+            if path.endswith(".py"):
+                selected.add("python_quality")
         elif path.startswith("scripts/") and path.endswith(".sh"):
             selected.add("shell")
             if path == "scripts/build-macos-openmp.sh":
@@ -239,6 +256,8 @@ def classify(paths):
             elif path == "scripts/check-isa-symbols.sh":
                 # Run by the static-analysis and installed-consumer jobs.
                 selected.update(("cpp", "cpp_tidy"))
+            elif path == "scripts/check-consumer-isa.sh":
+                selected.add("consumer_isa")
             elif path != "scripts/check-includes.sh":
                 selected.add("cpp_format")
         else:

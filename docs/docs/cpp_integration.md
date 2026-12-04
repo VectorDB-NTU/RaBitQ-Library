@@ -29,6 +29,13 @@ instruction-set-specific code in files that do not include them. Some of the lib
 own AVX2 and AVX-512 sources include these headers too, so this lowers the risk but does
 not remove it completely.
 
+A program that does compile such files with different instruction-set flags needs a CPU
+that supports every extension below AVX-512 that those flags enable (AVX at least; for
+example AVX2 and FMA with `-mavx2 -mfma`), even where no copy uses wider vectors: the
+scalar and 128-bit instructions of the same inline functions are then VEX-encoded and may
+use FMA or AVX2 instructions, which older CPUs cannot execute. The library does not try to
+keep these copies identical.
+
 | Target | Functionality |
 | --- | --- |
 | `rabitqlib::core` | Encoding, single-vector query/estimation, rotation, packing and essential SIMD |
