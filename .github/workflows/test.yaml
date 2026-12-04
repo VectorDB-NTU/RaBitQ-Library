@@ -60,6 +60,36 @@ jobs:
       - name: Check ISA-specific symbols with Clang
         run: ./scripts/check-isa-symbols.sh build-tidy
 
+  consumer-isa:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.consumer_isa == 'true') }}
+    name: Consumer ISA probe
+    # GCC 14 is preinstalled on ubuntu-24.04; the allowlist is for GCC 14 and Clang 23.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-clang
+      - name: Install llvm-objdump 23 and verify GCC 14
+        run: |
+          sudo apt-get install -y llvm-23
+          llvm-objdump-23 --version
+          g++-14 --version
+      - name: Test the checker
+        run: python3 -m unittest discover -s scripts/consumer_isa
+      - name: Check consumer ISA divergence and public Eigen includes
+        run: ./scripts/check-consumer-isa.sh "$RUNNER_TEMP/consumer-isa"
+      # The lists this toolchain produced, for updating the allowlists.
+      - name: Upload the lists found
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: consumer-isa-lists
+          path: |
+            ${{ runner.temp }}/consumer-isa/*_allowlist.txt
+            ${{ runner.temp }}/consumer-isa/report.json
+          if-no-files-found: ignore
+
   shellcheck:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.shell == 'true') }}
