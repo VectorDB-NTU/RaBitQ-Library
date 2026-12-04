@@ -32,6 +32,19 @@
 
 namespace rabitqlib::symqg {
 
+namespace {
+std::atomic<uint64_t> last_build_token{0};
+
+// Candidate lists are filled in thread order; ordering by distance, then ID, keeps
+// sorted and capped lists, and so the graph, independent of the thread count.
+bool by_distance_then_id(
+    const AnnCandidate<float>& first, const AnnCandidate<float>& second
+) {
+    return first.distance < second.distance ||
+           (first.distance == second.distance && first.id < second.id);
+}
+}  // namespace
+
 QGBuilder::BuildQuery::BuildQuery(
     const QuantizedGraph<float>& graph, const BuildCache* cache
 )
@@ -106,10 +119,18 @@ QGBuilder::QGBuilder(
           cache_vectors
       ) {}
 
+void QGBuilder::check_graph_storage() const {
+    // A moved-from graph keeps its flags and token but no rows or rotator.
+    if (qg_.rotator_ == nullptr) {
+        throw std::logic_error("QuantizedGraph builder's graph was moved from");
+    }
+}
+
 void QGBuilder::reset(const float* data) {
     if (data == nullptr) {
         throw std::invalid_argument("QuantizedGraph build data must not be null");
     }
+    check_graph_storage();
     check_coordinates(data, num_points_ * dim_, dim_, "QuantizedGraph build data");
     // The graph keeps its own copy of the vectors, so the normalized rows can go
     // when reset returns.
@@ -126,7 +147,90 @@ void QGBuilder::reset(const float* data) {
     } else {
         initialize_storage(data);
         random_init();
+        state_failed_ = false;
     }
+}
+
+void QGBuilder::refresh(const float* data) {
+    if (data == nullptr) {
+        throw std::invalid_argument("QuantizedGraph build data must not be null");
+    }
+    check_graph_storage();
+    if (!qg_.ready_) {
+        throw std::logic_error(
+            "QuantizedGraph refresh requires a ready graph; call build() or reset()"
+        );
+    }
+    // degrees_ and the cache describe only rows this builder wrote; a load or another
+    // builder's build replaces them.
+    if (build_token_ == 0 || qg_.build_token_ != build_token_) {
+        throw std::logic_error(
+            "QuantizedGraph refresh requires a graph built by this builder"
+        );
+    }
+    if (qg_.is_quantized()) {
+        throw std::logic_error("QuantizedGraph refresh requires a raw-vector graph");
+    }
+    check_coordinates(data, num_points_ * dim_, dim_, "QuantizedGraph build data");
+    std::vector<float> normalized;
+    if (qg_.cosine_) {
+        normalized = index_detail::normalized_rows(data, num_points_, dim_, num_workers_);
+        data = normalized.data();
+    }
+    state_failed_ = true;  // cleared on success; state changes from here on
+    qg_.ready_ = false;
+    // Pending scores were measured at the old positions; a later pass rescores the
+    // kept edges from the rows instead.
+    for (CandidateList& pending : new_neighbors_) {
+        pending.clear();
+    }
+    qg_.copy_vectors(data, num_workers_);
+    // As in initialize_storage: start searches from the vertex nearest the mean.
+    const std::vector<float> centroid =
+        compute_centroid(data, num_points_, dim_, num_workers_);
+    qg_.set_ep(
+        exact_nn(data, centroid.data(), num_points_, dim_, num_workers_, qg_.raw_dist_func_)
+    );
+    const size_t padded_dim = qg_.padded_dim_;
+    index_detail::ParallelException failure;
+    if (cache_) {
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+        for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);
+             ++index) {
+            if (failure.failed()) {
+                continue;
+            }
+            try {
+                const auto internal_id = static_cast<PID>(index);
+                qg_.rotator_->rotate(
+                    qg_.get_vector(internal_id),
+                    cache_->rotated_vectors.data() + internal_id * padded_dim
+                );
+            } catch (...) { failure.capture(); }
+        }
+        failure.rethrow();
+    }
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);
+         ++index) {
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            const auto internal_id = static_cast<PID>(index);
+            auto& worker = workers_[static_cast<size_t>(omp_get_thread_num())];
+            const auto neighbors =
+                static_cast<const QuantizedGraph<float>&>(qg_).get_neighbors(internal_id);
+            worker.neighbor_ids.resize(degrees_[internal_id]);
+            for (size_t j = 0; j < worker.neighbor_ids.size(); ++j) {
+                worker.neighbor_ids[j] = neighbors[j];
+            }
+            write_row(internal_id, worker);
+        } catch (...) { failure.capture(); }
+    }
+    failure.rethrow();
+    state_failed_ = false;
+    qg_.ready_ = true;
 }
 
 void QGBuilder::initialize_seed(
@@ -182,6 +286,7 @@ void QGBuilder::initialize_seed(
         }
     }
     failure.rethrow();
+    state_failed_ = false;
 }
 
 void QGBuilder::refine() { run_passes(1); }
@@ -226,12 +331,26 @@ float QGBuilder::avg_degree() const {
 }
 
 void QGBuilder::run_passes(size_t num_iter) {
+    check_graph_storage();
+    if (state_failed_) {
+        throw std::logic_error(
+            "QuantizedGraph build after a failed reset or refresh requires reset()"
+        );
+    }
+    // Rows from a load or another builder do not match this builder's state.
+    if (build_token_ != 0 && qg_.build_token_ != build_token_) {
+        throw std::logic_error(
+            "QuantizedGraph build requires reset() after a load or another build"
+        );
+    }
     qg_.ready_ = false;
     // Entry points guarantee a positive count; only the last pass completes degrees.
     for (size_t i = 1; i < num_iter; ++i) {
         run_pass(/*final_pass=*/false);
     }
     run_pass(/*final_pass=*/true);
+    build_token_ = ++last_build_token;
+    qg_.build_token_ = build_token_;
     qg_.ready_ = true;
 }
 
@@ -281,6 +400,12 @@ void QGBuilder::initialize_storage(const float* data) {
     if (data == nullptr) {
         throw std::invalid_argument("QuantizedGraph build data must not be null");
     }
+    // Invalidate the old graph before anything below can throw, so a failed reset
+    // never leaves stale degrees behind a ready graph; reset() clears the flag.
+    state_failed_ = true;
+    qg_.ready_ = false;
+    build_token_ = 0;
+    qg_.build_token_ = 0;
     // Allocate refinement scratch after PiPNN releases its dense workspace.
     // Clear old graph-dependent state on reset while retaining vector capacities.
     new_neighbors_.resize(num_points_);
@@ -300,7 +425,6 @@ void QGBuilder::initialize_storage(const float* data) {
     degrees_.assign(num_points_, max_degree_);
     std::vector<float> centroid = compute_centroid(data, num_points_, dim_, num_workers_);
 
-    qg_.ready_ = false;
     qg_.set_quantization_centroid(centroid.data());
     qg_.copy_vectors(data, num_workers_);
 
@@ -393,6 +517,10 @@ void QGBuilder::add_pruned_edges(
             if (dij_sqr > dik_sqr) {
                 break;
             }
+            // A neighbor at the vertex itself (duplicate points) defines no angle.
+            if (dij_sqr == 0) {
+                continue;
+            }
             float djk_sqr = query.distance_to(neighbor.id);
             float cosine =
                 (dik_sqr + dij_sqr - djk_sqr) / (2 * std::sqrt(dij_sqr * dik_sqr));
@@ -405,7 +533,7 @@ void QGBuilder::add_pruned_edges(
         if (!occlude) {
             new_result.emplace_back(candidate);
             neighbor_ids.emplace(candidate.id);
-            std::sort(new_result.begin(), new_result.end());
+            std::sort(new_result.begin(), new_result.end(), by_distance_then_id);
         }
 
         ++start;
@@ -537,9 +665,20 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
                 std::lock_guard lock(locks[destination % locks.size()]);
                 const size_t missing_slots =
                     max_degree_ - std::min(max_degree_, destination_neighbors.size());
-                if (reverse_buffer_[destination].size() <
-                    kMaxCandidatePoolSize + missing_slots) {
-                    reverse_buffer_[destination].emplace_back(source, neighbor.distance);
+                const size_t capacity = kMaxCandidatePoolSize + missing_slots;
+                CandidateList& pool = reverse_buffer_[destination];
+                const AnnCandidate<float> candidate(source, neighbor.distance);
+                // Keep the best candidates by (distance, id), whatever order threads
+                // deliver them in: a full pool is a max-heap whose top is replaced.
+                if (pool.size() < capacity) {
+                    pool.emplace_back(candidate);
+                    if (pool.size() == capacity) {
+                        std::make_heap(pool.begin(), pool.end(), by_distance_then_id);
+                    }
+                } else if (by_distance_then_id(candidate, pool.front())) {
+                    std::pop_heap(pool.begin(), pool.end(), by_distance_then_id);
+                    pool.back() = candidate;
+                    std::push_heap(pool.begin(), pool.end(), by_distance_then_id);
                 }
             }
         }
@@ -562,7 +701,7 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
             new_neighbors_[internal_id].begin(),
             new_neighbors_[internal_id].end()
         );
-        std::sort(candidate_pool.begin(), candidate_pool.end());
+        std::sort(candidate_pool.begin(), candidate_pool.end(), by_distance_then_id);
         auto& worker = workers_[thread];
         worker.pruned.clear();
         if (final_pass) {
@@ -622,7 +761,7 @@ void QGBuilder::complete_degree(PID internal_id, BuildWorker& worker) {
     CandidateList& new_result = worker.completion_result;
     new_result.reserve(max_degree_);
 
-    std::sort(pruned_list.begin(), pruned_list.end());
+    std::sort(pruned_list.begin(), pruned_list.end(), by_distance_then_id);
 
     // Use binary search to get refined results.
     CandidateList& successful_result = worker.successful_result;

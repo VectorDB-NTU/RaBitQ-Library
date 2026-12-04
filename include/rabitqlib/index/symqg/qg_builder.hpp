@@ -62,6 +62,9 @@ class QGBuilder {
     static constexpr size_t kLockStripes = 4096;
     std::vector<CandidateList> new_neighbors_;  // new neighbors for current iteration
     std::vector<uint32_t> degrees_;
+    uint64_t build_token_ = 0;   // matches qg_.build_token_ while qg_ holds our build
+    bool state_failed_ = false;  // a reset or refresh threw after changing state
+    void check_graph_storage() const;
     uint32_t seed_;  // base seed for graph initialization
     std::optional<BuildCache> cache_;
     std::vector<CandidateList> reverse_buffer_;
@@ -139,8 +142,22 @@ class QGBuilder {
 
     /** Replace vectors and restart the selected initializer, retaining workspace.
      * Cached vectors and queries are owned; input may be released after reset.
+     * If it throws after validation, refresh(), refine() and build() throw
+     * std::logic_error until a later reset() succeeds.
      */
     void reset(const float* data);
+
+    /** Move every vertex of a built raw-vector graph to data, keeping its edges.
+     * Re-encodes each row's neighbor codes against the new positions and picks
+     * the entry point again as build does; costs far
+     * less than reset() plus build() when the vectors moved little; refine() or
+     * build() may follow and rescore the kept edges at the new positions.
+     * Rejected input (null or non-finite data, an unready or quantized graph, or
+     * rows this builder did not write) leaves the graph unchanged. A failure
+     * after validation leaves it unready with partly updated state; refresh(),
+     * refine() and build() then throw std::logic_error until a reset() succeeds.
+     */
+    void refresh(const float* data);
 
     // One complete search/prune/reverse-edge/degree-completion iteration. Call
     // before serving a seeded graph: search() requires full final rows.

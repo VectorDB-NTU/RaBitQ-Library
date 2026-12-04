@@ -223,6 +223,14 @@ class QGAssigner {
         }
     }
 
+    // Moves the built graph's vertices to centroids, keeping its edges.
+    void refresh_centroid_graph(const float* centroids) {
+        if (!builder_) {
+            throw std::logic_error("QGAssigner refresh requires a built centroid graph");
+        }
+        builder_->refresh(centroids);
+    }
+
     // Rebuilds the graph over centroids and assigns all n points, hinted by the
     // previous call's assignments when it had the same n.
     void assign_with_cache(

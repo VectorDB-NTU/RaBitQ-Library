@@ -2,10 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -109,6 +111,7 @@ TEST(QGEMeansTest, UsesDocumentedDefaults) {
     EXPECT_EQ(parameters.ef_search, 16U);
     EXPECT_EQ(parameters.graph_build_iterations, 1U);
     EXPECT_EQ(parameters.num_threads, 0U);
+    EXPECT_EQ(parameters.max_rebuild_gap, 1U);
 }
 
 TEST(QGEMeansRecipeTest, FollowsBatchSizeAndStepLaws) {
@@ -165,6 +168,79 @@ TEST(QGEMeansRecipeTest, CosineScheduleDecaysToATenthOfTheInitialStep) {
     EXPECT_DOUBLE_EQ(detail::scheduled_alpha(0.5, 5, 10), 0.5 * (0.1 + (0.9 * 0.5)));
     // Steps past the end stay at the floor.
     EXPECT_DOUBLE_EQ(detail::scheduled_alpha(0.5, 20, 10), 0.05);
+}
+
+TEST(QGEMeansRecipeTest, RebuildGapGrowsLinearlyAfterTheFirstQuarter) {
+    for (size_t step = 0; step <= 100; ++step) {
+        EXPECT_EQ(detail::rebuild_gap(step, 100, 1), 1U) << step;
+    }
+    for (size_t step = 0; step <= 25; ++step) {
+        EXPECT_EQ(detail::rebuild_gap(step, 100, 8), 1U) << step;
+    }
+    // (0.62 - 0.25) / 0.75 of the way from 1 to 8 rounds to 4.
+    EXPECT_EQ(detail::rebuild_gap(62, 100, 8), 4U);
+    EXPECT_EQ(detail::rebuild_gap(100, 100, 8), 8U);
+    EXPECT_EQ(detail::rebuild_gap(100, 100, 16), 16U);
+    size_t previous = 1;
+    for (size_t step = 0; step <= 100; ++step) {
+        const size_t gap = detail::rebuild_gap(step, 100, 16);
+        EXPECT_GE(gap, previous) << step;
+        EXPECT_LE(gap, 16U) << step;
+        previous = gap;
+    }
+    EXPECT_EQ(detail::rebuild_gap(0, 0, 8), 1U);
+}
+
+TEST(QGEMeansRecipeTest, RevivalWaitsForTheNextRebuild) {
+    constexpr size_t kSteps = 100;
+    for (size_t max_gap : {1U, 8U, 16U}) {
+        SCOPED_TRACE(max_gap);
+        detail::GraphSchedule schedule(kSteps, max_gap);
+        std::vector<bool> rebuilds;
+        std::vector<size_t> revivals;
+        for (size_t step = 0; step < kSteps; ++step) {
+            rebuilds.push_back(schedule.rebuild_due(step));
+            if (rebuilds.back()) {
+                schedule.rebuilt(step);
+            }
+            if (schedule.revive_after(step)) {
+                revivals.push_back(step);
+            }
+        }
+        // The final assignment builds a fresh graph, so a waiting revival runs on the
+        // last step.
+        rebuilds.push_back(true);
+        size_t next = 0;  // index of the next revival to match
+        for (size_t due = detail::kReviveEvery - 1; due < kSteps;
+             due += detail::kReviveEvery) {
+            // The first step from due whose successor rebuilds runs the revival.
+            size_t expected = due;
+            while (!rebuilds[expected + 1]) {
+                ++expected;
+            }
+            if (next > 0 && revivals[next - 1] >= expected) {
+                continue;  // merged into an earlier waiting revival
+            }
+            ASSERT_LT(next, revivals.size()) << due;
+            EXPECT_EQ(revivals[next], expected) << due;
+            ++next;
+        }
+        EXPECT_EQ(next, revivals.size());
+        // The revival due on the last step is never dropped.
+        ASSERT_FALSE(revivals.empty());
+        EXPECT_EQ(revivals.back(), kSteps - 1);
+        if (max_gap == 1) {
+            EXPECT_TRUE(std::all_of(rebuilds.begin(), rebuilds.end() - 1, [](bool b) {
+                return b;
+            }));
+            ASSERT_EQ(revivals.size(), kSteps / detail::kReviveEvery);
+            for (size_t i = 0; i < revivals.size(); ++i) {
+                EXPECT_EQ(revivals[i], (i + 1) * detail::kReviveEvery - 1);
+            }
+        } else {
+            EXPECT_LT(revivals.size(), kSteps / detail::kReviveEvery);
+        }
+    }
 }
 
 TEST(QGEMeansTest, RejectsInvalidParametersWithDescriptiveMessages) {
@@ -238,6 +314,10 @@ TEST(QGEMeansTest, RejectsInvalidParametersWithDescriptiveMessages) {
             QGEMeans(kDim, kClusters, with([](auto& p) { p.graph_build_iterations = 0; }));
         },
         "QGEMeans graph_build_iterations must be positive"
+    );
+    expect_invalid_argument(
+        [&] { QGEMeans(kDim, kClusters, with([](auto& p) { p.max_rebuild_gap = 0; })); },
+        "QGEMeans max_rebuild_gap must be positive"
     );
 
     // Parameters changed after construction are checked again by train.
@@ -735,6 +815,69 @@ TEST(QGEMeansTest, RevivesCentroidsWhileTraining) {
         revived += stats.nsplit;
     }
     EXPECT_GT(revived, 0U);
+}
+
+TEST(QGEMeansTest, SpacedRebuildsAreDeterministicAndKeepTheObjective) {
+    // Overlapping clusters and small batches give many steps whose graph searches
+    // depend on the graph, so refreshing instead of rebuilding changes results.
+    // 512 centroids give the graph builder 4 threads (one per 128 vertices) in the
+    // 4-worker run, so rebuilds and refreshes run in parallel there.
+    constexpr size_t kManyClusters = 512;
+    constexpr size_t kPerCluster = 8;
+    constexpr size_t kPoints = kManyClusters * kPerCluster;
+    std::mt19937 rng(11);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kPoints * kDim);
+    std::generate(data.begin(), data.end(), [&] { return normal(rng); });
+    const auto train = [&](uint32_t gap, uint32_t threads) {
+        QGEMeansParameters parameters = small_parameters(threads);
+        parameters.batch_size = 64;
+        parameters.max_rebuild_gap = gap;
+        auto model = std::make_unique<QGEMeans>(kDim, kManyClusters, parameters);
+        model->train(kPoints, data.data());
+        return model;
+    };
+    const auto every = train(1, 1);
+    const auto spaced = train(8, 1);
+    EXPECT_NE(spaced->centroids, every->centroids);
+    EXPECT_LT(spaced->final_obj, every->final_obj * 1.02);
+    for (size_t point = 0; point < kPoints; ++point) {
+        EXPECT_LT(spaced->assignments[point], kManyClusters);
+    }
+    const auto parallel = train(8, 4);
+    EXPECT_EQ(parallel->centroids, spaced->centroids);
+    EXPECT_EQ(parallel->assignments, spaced->assignments);
+    EXPECT_EQ(parallel->distances, spaced->distances);
+}
+
+TEST(QGEMeansAssignmentTest, RefreshSearchesTheMovedCentroids) {
+    const auto data = clustered_data();
+    std::vector<float> centroids(data.begin(), data.begin() + kClusters * kDim);
+    const QGEMeansParameters parameters = small_parameters();
+    detail::QGEAssignment assignment(
+        kDim, kClusters, data.data(), kCount, parameters.num_threads, parameters
+    );
+    assignment.prepare(centroids.data());
+    std::mt19937 rng(5);
+    std::normal_distribution<float> shift(0.0F, 0.5F);
+    for (float& value : centroids) {
+        value += shift(rng);
+    }
+    assignment.refresh(centroids.data());
+    std::vector<PID> assignments(kCount);
+    std::vector<float> distances(kCount);
+    std::vector<float> second_distances(kCount);
+    assignment.assign_batch(
+        nullptr, kCount, assignments.data(), distances.data(), second_distances.data()
+    );
+    for (size_t point = 0; point < kCount; ++point) {
+        ASSERT_LT(assignments[point], kClusters);
+        const double expected = squared_distance(
+            data.data() + point * kDim, centroids.data() + assignments[point] * kDim
+        );
+        EXPECT_NEAR(distances[point], expected, 1e-3 * (1.0 + expected)) << point;
+        EXPECT_LE(distances[point], second_distances[point]) << point;
+    }
 }
 
 TEST(QGEMeansTest, IsDeterministicAcrossGraphBuildThreadCounts) {

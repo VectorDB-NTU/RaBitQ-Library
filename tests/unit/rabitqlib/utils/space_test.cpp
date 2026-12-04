@@ -28,6 +28,21 @@ TEST(SpaceHelpersTest, CentroidSupportsRequestedWorkerCounts) {
     }
 }
 
+TEST(SpaceHelpersTest, CentroidIsBitwiseIndependentOfWorkerCount) {
+    constexpr size_t kCount = 5000;
+    constexpr size_t kDim = 7;
+    std::vector<float> data(kCount * kDim);
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] = static_cast<float>((i * 2654435761U) % 1000003) * 1e-3F;
+    }
+    const auto serial = compute_centroid(data.data(), kCount, kDim, 1);
+    for (size_t workers : {2U, 3U, 8U}) {
+        const auto parallel = compute_centroid(data.data(), kCount, kDim, workers);
+        EXPECT_EQ(std::memcmp(parallel.data(), serial.data(), kDim * sizeof(float)), 0)
+            << workers;
+    }
+}
+
 TEST(PackBinaryTest, SupportsUnalignedOutput) {
     constexpr size_t kDim = 128;
     std::array<int, kDim> binary_code{};

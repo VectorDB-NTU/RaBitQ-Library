@@ -204,10 +204,11 @@ Faiss reference implementation in `faiss/contrib/e_means`) and assigns each
 mini-batch through a SymphonyQG graph over the current centroids. It starts
 from `k` distinct random training vectors chosen by `seed`. Each iteration visits
 the vectors in a seeded random order, in mini-batches. Before every mini-batch
-the raw-vector centroid graph is rebuilt and searched for each vector's nearest
+(by default; see `max_rebuild_gap`) the raw-vector centroid graph is rebuilt and searched for each vector's nearest
 and second-nearest centroids, without search hints. Each centroid then moves
 toward its mini-batch mean, weighted by its batch count against an
-exponentially decaying mass. Every fifth mini-batch, cost-based revival (the
+exponentially decaying mass. Every fifth mini-batch (by default; see
+`max_rebuild_gap`), cost-based revival (the
 Faiss default) moves centroids that cost little to remove: those whose removal
 cost, a decaying average of each vector's extra squared distance to its second
 centroid, is at most zero or below 0.3 times the median. The cheapest move
@@ -227,6 +228,19 @@ Faiss's default; the closing handover is not implemented.
 | `max_degree` | `32` | A positive multiple of 32, strictly smaller than `k`. |
 | `ef_construction`, `ef_search` | `240`, `16` | Positive graph construction and search window sizes; `ef_search` is at least 2, since each search returns the two nearest centroids. |
 | `graph_build_iterations` | `1` | As for QGKMeans. |
+| `max_rebuild_gap` | `1` | Largest number of mini-batches between centroid-graph rebuilds; `1` rebuilds before every mini-batch. See below. |
+
+With `max_rebuild_gap` above 1, the graph is still rebuilt before every
+mini-batch during the first quarter of the run; after that the gap between
+rebuilds grows linearly to `max_rebuild_gap` mini-batches at the end. Before the
+other mini-batches the graph keeps its edges, and its vertices and neighbor codes
+move to the current centroids, which costs a fraction of a rebuild. Kept edges
+cannot follow revival, which moves centroids far, so a due revival waits until
+the mini-batch before the next rebuild, or the last mini-batch, and several due
+revivals may run as one.
+Late in the run consecutive graphs share most of their edges, so this mainly
+saves rebuild time; results differ from `max_rebuild_gap = 1` at the same seed. The final
+assignment always uses a freshly built graph.
 
 C++ and Python use the same names. The centroid graph always stores raw
 float32 centroids, and QGEMeans has no `spherical`, sampling or early-stop
@@ -236,7 +250,8 @@ float32, as in the Faiss reference.
 `obj` and `iteration_stats` have one entry per iteration: `obj` sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's
 update; `shift` is the squared centroid displacement over the iteration; and
-`nsplit` counts revived centroids. Python `train()` returns the last iteration's
+`nsplit` counts revived centroids; with `max_rebuild_gap` above 1, a waiting revival
+is counted in the iteration that runs it, which may follow the one where it fell due. Python `train()` returns the last iteration's
 `obj`. `train()` then assigns all vectors to the final centroids with
 `final_assignment`: `'approximate'` searches a graph rebuilt over them, and
 `'exact'` uses the exhaustive assignment described below.

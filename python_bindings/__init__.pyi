@@ -1026,12 +1026,20 @@ class QGEMeans:
     graph_build_iterations : int, optional
         Positive number of graph-building passes after initialization. Default
         is 1.
+    max_rebuild_gap : int, optional
+        Largest number of mini-batches between centroid-graph rebuilds, at
+        least 1; 1 rebuilds before every mini-batch. Default is 1.
 
     Notes
     -----
     Each iteration visits the vectors in a seeded random order, in mini-batches.
     Before every mini-batch a SymphonyQG graph is rebuilt over the current
-    centroids and searched for each vector's nearest centroid; centroids then
+    centroids and searched for each vector's nearest centroid. With
+    max_rebuild_gap above 1, rebuilds after the first quarter of the run are
+    spaced up to that many mini-batches apart; in between, the graph keeps its
+    edges and moves its vertices to the current centroids, and a due revival
+    waits for the mini-batch before the next rebuild, or the last one;
+    several may run as one. Centroids then
     take the e-means mass-weighted step, and centroids that cost little to remove
     periodically split the centroids with the longest axes. The step size follows the
     e-means law and a cosine schedule, and the last iteration's means become the
@@ -1071,6 +1079,7 @@ class QGEMeans:
         ef_construction: SupportsIndex = 240,
         ef_search: SupportsIndex = 16,
         graph_build_iterations: SupportsIndex = 1,
+        max_rebuild_gap: SupportsIndex = 1,
     ) -> None:
         """Cluster vectors with mini-batch e-means and SymphonyQG graph assignment.
 
@@ -1107,12 +1116,20 @@ class QGEMeans:
         graph_build_iterations : int, optional
             Positive number of graph-building passes after initialization. Default
             is 1.
+        max_rebuild_gap : int, optional
+            Largest number of mini-batches between centroid-graph rebuilds, at
+            least 1; 1 rebuilds before every mini-batch. Default is 1.
 
         Notes
         -----
         Each iteration visits the vectors in a seeded random order, in mini-batches.
         Before every mini-batch a SymphonyQG graph is rebuilt over the current
-        centroids and searched for each vector's nearest centroid; centroids then
+        centroids and searched for each vector's nearest centroid. With
+        max_rebuild_gap above 1, rebuilds after the first quarter of the run are
+        spaced up to that many mini-batches apart; in between, the graph keeps its
+        edges and moves its vertices to the current centroids, and a due revival
+        waits for the mini-batch before the next rebuild, or the last one;
+        several may run as one. Centroids then
         take the e-means mass-weighted step, and centroids that cost little to remove
         periodically split the centroids with the longest axes. The step size follows the
         e-means law and a cosine schedule, and the last iteration's means become the
@@ -1210,7 +1227,7 @@ class QGEMeans:
 
     @property
     def iteration_stats(self) -> list[KMeansIterationStats] | None:
-        """Per-iteration statistics, or None before training: obj sums the mini-batch assignment distances, shift is the squared centroid displacement over the iteration and nsplit counts revived centroids."""
+        """Per-iteration statistics, or None before training: obj sums the mini-batch assignment distances, shift is the squared centroid displacement over the iteration and nsplit counts revived centroids; with max_rebuild_gap above 1 a waiting revival is counted in the iteration that runs it."""
 
 class QGEMeansParameters:
     """Mutable training settings for QGEMeans.
@@ -1271,6 +1288,11 @@ class QGEMeansParameters:
         """Positive number of graph-building passes after initialization. Default is 1."""
     @graph_build_iterations.setter
     def graph_build_iterations(self, value: SupportsIndex) -> None: ...
+    @property
+    def max_rebuild_gap(self) -> int:
+        """Largest number of mini-batches between centroid-graph rebuilds, at least 1; 1 rebuilds before every mini-batch. Default is 1."""
+    @max_rebuild_gap.setter
+    def max_rebuild_gap(self, value: SupportsIndex) -> None: ...
     def __init__(self) -> None:
         """Create parameters with their documented defaults."""
 

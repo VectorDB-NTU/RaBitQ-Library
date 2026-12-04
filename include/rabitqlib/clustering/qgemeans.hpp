@@ -29,6 +29,12 @@ struct QGEMeansParameters {
     // Graph-building passes after PiPNN initialization; the last refines the graph.
     uint32_t graph_build_iterations = 1;
     uint32_t num_threads = 0;
+    // Largest number of mini-batches between centroid-graph rebuilds; 1 rebuilds
+    // before every mini-batch. Larger values rebuild before every mini-batch for the
+    // first quarter of the run, then let the gap grow linearly to this value; between
+    // rebuilds the graph keeps its edges and moves its vertices to the centroids, and
+    // a due revival waits for the mini-batch before the next rebuild (or the last one).
+    uint32_t max_rebuild_gap = 1;
 };
 
 namespace detail {
@@ -55,7 +61,8 @@ constexpr uint32_t kSearchResults = 2;
 }
 
 // SymphonyQG assignment for EMeans: a raw-vector graph over the current centroids,
-// rebuilt by every prepare() and searched for each row's two nearest centroids,
+// rebuilt by every prepare(), moved to them with its edges kept by every refresh(),
+// and searched for each row's two nearest centroids,
 // without hints. The query-sum cache is filled during the first pass, which visits
 // every row once, and reused afterwards. assign() searches a cached graph over
 // the final centroids.
@@ -88,6 +95,11 @@ class QGEAssignment {
     void prepare(const float* centroids) {
         centroids_ = centroids;
         assigner_.rebuild_centroid_graph(centroids);
+    }
+
+    void refresh(const float* centroids) {
+        centroids_ = centroids;
+        assigner_.refresh_centroid_graph(centroids);
     }
 
     void assign_batch(
@@ -150,8 +162,10 @@ class QGEAssignment {
 /**
  * Mini-batch e-means with SymphonyQG graph assignment. Each mini-batch is assigned
  * through a raw-vector graph over the current centroids, rebuilt before every
- * batch; centroids follow the e-means mass-weighted update and cost-based revival
- * of cheap centroids. train() then assigns every vector to the final centroids.
+ * batch or, with max_rebuild_gap above 1, rebuilt less often late in the run and
+ * otherwise moved to the current centroids; centroids follow the e-means mass-weighted
+ * update and cost-based revival of cheap centroids. train() then assigns every vector to
+ * the final centroids.
  */
 class QGEMeans : public detail::EMeans<QGEMeansParameters, detail::QGEAssignment> {
     using Base = detail::EMeans<QGEMeansParameters, detail::QGEAssignment>;
