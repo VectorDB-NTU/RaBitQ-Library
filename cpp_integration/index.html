@@ -2366,6 +2366,17 @@ Advanced templates have separate contracts; the v1 guarantees do not cover them.
 <code>rabitqlib::fastscan</code> for batch scoring, without ANN implementations. Eigen remains bundled;
 OpenMP is optional for these components and enabled by default.
 The C++ libraries are static; <code>BUILD_SHARED_LIBS</code> does not change their type.</p>
+<p>Public headers define some numerical helpers inline. If your program compiles files that
+include RaBitQ-Library headers with different instruction-set flags, for example one file
+with <code>-mavx512f</code> and the others without, the compiler can emit different machine code for
+the same inline function, and the linker keeps one copy for the whole program. A code path
+meant for any CPU, including the library's own code, can then execute AVX-512 instructions
+and fail on a CPU without them. Compile every file that includes RaBitQ-Library headers
+with the same instruction-set flags as the library (with
+<code>RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF</code>, the compiler's default target), and keep
+instruction-set-specific code in files that do not include them. Some of the library's
+own AVX2 and AVX-512 sources include these headers too, so this lowers the risk but does
+not remove it completely.</p>
 <table>
 <thead>
 <tr>
@@ -2427,6 +2438,10 @@ Pin the <code>v0.9.0</code> release and include RaBitQ-Library as a Git submodul
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">add_subdirectory</span><span class="p">(</span><span class="s">third_party/rabitqlib</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_program</span><span class="w"> </span><span class="s">PRIVATE</span><span class="w"> </span><span class="s">rabitqlib::index</span><span class="p">)</span>
 </code></pre></div>
+<p>Configure the library with <code>-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF</code> (or
+<code>set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)</code> before
+<code>add_subdirectory</code>) when the program runs on other machines; the library still selects
+AVX2, AVX-512 or NEON kernels at run time.</p>
 <p>Update the pinned revision deliberately when adopting upstream changes:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git<span class="w"> </span>-C<span class="w"> </span>third_party/rabitqlib<span class="w"> </span>fetch
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>git<span class="w"> </span>-C<span class="w"> </span>third_party/rabitqlib<span class="w"> </span>checkout<span class="w"> </span>&lt;new-version-or-commit&gt;

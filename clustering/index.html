@@ -2726,11 +2726,19 @@ offsets or near ties can require more refinement.</p>
 <p>After a successful fit, <code>assign(x)</code> returns <code>(assignments, distances)</code> for an
 <code>(m, d)</code> array: uint32 centroid IDs and float32 distances to those centroids,
 each of shape <code>(m,)</code>. It uses <code>final_assignment</code> and the other parameters of the
-last successful fit and checks coordinates as training does; <code>m</code> may be <code>0</code>.
+last successful fit: each Python fit builds a new native model from the parameters set
+at that time, so later changes to <code>cp</code> do not affect <code>assign</code>. It checks coordinates as
+training does; <code>m</code> may be <code>0</code>.
 Before the first successful fit, it raises <code>RuntimeError</code>. The C++ method
 <code>assign(n, x, assignments, distances)</code> writes to caller-owned buffers. It throws
 <code>std::runtime_error</code> until <code>train()</code> succeeds, including when <code>centroids</code> were
-written directly, and <code>std::invalid_argument</code> for invalid <code>x</code> or <code>centroids</code>.</p>
+written directly, and <code>std::invalid_argument</code> for invalid <code>x</code> or <code>centroids</code>.
+In C++ the parameters are public members of the k-means object, and <code>assign</code>
+reads their current values: changing them after training, for example
+<code>final_assignment</code>, <code>seed</code>, <code>spherical</code> (where the class has it) or, for the QG
+classes, the graph parameters and <code>num_threads</code>, can change later assignments, and an
+invalid value makes <code>assign</code> throw <code>std::invalid_argument</code>. Leave them unchanged to
+assign as the fit did.</p>
 <p><code>assign</code> uses no labels or search hints from training, so each vector's
 result is independent of the other vectors in the call. Approximate
 RaBitQKMeans encodes vectors around the stored training mean. Approximate
