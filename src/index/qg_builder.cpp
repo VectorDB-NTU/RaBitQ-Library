@@ -32,6 +32,20 @@
 
 namespace rabitqlib::symqg {
 
+namespace {
+
+// Reverse candidates arrive in thread order; ordering them by distance, then ID,
+// keeps the capped and sorted pools, and so the graph, independent of the thread
+// count.
+bool by_distance_then_id(
+    const AnnCandidate<float>& first, const AnnCandidate<float>& second
+) {
+    return first.distance < second.distance ||
+           (first.distance == second.distance && first.id < second.id);
+}
+
+}  // namespace
+
 QGBuilder::BuildQuery::BuildQuery(
     const QuantizedGraph<float>& graph, const BuildCache* cache
 )
@@ -590,9 +604,20 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
                 std::lock_guard lock(locks[destination % locks.size()]);
                 const size_t missing_slots =
                     max_degree_ - std::min(max_degree_, destination_neighbors.size());
-                if (reverse_buffer_[destination].size() <
-                    kMaxCandidatePoolSize + missing_slots) {
-                    reverse_buffer_[destination].emplace_back(source, neighbor.distance);
+                const size_t capacity = kMaxCandidatePoolSize + missing_slots;
+                CandidateList& pool = reverse_buffer_[destination];
+                const AnnCandidate<float> candidate(source, neighbor.distance);
+                // Keep the best candidates by (distance, id), whatever order threads
+                // deliver them in: a full pool is a max-heap whose top is replaced.
+                if (pool.size() < capacity) {
+                    pool.emplace_back(candidate);
+                    if (pool.size() == capacity) {
+                        std::make_heap(pool.begin(), pool.end(), by_distance_then_id);
+                    }
+                } else if (by_distance_then_id(candidate, pool.front())) {
+                    std::pop_heap(pool.begin(), pool.end(), by_distance_then_id);
+                    pool.back() = candidate;
+                    std::push_heap(pool.begin(), pool.end(), by_distance_then_id);
                 }
             }
         }
@@ -615,7 +640,7 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
             new_neighbors_[internal_id].begin(),
             new_neighbors_[internal_id].end()
         );
-        std::sort(candidate_pool.begin(), candidate_pool.end());
+        std::sort(candidate_pool.begin(), candidate_pool.end(), by_distance_then_id);
         auto& worker = workers_[thread];
         worker.pruned.clear();
         if (final_pass) {
