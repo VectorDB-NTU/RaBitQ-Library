@@ -287,7 +287,7 @@ void QuantizedGraph<float>::save(const char* filename) const {
             "update, so it cannot save"
         );
     }
-    index_detail::save_replacing(filename, {}, [this](const std::string& path) {
+    index_detail::save_replacing(filename, [this](const std::string& path) {
         write_file(path.c_str());
     });
 }
@@ -395,45 +395,11 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
     seed_known_ = header.seed.has_value();
     seed_ = static_cast<uint32_t>(header.seed.value_or(0));
 
-    const auto require = [&reader](uint32_t kind, std::optional<uint64_t> size) {
-        const f2::Section* section = reader.find(kind);
-        if (section == nullptr) {
-            throw f2::FormatError(
-                "QuantizedGraph index file has no section kind " + std::to_string(kind)
-            );
-        }
-        if (size.has_value() && section->size != *size) {
-            throw f2::FormatError(
-                "QuantizedGraph index file section kind " + std::to_string(kind) + " has " +
-                std::to_string(section->size) + " bytes; expected " + std::to_string(*size)
-            );
-        }
-        return section;
-    };
-    const auto read_all = [&reader](const f2::Section& section) {
-        std::vector<uint8_t> bytes(static_cast<size_t>(section.size));
-        reader.read(section, 0, bytes.data(), bytes.size());
-        return bytes;
-    };
-
-    const std::vector<uint8_t> blob = read_all(*require(f2::kRotatorSection, std::nullopt));
-    rabitqlib::detail::DecodedRotator rotator;
-    try {
-        rotator = rabitqlib::detail::decode_rotator_blob(blob.data(), blob.size());
-    } catch (const std::invalid_argument& error) {
-        throw f2::FormatError(
-            std::string("QuantizedGraph index file has an invalid rotator (") +
-            error.what() + ")"
-        );
-    }
-    if (rotator.dim != dim_ || rotator.padded_dim != padded_dim_) {
-        throw f2::FormatError(
-            "QuantizedGraph index file rotator does not match its dimensions"
-        );
-    }
+    rabitqlib::detail::DecodedRotator rotator = reader.read_rotator_section();
     rotator_type_ = rotator.type;
 
-    const std::vector<uint8_t> params = read_all(*require(kParamsSection, kParamsBytes));
+    const std::vector<uint8_t> params =
+        reader.read_all(reader.require(kParamsSection, kParamsBytes));
     const uint64_t max_degree = f2::get_u64(params.data());
     const uint64_t entry_point = f2::get_u64(params.data() + 8);
     const uint32_t init = f2::get_u32(params.data() + 24);
@@ -467,13 +433,13 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
     }
     const f2::Section* centroid = nullptr;
     if (quantization_bits_ != 0) {
-        centroid = require(kCentroidSection, padded_dim_ * sizeof(float));
+        centroid = &reader.require(kCentroidSection, padded_dim_ * sizeof(float));
     } else if (reader.find(kCentroidSection) != nullptr) {
         throw f2::FormatError(
             "QuantizedGraph index file has a centroid but stores raw vectors"
         );
     }
-    const f2::Section* records = require(kRecordsSection, data_bytes);
+    const f2::Section& records = reader.require(kRecordsSection, data_bytes);
 
     initialize(false);
     rotator_ = std::move(rotator.rotator);
@@ -481,7 +447,7 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
         centroid_.resize(padded_dim_);
         reader.open(*centroid).read(centroid_.data(), padded_dim_ * sizeof(float));
     }
-    reader.open(*records).read(get_row_data(0), data_bytes);
+    reader.open(records).read(get_row_data(0), data_bytes);
     read_only_ = reader.read_only();
     for (PID source = 0; source < max_elements_; ++source) {
         const auto neighbors = get_neighbors(source);

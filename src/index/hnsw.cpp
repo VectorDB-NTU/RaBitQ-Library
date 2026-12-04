@@ -169,7 +169,7 @@ void HierarchicalNSW::save(const char* filename) const {
         throw std::invalid_argument("HNSW index filename must not be empty");
     }
     check_writable("save");
-    index_detail::save_replacing(filename, {}, [this](const std::string& path) {
+    index_detail::save_replacing(filename, [this](const std::string& path) {
         write_file(path.c_str());
     });
 }
@@ -180,6 +180,7 @@ void HierarchicalNSW::write_file(const char* filename) const {
     if (!output.is_open()) {
         throw std::runtime_error("HNSW cannot open index file for writing");
     }
+    output.exceptions(std::ios::failbit | std::ios::badbit);
     const size_t element_count = num_stored_points_.load();
 
     f2::Header header;
@@ -264,12 +265,8 @@ void HierarchicalNSW::write_file(const char* filename) const {
              }
          }},
     };
-    // write_file checks the stream after flushing; close reports a late failure.
     f2::write_file(output, header, sections, RABITQ_LIBRARY_VERSION);
     output.close();
-    if (!output) {
-        throw std::runtime_error("HNSW index file cannot be written");
-    }
 }
 
 void HierarchicalNSW::load(const char* filename) {
@@ -530,28 +527,8 @@ void HierarchicalNSW::read_format2(std::istream& input) {
     seed_ = header.seed;
     const auto element_count = static_cast<size_t>(header.num_points);
 
-    const auto require = [&reader](uint32_t kind, std::optional<uint64_t> size) {
-        const f2::Section* section = reader.find(kind);
-        if (section == nullptr) {
-            throw f2::FormatError(
-                "HNSW index file has no section kind " + std::to_string(kind)
-            );
-        }
-        if (size.has_value() && section->size != *size) {
-            throw f2::FormatError(
-                "HNSW index file section kind " + std::to_string(kind) + " has " +
-                std::to_string(section->size) + " bytes; expected " + std::to_string(*size)
-            );
-        }
-        return section;
-    };
-    const auto read_all = [&reader](const f2::Section& section) {
-        std::vector<uint8_t> bytes(static_cast<size_t>(section.size));
-        reader.read(section, 0, bytes.data(), bytes.size());
-        return bytes;
-    };
-
-    const std::vector<uint8_t> params = read_all(*require(kParamsSection, kParamsBytes));
+    const std::vector<uint8_t> params =
+        reader.read_all(reader.require(kParamsSection, kParamsBytes));
     max_elements_ = static_cast<size_t>(f2::get_u64(params.data()));
     num_clusters_ = static_cast<size_t>(f2::get_u64(params.data() + 8));
     M_ = static_cast<size_t>(f2::get_u64(params.data() + 16));
@@ -574,28 +551,20 @@ void HierarchicalNSW::read_format2(std::istream& input) {
     entry_point_id_ = static_cast<PID>(entry_point);
     set_record_layout();
 
-    const std::vector<uint8_t> blob = read_all(*require(f2::kRotatorSection, std::nullopt));
-    rabitqlib::detail::DecodedRotator rotator;
-    try {
-        rotator = rabitqlib::detail::decode_rotator_blob(blob.data(), blob.size());
-    } catch (const std::invalid_argument& error) {
-        throw f2::FormatError(
-            std::string("HNSW index file has an invalid rotator (") + error.what() + ")"
-        );
-    }
-    if (rotator.type == RotatorType::MatrixRotator || rotator.dim != dim_ ||
-        rotator.padded_dim != padded_dim_) {
+    rabitqlib::detail::DecodedRotator rotator = reader.read_rotator_section();
+    // HNSW stores only FHT rotations.
+    if (rotator.type == RotatorType::MatrixRotator) {
         throw f2::FormatError("HNSW index file rotator does not match its dimensions");
     }
     rotator_type_ = rotator.type;
     rotator_ = std::move(rotator.rotator);
 
     const size_t centroids_bytes = sizeof(float) * num_clusters_ * padded_dim_;
-    const f2::Section* centroids = require(kCentroidsSection, centroids_bytes);
-    const f2::Section* records =
-        require(kRecordsSection, element_count * level0_record_bytes_);
+    const f2::Section& centroids = reader.require(kCentroidsSection, centroids_bytes);
+    const f2::Section& records =
+        reader.require(kRecordsSection, element_count * level0_record_bytes_);
     const std::vector<uint8_t> levels =
-        read_all(*require(kLevelsSection, sizeof(uint32_t) * element_count));
+        reader.read_all(reader.require(kLevelsSection, sizeof(uint32_t) * element_count));
     uint64_t upper_bytes = 0;
     element_levels_ = std::vector<int>(max_elements_);
     for (size_t i = 0; i < element_count; ++i) {
@@ -611,20 +580,20 @@ void HierarchicalNSW::read_format2(std::istream& input) {
         }
         upper_bytes += bytes;
     }
-    const f2::Section* upper = require(kUpperLinksSection, upper_bytes);
+    const f2::Section& upper = reader.require(kUpperLinksSection, upper_bytes);
 
     centroids_memory_.reset(memory::huge_page_allocate<char>(centroids_bytes));
-    f2::SectionInput centroids_input = reader.open(*centroids);
+    f2::SectionInput centroids_input = reader.open(centroids);
     centroids_input.read(centroids_memory_.get(), centroids_bytes);
     data_level0_memory_.reset(
         memory::huge_page_allocate<char>(max_elements_ * level0_record_bytes_)
     );
-    f2::SectionInput records_input = reader.open(*records);
+    f2::SectionInput records_input = reader.open(records);
     records_input.read(data_level0_memory_.get(), element_count * level0_record_bytes_);
     link_list_locks_ = std::vector<std::mutex>(max_elements_);
     link_lists_.reserve(max_elements_);
     link_lists_.resize(element_count);
-    f2::SectionInput upper_input = reader.open(*upper);
+    f2::SectionInput upper_input = reader.open(upper);
     for (size_t i = 0; i < element_count; ++i) {
         const size_t bytes =
             static_cast<size_t>(element_levels_[i]) * upper_layer_links_bytes_;
