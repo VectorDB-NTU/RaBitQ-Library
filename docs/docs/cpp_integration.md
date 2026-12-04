@@ -17,6 +17,18 @@ Use `rabitqlib::core` for encoding, single-vector estimation and rotation, or
 OpenMP is optional for these components and enabled by default.
 The C++ libraries are static; `BUILD_SHARED_LIBS` does not change their type.
 
+Public headers define some numerical helpers inline. If your program compiles files that
+include RaBitQ-Library headers with different instruction-set flags, for example one file
+with `-mavx512f` and the others without, the compiler can emit different machine code for
+the same inline function, and the linker keeps one copy for the whole program. A code path
+meant for any CPU, including the library's own code, can then execute AVX-512 instructions
+and fail on a CPU without them. Compile every file that includes RaBitQ-Library headers
+with the same instruction-set flags as the library (with
+`RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`, the compiler's default target), and keep
+instruction-set-specific code in files that do not include them. Some of the library's
+own AVX2 and AVX-512 sources include these headers too, so this lowers the risk but does
+not remove it completely.
+
 | Target | Functionality |
 | --- | --- |
 | `rabitqlib::core` | Encoding, single-vector query/estimation, rotation, packing and essential SIMD |
@@ -76,6 +88,11 @@ set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
+
+Configure the library with `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` (or
+`set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)` before
+`add_subdirectory`) when the program runs on other machines; the library still selects
+AVX2, AVX-512 or NEON kernels at run time.
 
 Update the pinned revision deliberately when adopting upstream changes:
 

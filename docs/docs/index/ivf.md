@@ -86,40 +86,76 @@ For example, split SIFT into 4,096 clusters using squared L2 distance:
     /data/sift/sift_clusterids_4096_l2.ivecs
 ```
 
-After files are prepared, load them into memory. The snippet below uses
-`const char*` paths `data_file`, `centroids_file`, and `cluster_ids_file`. Include the
-Eigen aliases and I/O helpers explicitly; `ivf_index.hpp` does not import them.
+After files are prepared, load them into memory. `IvfIndex` needs only row-major
+float32 vectors and uint32 cluster IDs, so the snippet below reads the files with the
+standard library from the `const char*` paths `data_file`, `centroids_file`, and
+`cluster_ids_file`.
 
 ```c++
-#include <rabitqlib/core/detail/eigen.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <stdexcept>
+#include <vector>
+
 #include <rabitqlib/index/ivf_index.hpp>
 #include <rabitqlib/index/types.hpp>
-#include <rabitqlib/utils/io.hpp>
 
-using PID = rabitqlib::PID;
-using data_type = rabitqlib::RowMajorArray<float>;
-using cluster_ids_type = rabitqlib::RowMajorArray<PID>;
+// Rows of a .fvecs or .ivecs file: each record is an int32 dimension followed by that
+// many 4-byte values. The rows are stored back to back, in row-major order.
+template <typename T>
+struct Vecs {
+    std::vector<T> values;
+    size_t rows = 0;
+    size_t cols = 0;
+};
 
-data_type data;
-data_type centroids;
-cluster_ids_type cluster_ids;
+template <typename T>
+Vecs<T> read_vecs(const char* path) {
+    static_assert(sizeof(T) == 4, "fvecs and ivecs store 4-byte values");
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        throw std::runtime_error("cannot open vector file");
+    }
+    Vecs<T> vecs;
+    int32_t dim = 0;
+    while (input.read(reinterpret_cast<char*>(&dim), sizeof(dim))) {
+        if (dim <= 0 || (vecs.rows != 0 && static_cast<size_t>(dim) != vecs.cols)) {
+            throw std::runtime_error("inconsistent vector dimension");
+        }
+        vecs.cols = static_cast<size_t>(dim);
+        vecs.values.resize((vecs.rows + 1) * vecs.cols);
+        auto* row = reinterpret_cast<char*>(vecs.values.data() + (vecs.rows * vecs.cols));
+        if (!input.read(row, static_cast<std::streamsize>(vecs.cols * sizeof(T)))) {
+            throw std::runtime_error("truncated vector file");
+        }
+        ++vecs.rows;
+    }
+    if (input.gcount() != 0) {
+        throw std::runtime_error("truncated vector file");
+    }
+    return vecs;
+}
 
-rabitqlib::load_vecs<float, data_type>(data_file, data);
-rabitqlib::load_vecs<float, data_type>(centroids_file, centroids);
-rabitqlib::load_vecs<PID, cluster_ids_type>(cluster_ids_file, cluster_ids);
+const auto data = read_vecs<float>(data_file);
+const auto centroids = read_vecs<float>(centroids_file);
+const auto cluster_ids = read_vecs<rabitqlib::PID>(cluster_ids_file);
 ```
 
-See the [complete indexing example](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/ivf_rabitq_indexing.cpp)
-for argument parsing and the surrounding program.
+The [complete indexing example](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/ivf_rabitq_indexing.cpp)
+adds argument parsing and the surrounding program. It loads the files with
+`rabitqlib/utils/io.hpp` and the internal Eigen aliases in `rabitqlib/core/detail/eigen.hpp`,
+and times them with `rabitqlib/utils/stopw.hpp`; these are internal helpers that the
+examples also use, not part of the supported API.
 
 Then create the index with the vector dimension, the number of clusters and the
 total bits per dimension: 1 through 9, or 32 to store raw float32 vectors for
 reranking.
 
 ```c++
-size_t num_points = data.rows();
-size_t dim = data.cols();
-size_t num_clusters = centroids.rows();
+size_t num_points = data.rows;
+size_t dim = data.cols;
+size_t num_clusters = centroids.rows;
 
 rabitqlib::IvfOptions options;
 options.nbits = total_bits;
@@ -180,11 +216,11 @@ new-format file.
 Finally, set the centroids and add the vectors with their cluster IDs:
 
 ```c++
-ivf.set_centroids(centroids.data());
+ivf.set_centroids(centroids.values.data());
 rabitqlib::AddOptions add_options;
-add_options.cluster_ids = cluster_ids.data();
+add_options.cluster_ids = cluster_ids.values.data();
 add_options.fast_quantization = true;
-ivf.add(data.data(), num_points, add_options);
+ivf.add(data.values.data(), num_points, add_options);
 ```
 
 - **centroids**: One centroid per configured cluster, in the original input coordinates.
@@ -249,8 +285,8 @@ options.nbits = 4;
 rabitqlib::IvfIndex index(dim, 1024, options);
 index.cp().niter = 20;
 index.train(sample.data(), num_samples);  // no thread count: cp().num_threads
-// Or supply centroids: index.set_centroids(centroids.data());
-index.add(data.data(), num_points);
+// Or supply centroids: index.set_centroids(centroids.values.data());
+index.add(data.values.data(), num_points);
 ```
 
 - `train`, `set_centroids` and the first `add` follow the Python rules above,

@@ -290,11 +290,19 @@ offsets or near ties can require more refinement.
 After a successful fit, `assign(x)` returns `(assignments, distances)` for an
 `(m, d)` array: uint32 centroid IDs and float32 distances to those centroids,
 each of shape `(m,)`. It uses `final_assignment` and the other parameters of the
-last successful fit and checks coordinates as training does; `m` may be `0`.
+last successful fit: each Python fit builds a new native model from the parameters set
+at that time, so later changes to `cp` do not affect `assign`. It checks coordinates as
+training does; `m` may be `0`.
 Before the first successful fit, it raises `RuntimeError`. The C++ method
 `assign(n, x, assignments, distances)` writes to caller-owned buffers. It throws
 `std::runtime_error` until `train()` succeeds, including when `centroids` were
 written directly, and `std::invalid_argument` for invalid `x` or `centroids`.
+In C++ the parameters are public members of the k-means object, and `assign`
+reads their current values: changing them after training, for example
+`final_assignment`, `seed`, `spherical` (where the class has it) or, for the QG
+classes, the graph parameters and `num_threads`, can change later assignments, and an
+invalid value makes `assign` throw `std::invalid_argument`. Leave them unchanged to
+assign as the fit did.
 
 `assign` uses no labels or search hints from training, so each vector's
 result is independent of the other vectors in the call. Approximate

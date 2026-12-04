@@ -421,6 +421,17 @@ been removed. Do not promise rollback for every index mutation. When changing th
 keep the header comments true and test the documented post-failure state and subsequent
 reuse (`tests/failures/` covers allocation failures).
 
+Exceptions from parallel loops are captured inside each iteration and rethrown after all
+workers join. `rabitqlib.quant` (`FirstFailure` in `python_bindings/quant_bindings.cpp`)
+rethrows the exception of the lowest failing row, so the error a Python call raises does
+not depend on the thread schedule. Elsewhere the rethrown exception can differ between
+runs when several rows fail: `index_detail::ParallelException` (OpenMP loops in indexes
+and clustering) and the parallel core encoders (`one_bit_compact_codes`, through an
+`omp critical` section) keep the first exception captured, while the native-thread path
+of `index_detail::parallel_for`, which HNSW insertion and IVF `add` use by
+default, keeps the last. Keep each behaviour where it is; use the lowest-row rule for new
+code whose error message users compare across runs.
+
 ### Reuse numerical helpers without changing contracts
 
 Share an existing calculation in its owning module rather than copying it into
@@ -981,12 +992,39 @@ current saves. This mark is unrelated to the `SearchBuffer` ID marker. Keep thes
   `HnswRemoveTest.SurvivesSaveLoadResizeAndLaterAdds`, and
   `HnswRemoveTest.LoadRejectsAnOutOfRangeClusterEvenWithTheMark` guard these rules.
 
+#### HNSW insertion locks
+
+Concurrent HNSW-RaBitQ insertion (`add_point` and `add_point_quant` in `src/index/hnsw.cpp`)
+is deadlock-free only because of the following protocol; keep it when changing insertion:
+
+- Each insertion holds its own node's mutex (`link_list_locks_[new_node_id]`) for the
+  whole insertion.
+- While holding it, the insertion takes at most one other node mutex at a time: one per
+  visited node while searching a layer, one per selected neighbour while linking.
+- Layers are processed from the top down, and a new node becomes reachable on layer L only
+  after its own insertion has finished searching layer L. An insertion on layer L therefore
+  waits only for insertions that finished searching layer L before it did; they may still
+  be linking on L. Those never wait for it: they chose their layer-L neighbours before it
+  became reachable on L, and it is not yet reachable on any lower layer.
+- `entry_point_mutex_` is taken right after the node mutex, before the new node is
+  reachable, and is held for the whole insertion when the node raises the top layer. An
+  insertion waiting for it holds only its own unreachable node, so no cycle can form.
+
+Do not replace the per-node mutexes with striped locks: two nodes sharing a mutex would let
+an insertion block on the mutex it already holds. Keep one mutex per capacity slot for the
+life of the index; creating them for each `add` call instead would cost O(capacity) per call.
+
 ### Dispatch conventions and coverage
 
 #### Backend locations
 
 Keep core backend declarations in `include/rabitqlib/core/detail/simd/`, FastScan
-declarations in `fastscan/detail/`, and HNSW-RaBitQ declarations in `index/detail/`. Keep
+declarations in `fastscan/detail/`, and HNSW-RaBitQ declarations in `index/detail/`.
+These installed headers declare the dispatchers that installed templates call, and also
+the per-ISA variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), which no installed
+template needs but the backend parity tests call directly; they are the one exception to
+[Module build boundaries](#module-build-boundaries). Backend tables, the shared resolver
+and other implementation-only declarations stay in `src/`. Keep
 core implementations in `src/simd/*_{generic,neon,avx2,avx512}.cpp` and FastScan
 implementations in `src/fastscan/`. HNSW-RaBitQ keeps its existing
 `src/index/` implementations and compatibility namespaces.
@@ -1005,7 +1043,10 @@ work before `main()` regardless of translation-unit initialization order. Public
 do not repeat feature checks.
 Standard FastScan accumulation requires AVX2/FMA, AVX-512, or NEON and throws
 `std::runtime_error` when no supported SIMD backend is available. Its scalar kernel
-is retained as a correctness reference only, never as a runtime fallback.
+is retained as a correctness reference only, never as a runtime fallback. Failing loudly
+is deliberate: a silent fallback would run every FastScan scan on the scalar reference
+kernel with no signal to the caller, and every platform in the supported CPU baselines
+provides one of these backends.
 
 #### CPU predicates and compiler flags
 
