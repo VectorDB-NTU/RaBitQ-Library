@@ -1010,6 +1010,19 @@ void HierarchicalNSW::add_point(
         node_level = random_level(level_multiplier_);
     }
 
+    // Insertion lock protocol, shared with add_point_quant and documented in
+    // docs/development.md ("HNSW insertion locks"):
+    // - node_lock is held for the whole insertion. While holding it, the insertion takes
+    //   at most one other node mutex at a time: one per visited node in greedy_descend
+    //   and search_layer, one per selected neighbor in mutually_connect.
+    // - This cannot deadlock because layers are processed from the top down, and the new
+    //   node becomes reachable on layer L only after its own search of layer L. An
+    //   insertion waiting on layer L therefore waits only for insertions that searched L
+    //   earlier, and those never wait for it: they chose their layer-L neighbors before
+    //   it became reachable on L, and it is not yet reachable on any lower layer.
+    // - entry_point_mutex_ is taken next, while the new node is still unreachable, and
+    //   is held to the end only when the node raises the top layer. An insertion waiting
+    //   for it holds only its own unreachable node, so no cycle can form.
     std::unique_lock<std::mutex> node_lock(link_list_locks_[new_node_id]);
 
     element_levels_[new_node_id] = node_level;
@@ -1520,6 +1533,7 @@ PID HierarchicalNSW::mutually_connect_quant(
 void HierarchicalNSW::add_point_quant(
     PID new_node_id, int node_level, LinkStorage& link_list, detail::QuantQuery& query
 ) {
+    // Same lock protocol as add_point.
     std::unique_lock<std::mutex> node_lock(link_list_locks_[new_node_id]);
 
     std::unique_lock<std::mutex> entry_point_lock(entry_point_mutex_);
