@@ -19,6 +19,7 @@ from check import (
     divergent,
     namespace,
     normalize,
+    toolchain_error,
 )
 
 # llvm-objdump -d lines, assembled with GNU as.
@@ -204,6 +205,22 @@ class NamespaceTest(unittest.TestCase):
         for symbol, expected in cases.items():
             with self.subTest(symbol=symbol):
                 self.assertEqual(namespace(symbol), expected)
+
+
+class ToolchainTest(unittest.TestCase):
+    def test_other_compiler_releases_stop_the_check(self):
+        recorded = "gcc 14.2.0, clang 23.1.6"
+        other = "gcc 14.3.0, clang 23.1.6"
+        self.assertIsNone(toolchain_error(recorded, recorded, False))
+        self.assertIsNone(toolchain_error(other, None, False))
+        self.assertIsNone(toolchain_error(other, recorded, True))
+        error = toolchain_error(other, recorded, False)
+        self.assertIn("generated with gcc 14.2.0, clang 23.1.6", error)
+        self.assertIn("this run uses gcc 14.3.0, clang 23.1.6", error)
+
+    def test_the_allowlist_records_its_toolchain(self):
+        recorded = check.recorded_versions(check.ISA_ALLOWLIST)
+        self.assertRegex(recorded, r"^gcc \d+\.\d+\.\d+, clang \d+\.\d+\.\d+$")
 
 
 class AllowlistTest(unittest.TestCase):

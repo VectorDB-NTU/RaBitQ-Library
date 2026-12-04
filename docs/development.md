@@ -198,10 +198,10 @@ divergence is a recorded baseline that may only shrink:
 ./scripts/check-consumer-isa.sh --update [WORK_DIR]  # rewrite them, then review the diff
 ```
 
-It needs GCC 14, Clang 23 with OpenMP (`libomp-23-dev`), `llvm-objdump-23` and
-`llvm-cxxfilt-23` (package `llvm-23`), CMake and GNU objdump; `CONSUMER_ISA_GCC`,
-`CONSUMER_ISA_CLANG`, `CONSUMER_ISA_OBJDUMP` and `CONSUMER_ISA_CXXFILT` select other
-executables (the compilers must keep their major versions). The script configures portable
+It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake
+and GNU objdump. The defaults are `g++-14`, `clang++-23`, `llvm-objdump-23` and
+`llvm-cxxfilt-23`; `CONSUMER_ISA_GCC`, `CONSUMER_ISA_CLANG`, `CONSUMER_ISA_OBJDUMP` and
+`CONSUMER_ISA_CXXFILT` select other executables. The script configures portable
 (`RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`) Release builds with both compilers in `WORK_DIR`
 (a temporary directory by default), installs the GCC build there, and compiles each unit
 below twice, for the x86-64 baseline and with `-mavx512f -mavx512bw -mavx512dq -mavx512vl
@@ -245,12 +245,27 @@ stays installed). `WORK_DIR/report.json` records which units found each entry, a
 `WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
 temporary directory is kept when the check fails.
 
-CI runs the check as `Consumer ISA probe` on Ubuntu 24.04 when `include/`, `src/`, the root
-CMake files or the checker change, and uploads `WORK_DIR`'s lists and report when it fails.
-The allowlist depends on the exact compiler releases and matches the CI toolchain (GCC 14.2
-on Ubuntu 24.04, Clang 23 from apt.llvm.org); other releases can report a few differences
-(GCC 14.3 adds one), and a new patch release on the runner can change it. Update the files
-from that artifact after checking that the differences come from the toolchain.
+CI runs the check as `Consumer ISA probe` when `include/`, `src/`, the root CMake files or the
+checker change, and uploads `WORK_DIR`'s lists and report when it fails. Its toolchain is
+the reference: `g++-14` of the Ubuntu 24.04 runner image and the official
+`LLVM-23.1.6-Linux-X64.tar.xz` release, fixed by URL and SHA-256 in
+`.github/workflows/test.yaml`, for Clang, `llvm-objdump` and `llvm-cxxfilt`. Other compiler
+releases inline and vectorize differently, so the lists record the toolchain they come from
+(`# toolchain:` in `isa_allowlist.txt`), and the check starts by comparing the exact GCC and
+Clang versions with it. On a mismatch it reports the difference and fails; with
+`--allow-toolchain-mismatch` it runs anyway, and the result is only a reference, since CI
+decides. With GCC 14.3, for example, it reports one extra entry.
+
+To move to new compiler releases (a runner image with another GCC 14 patch release fails the
+job the same way):
+
+1. Change the LLVM release URL and SHA-256 in the `Consumer ISA probe` job, or let the new
+   runner image supply the new `g++-14`.
+2. Push. The job reports the toolchain mismatch, still compares, and uploads the lists the
+   new toolchain produced as the `consumer-isa-lists` artifact.
+3. Check that the differences come from the toolchain rather than from code changes, then
+   commit the artifact's `isa_allowlist.txt` and `eigen_allowlist.txt`, which record the new
+   versions, in the same pull request.
 
 Not covered: templates that the library does not emit out of line and no probe calls, such
 as consumer-only instantiations (add a probe for a new public template); inline

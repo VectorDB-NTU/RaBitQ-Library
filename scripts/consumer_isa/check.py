@@ -124,12 +124,47 @@ def check_tools():
             sys.exit(f"error: {tool} was not found (set CONSUMER_ISA_{variable})")
 
 
+TOOLCHAIN_LINE = re.compile(r"^# toolchain: (.+)$", re.M)
+
+
+def compiler_versions():
+    """Exact compiler releases, as the allowlist header records them."""
+    found = {
+        "gcc": run([COMPILERS["gcc"][0], "-dumpfullversion"]).strip(),
+        "clang": run([COMPILERS["clang"][0], "-dumpversion"]).strip(),
+    }
+    return ", ".join(f"{name} {version}" for name, version in found.items())
+
+
+def recorded_versions(path):
+    match = TOOLCHAIN_LINE.search(path.read_text()) if path.exists() else None
+    return match.group(1) if match else None
+
+
+def toolchain_error(found, recorded, allow_mismatch):
+    """Why the run must fail when the compilers differ from the recorded ones."""
+    if recorded is None or found == recorded or allow_mismatch:
+        return None
+    return (
+        f"error: {ISA_ALLOWLIST.relative_to(ROOT)} was generated with {recorded}, "
+        f"but this run uses {found}.\n"
+        "Other compiler releases inline and vectorize differently, so the comparison "
+        "would report differences that come from the toolchain alone.\n"
+        "Use the CI toolchain (docs/development.md#consumer-isa-probe), or pass "
+        "--allow-toolchain-mismatch for a result that is only a reference; the "
+        "Consumer ISA probe job in CI decides. To move to new compiler releases, "
+        "follow the upgrade steps in the same section; this run still writes the "
+        "lists it finds to its work directory."
+    )
+
+
 def toolchain():
     """First version line of each tool whose output the allowlist depends on."""
     tools = [cxx for cxx, _ in COMPILERS.values()] + [OBJDUMP, CXXFILT]
+    lines = [run([t, "--version"]).splitlines() for t in tools]
     return [
-        next(line for line in run([t, "--version"]).splitlines() if line.strip())
-        for t in tools
+        next((line.strip() for line in out if "version" in line), out[0].strip())
+        for out in lines
     ]
 
 
@@ -621,7 +656,8 @@ ISA_HEADER = [
     "<compiler><TAB><demangled symbol>. Changes that fix a function remove its",
     "entries; the target is an empty list. Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
-    "and review the diff. See docs/development.md#consumer-isa-probe.",
+    "using the compilers below (the CI toolchain) and review the diff. See",
+    "docs/development.md#consumer-isa-probe.",
 ]
 EIGEN_HEADER = [
     "Installed non-detail headers whose include closure reaches",
@@ -650,10 +686,21 @@ def main():
         "--update", action="store_true", help="rewrite both allowlists from the result"
     )
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    parser.add_argument(
+        "--allow-toolchain-mismatch",
+        action="store_true",
+        help="run with compilers other than the recorded ones (reference result)",
+    )
     args = parser.parse_args()
     work = args.work_dir.resolve()
     work.mkdir(parents=True, exist_ok=True)
     check_tools()
+    versions = compiler_versions()
+    recorded = recorded_versions(ISA_ALLOWLIST)
+    mismatch = toolchain_error(versions, recorded, args.allow_toolchain_mismatch)
+    if mismatch:
+        print(mismatch, file=sys.stderr, flush=True)
+    isa_header = [*ISA_HEADER, f"toolchain: {versions}"]
 
     started = time.monotonic()
 
@@ -719,10 +766,12 @@ def main():
     )
 
     # The lists this run found, for updating the allowlists from a CI artifact.
-    write_list(work / ISA_ALLOWLIST.name, ISA_HEADER, entries)
+    write_list(work / ISA_ALLOWLIST.name, isa_header, entries)
     write_list(work / EIGEN_ALLOWLIST.name, EIGEN_HEADER, eigen)
+    if mismatch:
+        sys.exit(mismatch)
     if args.update:
-        write_list(ISA_ALLOWLIST, ISA_HEADER, entries)
+        write_list(ISA_ALLOWLIST, isa_header, entries)
         write_list(EIGEN_ALLOWLIST, EIGEN_HEADER, eigen)
         print(
             f"updated {ISA_ALLOWLIST.relative_to(ROOT)} and "
@@ -734,10 +783,16 @@ def main():
     if not ok:
         print(
             "Fix the divergence or, for an intended baseline change, run "
-            "./scripts/check-consumer-isa.sh --update and commit the diff. With a "
-            f"different toolchain, copy the lists from {work}.",
+            "./scripts/check-consumer-isa.sh --update with the CI toolchain and commit "
+            f"the diff; the lists this run found are in {work}.",
             file=sys.stderr,
         )
+        if recorded and versions != recorded:
+            print(
+                f"note: this run used {versions}, not the recorded {recorded}; "
+                "differences may come from the toolchain alone.",
+                file=sys.stderr,
+            )
         sys.exit(1)
     print("consumer ISA probe and Eigen include check passed")
 

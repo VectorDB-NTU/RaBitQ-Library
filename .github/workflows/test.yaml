@@ -64,16 +64,34 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.consumer_isa == 'true') }}
     name: Consumer ISA probe
-    # GCC 14 is preinstalled on ubuntu-24.04; the allowlist is for GCC 14 and Clang 23.
+    # The allowlist records exact compiler releases: GCC 14 from the ubuntu-24.04 image
+    # and a fixed LLVM release (apt.llvm.org moves to every new 23.1.x).
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-clang
-      - name: Install llvm-objdump 23 and verify GCC 14
+      - name: Install LLVM 23.1.6 and check GCC 14
         run: |
-          sudo apt-get install -y llvm-23
-          llvm-objdump-23 --version
+          curl --fail --location --retry 3 --max-time 900 \
+            https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.xz \
+            -o "$RUNNER_TEMP/llvm.tar.xz"
+          echo "bd4d1c434ff69ef06d19e7934c04708da677e5f2eb51f5bcf052ab91818f0094  $RUNNER_TEMP/llvm.tar.xz" | sha256sum --check
+          # The full release unpacks to 12 GB; the check needs the compiler, its
+          # resource headers (omp.h included), libomp for CMake's OpenMP test and
+          # two binary tools.
+          mkdir -p "$RUNNER_TEMP/llvm"
+          release=LLVM-23.1.6-Linux-X64
+          tar -xJf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm" --strip-components=1 \
+            --wildcards "$release/bin/clang" "$release/bin/clang++" "$release/bin/clang-23" \
+            "$release/bin/llvm-objdump" "$release/bin/llvm-cxxfilt" "$release/lib/clang/23/*" \
+            "$release/lib/x86_64-unknown-linux-gnu/libomp.so"
+          rm "$RUNNER_TEMP/llvm.tar.xz"
+          {
+            echo "CONSUMER_ISA_CLANG=$RUNNER_TEMP/llvm/bin/clang++"
+            echo "CONSUMER_ISA_OBJDUMP=$RUNNER_TEMP/llvm/bin/llvm-objdump"
+            echo "CONSUMER_ISA_CXXFILT=$RUNNER_TEMP/llvm/bin/llvm-cxxfilt"
+          } >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/llvm/bin/clang++" --version
           g++-14 --version
       - name: Test the checker
         run: python3 -m unittest discover -s scripts/consumer_isa

@@ -2,7 +2,8 @@
 
 # Check that installed headers give consumers no ISA-divergent weak functions beyond
 # the recorded baseline, and that no further public header includes Eigen.
-# Usage: check-consumer-isa.sh [--update] [--jobs N] [WORK_DIR]
+# Usage: check-consumer-isa.sh [--update] [--allow-toolchain-mismatch] [--jobs N]
+#        [WORK_DIR]
 # Configures portable (NATIVE=OFF) GCC 14 and Clang 23 builds in WORK_DIR (a temporary
 # directory by default), installs the GCC build there and compares the result with
 # scripts/consumer_isa/*_allowlist.txt; --update rewrites them. Requires GCC 14,
@@ -26,7 +27,7 @@ options=()
 work_dir=""
 while (($# > 0)); do
     case "$1" in
-        --update) options+=("$1") ;;
+        --update | --allow-toolchain-mismatch) options+=("$1") ;;
         --jobs)
             if (($# < 2)); then
                 echo "error: --jobs needs a value" >&2
@@ -36,7 +37,7 @@ while (($# > 0)); do
             shift
             ;;
         -*)
-            echo "usage: $0 [--update] [--jobs N] [WORK_DIR]" >&2
+            echo "usage: $0 [--update] [--allow-toolchain-mismatch] [--jobs N] [WORK_DIR]" >&2
             exit 2
             ;;
         *) work_dir="$1" ;;
