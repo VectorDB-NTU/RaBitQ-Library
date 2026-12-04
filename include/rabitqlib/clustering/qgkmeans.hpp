@@ -1,7 +1,5 @@
 #pragma once
 
-#include <omp.h>
-
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -11,6 +9,7 @@
 #include "rabitqlib/clustering/detail/qg_assigner.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "rabitqlib/utils/openmp.hpp"
 #include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::qgkmeans {
@@ -241,7 +240,13 @@ class QGKMeans
    public:
     QGKMeans(size_t d, size_t k) : QGKMeans(d, k, QGKMeansParameters{}) {}
 
-    QGKMeans(size_t d, size_t k, const QGKMeansParameters& cp) : Base(d, k, cp) {}
+    // Graph settings are also checked here, not only when train() or assign() builds the
+    // graph. Parameters stay live, so those calls still check them with the same errors.
+    QGKMeans(size_t d, size_t k, const QGKMeansParameters& cp) : Base(d, k, cp) {
+        clustering::detail::validate_graph_parameters(
+            detail::QGAssignment::kName, d, k, detail::graph_settings(cp)
+        );
+    }
 };
 
 }  // namespace rabitqlib::qgkmeans
