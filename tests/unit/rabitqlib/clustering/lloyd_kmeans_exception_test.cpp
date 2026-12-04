@@ -18,6 +18,7 @@ namespace {
 struct FailurePlan {
     size_t training_calls = 0;
     size_t fail_training_call = 0;  // 1-based; 0 never fails.
+    bool fail_final_assign = false;
     bool fail_state_assign = false;
 };
 
@@ -77,6 +78,9 @@ class FailingAssignment {
         if (!final && ++plan_->training_calls == plan_->fail_training_call) {
             throw std::runtime_error("injected training failure");
         }
+        if (final && plan_->fail_final_assign) {
+            throw std::runtime_error("injected final assignment failure");
+        }
         assign_exact(dim_, clusters_, centroids, data_, points_, 0, assignments, distances);
     }
 
@@ -126,11 +130,14 @@ TEST(LloydKMeansExceptionTest, FailedRefitKeepsPreviousModel) {
     constexpr size_t kDim = 64, kClusters = 4, kFirstPoints = 64, kSecondPoints = 96;
     const auto first = gaussian_points(kFirstPoints, kDim, 1);
     const auto second = gaussian_points(kSecondPoints, kDim, 2);
-    enum class Stage { TrainingIteration, SampledFinalAssignment };
+    enum class Stage { TrainingIteration, FinalAssignment, SampledFinalAssignment };
     for (bool assign_all : {true, false}) {
-        for (Stage stage : {Stage::TrainingIteration, Stage::SampledFinalAssignment}) {
+        for (Stage stage :
+             {Stage::TrainingIteration,
+              Stage::FinalAssignment,
+              Stage::SampledFinalAssignment}) {
             // train_centroids() performs no final assignment.
-            if (!assign_all && stage == Stage::SampledFinalAssignment) {
+            if (!assign_all && stage != Stage::TrainingIteration) {
                 continue;
             }
             SCOPED_TRACE(
@@ -171,6 +178,9 @@ TEST(LloydKMeansExceptionTest, FailedRefitKeepsPreviousModel) {
             if (stage == Stage::TrainingIteration) {
                 // The second iteration follows a centroid update of this fit.
                 plan.fail_training_call = 2;
+            } else if (stage == Stage::FinalAssignment) {
+                // Without sampling, the final pass reuses the training assigner.
+                plan.fail_final_assign = true;
             } else {
                 // Sample 32 of 96 points, so the final pass uses assign_with_state.
                 model.max_points_per_centroid = 8;
