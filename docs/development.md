@@ -247,9 +247,10 @@ temporary directory is kept when the check fails.
 
 CI runs the check as `Consumer ISA probe` on Ubuntu 24.04 when `include/`, `src/`, the root
 CMake files or the checker change, and uploads `WORK_DIR`'s lists and report when it fails.
-The allowlist depends on the exact compiler releases: a new GCC 14 or Clang 23 patch release
-on the runner can change it. Update the files from that artifact after checking that the
-differences come from the toolchain.
+The allowlist depends on the exact compiler releases and matches the CI toolchain (GCC 14.2
+on Ubuntu 24.04, Clang 23 from apt.llvm.org); other releases can report a few differences
+(GCC 14.3 adds one), and a new patch release on the runner can change it. Update the files
+from that artifact after checking that the differences come from the toolchain.
 
 Not covered: templates that the library does not emit out of line and no probe calls, such
 as consumer-only instantiations (add a probe for a new public template); inline

@@ -301,7 +301,6 @@ gcc	rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters,
 gcc	rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters, rabitqlib::qgemeans::detail::QGEAssignment>::fit(unsigned long, float const*, bool)
 gcc	rabitqlib::qgemeans::detail::QGEAssignment::ModelState::ModelState()
 gcc	rabitqlib::qgemeans::detail::QGEAssignment::QGEAssignment(unsigned long, unsigned long, float const*, unsigned long, unsigned int, rabitqlib::qgemeans::QGEMeansParameters const&)
-gcc	rabitqlib::qgemeans::detail::QGEAssignment::assign_batch(unsigned long const*, unsigned long, unsigned int*, float*, float*)
 gcc	rabitqlib::qgemeans::detail::accumulate(rabitqlib::qgemeans::detail::EMeansState&, float const*, unsigned long const*, unsigned long, unsigned int)
 gcc	rabitqlib::qgemeans::detail::apply_statistics(rabitqlib::qgemeans::detail::EMeansState&, double, bool, unsigned int)
 gcc	rabitqlib::qgemeans::detail::close_means(rabitqlib::qgemeans::detail::EMeansState&, unsigned int)
