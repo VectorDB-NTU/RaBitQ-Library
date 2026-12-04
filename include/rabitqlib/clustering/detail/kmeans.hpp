@@ -9,7 +9,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <functional>
 #include <iostream>
 #include <limits>
 #include <numeric>
@@ -448,16 +447,6 @@ class LloydKMeans : public Parameters {
                       << min_points_per_centroid << " training points per centroid\n";
         }
 
-        // Retraining may borrow the previous centroids, including a subrange.
-        // Preserve that input through initialization, updates, and final assignment.
-        std::vector<float> input_copy;
-        const std::less<const float*> before;
-        if (!centroids.empty() && !before(x, centroids.data()) &&
-            before(x, centroids.data() + centroids.size())) {
-            input_copy.assign(x, x + n * d);
-            x = input_copy.data();
-        }
-
         // Sample when n > k * max_points_per_centroid, without forming the product.
         const bool sampled =
             max_points_per_centroid != 0 && max_points_per_centroid <= (n - 1) / k;
@@ -484,18 +473,22 @@ class LloydKMeans : public Parameters {
             std::in_place, d, k, training_points, num_samples, num_workers, *this
         );
 
-        centroids.resize(k * d);
-        assignments.resize(num_samples);
-        distances.resize(num_samples);
-        iteration_stats.clear();
-        initialize_centroids(training_points, num_samples);
+        // Train into locals and commit only after the final assignment, so a
+        // failure leaves the previous model intact. Retraining may therefore
+        // borrow the previous centroids, or a subrange of them, as x.
+        LloydState state;
+        state.centroids.resize(k * d);
+        state.assignments.resize(num_samples);
+        state.distances.resize(num_samples);
+        std::vector<KMeansIterationStats> stats;
+        initialize_centroids(training_points, num_samples, state.centroids.data());
         if (spherical) {
-            normalize_centroids();
+            normalize_centroids(state.centroids.data());
         }
 
-        std::vector<float> previous_centroids(centroids.size());
+        std::vector<float> previous_centroids(state.centroids.size());
         std::vector<size_t> cluster_sizes(k);
-        std::vector<double> sums(centroids.size());
+        std::vector<double> sums(state.centroids.size());
         const size_t update_workers = std::min(k, static_cast<size_t>(num_workers));
         std::vector<UpdatePartition> update_partitions(update_workers);
         std::vector<size_t> update_worker_for_cluster(k);
@@ -512,26 +505,28 @@ class LloydKMeans : public Parameters {
         double previous_obj = std::numeric_limits<double>::infinity();
 
         for (size_t iteration = 0; iteration < niter; ++iteration) {
-            assigner->assign(centroids.data(), assignments.data(), distances.data());
+            assigner->assign(
+                state.centroids.data(), state.assignments.data(), state.distances.data()
+            );
             // Assignment has finished borrowing the current centroids. Keep them
             // for the shift calculation and overwrite the other buffer with means.
-            previous_centroids.swap(centroids);
+            previous_centroids.swap(state.centroids);
 
-            const double obj = std::accumulate(distances.begin(), distances.end(), 0.0);
+            const double obj =
+                std::accumulate(state.distances.begin(), state.distances.end(), 0.0);
             update_centroids(
                 training_points,
                 num_samples,
+                state.assignments,
                 sums,
                 cluster_sizes,
                 update_partitions,
                 update_worker_for_cluster
             );
             const auto [nsplit, shift] = consolidate_centroids(
-                training_points, num_samples, sums, cluster_sizes, previous_centroids
+                training_points, num_samples, sums, cluster_sizes, previous_centroids, state
             );
-            iteration_stats.push_back(
-                KMeansIterationStats{iteration + 1, obj, shift, nsplit}
-            );
+            stats.push_back(KMeansIterationStats{iteration + 1, obj, shift, nsplit});
 
             if (verbose) {
                 std::cout << Assignment::kName << " iteration " << iteration + 1 << "/"
@@ -548,39 +543,63 @@ class LloydKMeans : public Parameters {
             }
         }
 
-        assigner->store_model_state(assignment_state_);
+        typename Assignment::ModelState model_state;
+        assigner->store_model_state(model_state);
+        double objective = 0.0;
         if (!assign_all) {
-            std::vector<PID>().swap(assignments);
-            std::vector<float>().swap(distances);
-            final_obj = 0.0;
-            return;
-        }
-        // Return assignments for the final centroids, not the centroids from
-        // the beginning of the last update step.
-        if (sampled) {
-            // Release the sample and its encoded form before assigning all points.
-            assigner.reset();
-            std::vector<float>().swap(samples);
-            assignments.resize(n);
-            distances.resize(n);
-            assign_points(n, x, num_workers, assignments.data(), distances.data());
-        } else if (final_assignment == FinalAssignmentMode::Exact) {
-            detail::exact_assign(
-                x,
-                centroids.data(),
-                n,
-                d,
-                k,
-                spherical,
-                num_workers,
-                assignments.data(),
-                distances.data(),
-                assignments.data()
-            );
+            std::vector<PID>().swap(state.assignments);
+            std::vector<float>().swap(state.distances);
         } else {
-            assigner->assign(centroids.data(), assignments.data(), distances.data(), true);
+            // Return assignments for the final centroids, not the centroids from
+            // the beginning of the last update step.
+            if (sampled) {
+                // Release the sample and its encoded form before assigning all points.
+                assigner.reset();
+                std::vector<float>().swap(samples);
+                state.assignments.resize(n);
+                state.distances.resize(n);
+                assign_points(
+                    n,
+                    x,
+                    num_workers,
+                    state.centroids.data(),
+                    model_state,
+                    state.assignments.data(),
+                    state.distances.data()
+                );
+            } else if (final_assignment == FinalAssignmentMode::Exact) {
+                detail::exact_assign(
+                    x,
+                    state.centroids.data(),
+                    n,
+                    d,
+                    k,
+                    spherical,
+                    num_workers,
+                    state.assignments.data(),
+                    state.distances.data(),
+                    state.assignments.data()
+                );
+            } else {
+                assigner->assign(
+                    state.centroids.data(),
+                    state.assignments.data(),
+                    state.distances.data(),
+                    true
+                );
+            }
+            objective =
+                std::accumulate(state.distances.begin(), state.distances.end(), 0.0);
         }
-        final_obj = std::accumulate(distances.begin(), distances.end(), 0.0);
+
+        // Commit: the previous results stay intact if anything above throws. The
+        // model state goes first because only its assignment may throw.
+        assignment_state_ = std::move(model_state);
+        centroids.swap(state.centroids);
+        assignments.swap(state.assignments);
+        distances.swap(state.distances);
+        iteration_stats.swap(stats);
+        final_obj = objective;
     }
 
    public:
@@ -606,7 +625,17 @@ class LloydKMeans : public Parameters {
             point_assignments,
             point_distances,
             num_workers,
-            [&] { assign_points(n, x, num_workers, point_assignments, point_distances); }
+            [&] {
+                assign_points(
+                    n,
+                    x,
+                    num_workers,
+                    centroids.data(),
+                    assignment_state_,
+                    point_assignments,
+                    point_distances
+                );
+            }
         );
     }
 
@@ -622,6 +651,13 @@ class LloydKMeans : public Parameters {
    private:
     // Encoding center or centroid graph cache for assign(); see the Assignment type.
     typename Assignment::ModelState assignment_state_;
+
+    // Results of an unfinished fit, committed to the public members at its end.
+    struct LloydState {
+        std::vector<float> centroids;
+        std::vector<PID> assignments;
+        std::vector<float> distances;
+    };
 
     struct UpdatePartition {
         size_t first_cluster;
@@ -643,21 +679,23 @@ class LloydKMeans : public Parameters {
         }
     }
 
-    // Assigns validated points to the current centroids. Uses the state saved by
-    // train() but neither Lloyd assignments nor graph search hints, so each
-    // point's result is independent of the batch. Requires n > 0 and outputs
-    // that do not overlap x or centroids.
+    // Assigns validated points to k * d centroids with the model state stored for
+    // them, but neither Lloyd assignments nor graph search hints, so each point's
+    // result is independent of the batch. Requires n > 0 and outputs that do not
+    // overlap x or centroids.
     void assign_points(
         size_t n,
         const float* x,
         uint32_t num_workers,
+        const float* model_centroids,
+        const typename Assignment::ModelState& model_state,
         PID* point_assignments,
         float* point_distances
     ) const {
         assign_with_mode(
             final_assignment,
             x,
-            centroids.data(),
+            model_centroids,
             n,
             d,
             k,
@@ -669,12 +707,12 @@ class LloydKMeans : public Parameters {
                 Assignment::assign_with_state(
                     d,
                     k,
-                    centroids.data(),
+                    model_centroids,
                     x,
                     n,
                     num_workers,
                     *this,
-                    assignment_state_,
+                    model_state,
                     point_assignments,
                     point_distances
                 );
@@ -682,32 +720,34 @@ class LloydKMeans : public Parameters {
         );
     }
 
-    void initialize_centroids(const float* x, size_t n) {
+    // Writes k * d initial centroid coordinates to out.
+    void initialize_centroids(const float* x, size_t n, float* out) const {
         std::vector<size_t> indices(n);
         std::iota(indices.begin(), indices.end(), size_t{0});
         std::mt19937 rng(seed);
         std::shuffle(indices.begin(), indices.end(), rng);
         for (size_t cluster = 0; cluster < k; ++cluster) {
-            std::memcpy(
-                centroids.data() + cluster * d, x + indices[cluster] * d, d * sizeof(float)
-            );
+            std::memcpy(out + cluster * d, x + indices[cluster] * d, d * sizeof(float));
         }
     }
 
     void update_centroids(
         const float* x,
         size_t n,
+        const std::vector<PID>& training_assignments,
         std::vector<double>& sums,
         std::vector<size_t>& cluster_sizes,
         std::vector<UpdatePartition>& partitions,
         const std::vector<size_t>& worker_for_cluster
-    ) {
+    ) const {
         for (auto& partition : partitions) {
             partition.points.clear();
         }
         // Keep point order within each cluster, preserving the original sums.
         for (size_t point = 0; point < n; ++point) {
-            partitions[worker_for_cluster[assignments[point]]].points.push_back(point);
+            partitions[worker_for_cluster[training_assignments[point]]].points.push_back(
+                point
+            );
         }
         const uint32_t num_workers = resolved_num_workers();
         static_cast<void>(num_workers);
@@ -733,7 +773,7 @@ class LloydKMeans : public Parameters {
                 partition.points.data(),
                 partition.points.size(),
                 d,
-                assignments.data(),
+                training_assignments.data(),
                 sums.data(),
                 cluster_sizes.data()
             );
@@ -745,14 +785,17 @@ class LloydKMeans : public Parameters {
         size_t n,
         const std::vector<double>& sums,
         std::vector<size_t>& cluster_sizes,
-        const std::vector<float>& previous_centroids
-    ) {
+        const std::vector<float>& previous_centroids,
+        LloydState& state
+    ) const {
         const uint32_t num_workers = resolved_num_workers();
         // Means, normalization, and displacement share one worker team. Preserve
         // the per-centroid arithmetic; empty rows are measured after refilling.
         const auto cluster_shift = [&](size_t cluster) {
             return euclidean_sqr_f64(
-                centroids.data() + cluster * d, previous_centroids.data() + cluster * d, d
+                state.centroids.data() + cluster * d,
+                previous_centroids.data() + cluster * d,
+                d
             );
         };
         double shift = 0;
@@ -763,11 +806,11 @@ class LloydKMeans : public Parameters {
                                      ? 0.0
                                      : 1.0 / static_cast<double>(cluster_sizes[cluster]);
             for (size_t dim = 0; dim < d; ++dim) {
-                centroids[cluster * d + dim] =
+                state.centroids[cluster * d + dim] =
                     static_cast<float>(sums[cluster * d + dim] * scale);
             }
             if (spherical) {
-                normalize_centroid(centroids.data() + cluster * d);
+                normalize_centroid(state.centroids.data() + cluster * d);
             }
             // Empty centroids contribute only after their replacement is known.
             if (cluster_sizes[cluster] != 0) {
@@ -783,11 +826,11 @@ class LloydKMeans : public Parameters {
         }
 
         const auto replace_empty_centroid = [&](size_t cluster, size_t point) {
-            std::copy_n(x + point * d, d, centroids.data() + cluster * d);
+            std::copy_n(x + point * d, d, state.centroids.data() + cluster * d);
             if (spherical) {
-                normalize_centroid(centroids.data() + cluster * d);
+                normalize_centroid(state.centroids.data() + cluster * d);
             }
-            --cluster_sizes[assignments[point]];
+            --cluster_sizes[state.assignments[point]];
             cluster_sizes[cluster] = 1;
             shift += cluster_shift(cluster);
         };
@@ -798,8 +841,9 @@ class LloydKMeans : public Parameters {
         const auto distance_func =
             spherical ? dot_product_dis<float> : euclidean_sqr<float>;
         const auto less = [&](size_t left, size_t right) {
-            return distances[left] == distances[right] ? left > right
-                                                       : distances[left] < distances[right];
+            return state.distances[left] == state.distances[right]
+                       ? left > right
+                       : state.distances[left] < state.distances[right];
         };
         if (nsplit == 1) {
             // A single empty centroid needs only one eligible maximum per worker.
@@ -811,11 +855,13 @@ class LloydKMeans : public Parameters {
                 for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(n);
                      ++index) {
                     const size_t point = static_cast<size_t>(index);
-                    if (cluster_sizes[assignments[point]] <= 1) {
+                    if (cluster_sizes[state.assignments[point]] <= 1) {
                         continue;
                     }
-                    distances[point] = distance_func(
-                        x + point * d, centroids.data() + assignments[point] * d, d
+                    state.distances[point] = distance_func(
+                        x + point * d,
+                        state.centroids.data() + state.assignments[point] * d,
+                        d
                     );
                     if (best == n || less(best, point)) {
                         best = point;
@@ -841,8 +887,9 @@ class LloydKMeans : public Parameters {
 #pragma omp parallel for num_threads(num_workers) schedule(static)
         for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(n); ++index) {
             const size_t point = static_cast<size_t>(index);
-            distances[point] =
-                distance_func(x + point * d, centroids.data() + assignments[point] * d, d);
+            state.distances[point] = distance_func(
+                x + point * d, state.centroids.data() + state.assignments[point] * d, d
+            );
         }
         std::vector<size_t> candidates(n);
         std::iota(candidates.begin(), candidates.end(), size_t{0});
@@ -856,7 +903,7 @@ class LloydKMeans : public Parameters {
                 point = candidates.front();
                 std::pop_heap(candidates.begin(), candidates.end(), less);
                 candidates.pop_back();
-            } while (cluster_sizes[assignments[point]] <= 1);
+            } while (cluster_sizes[state.assignments[point]] <= 1);
             replace_empty_centroid(cluster, point);
         }
         return {nsplit, shift};
@@ -873,13 +920,13 @@ class LloydKMeans : public Parameters {
         }
     }
 
-    void normalize_centroids() {
+    void normalize_centroids(float* model_centroids) const {
         const uint32_t num_workers = resolved_num_workers();
         static_cast<void>(num_workers);
 #pragma omp parallel for num_threads(num_workers)
         for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(k); ++index) {
             const size_t cluster = static_cast<size_t>(index);
-            normalize_centroid(centroids.data() + cluster * d);
+            normalize_centroid(model_centroids + cluster * d);
         }
     }
 
