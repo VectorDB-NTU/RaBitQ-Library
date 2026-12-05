@@ -1200,10 +1200,12 @@ Installed headers should not define code the compiler can vectorize, since each
 consumer file compiled with other ISA flags emits its own weak copy
 ([Consumer ISA probe](#consumer-isa-probe)); compile it in the owning module's sources.
 A public function template that serves a closed set of types declares an explicit
-specialization for each, defined in the source file, and its primary template only
-contains `static_assert(detail::kUnsupportedType<T>, "<name> supports only ...")`, so
-another type, or a listed type whose specialization is missing, fails to compile
-(`utils/space.hpp`; `tests/core_consumer/check_template_types.cmake` checks both).
+specialization for each, defined in the source file (an inline one may only forward, as
+the float distances in `utils/space.hpp` call their dispatched kernels). Its primary
+template only rejects: `static_assert(detail::kUnsupportedType<T>, "<name> supports only
+...")`, so another type, or a listed type whose specialization is missing, fails to
+compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix.hpp`;
+`tests/core_consumer/template_types.cpp` and the `CoreTemplateTypeSets.*` tests check both).
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
 no assembler is required. Keep the FFHT attribution comment in the intrinsics

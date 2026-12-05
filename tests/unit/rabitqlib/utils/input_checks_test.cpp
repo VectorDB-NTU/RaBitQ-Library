@@ -31,6 +31,7 @@ TEST(InputChecksTest, DetectsEveryNonFiniteValueForFloatAndDouble) {
     };
     EXPECT_TRUE(all_finite(finite.data(), finite.size()));
     EXPECT_TRUE(all_finite(finite.data(), 0));
+    EXPECT_TRUE(all_finite<float>(finite.data(), finite.size()));
     const std::vector<double> finite_double(finite.begin(), finite.end());
     EXPECT_TRUE(all_finite(finite_double.data(), finite_double.size()));
 
@@ -45,6 +46,7 @@ TEST(InputChecksTest, DetectsEveryNonFiniteValueForFloatAndDouble) {
             auto values = finite;
             values[position] = value;
             EXPECT_FALSE(all_finite(values.data(), values.size()));
+            EXPECT_FALSE(all_finite<float>(values.data(), values.size()));
             const std::vector<double> doubles(values.begin(), values.end());
             EXPECT_FALSE(all_finite(doubles.data(), doubles.size()));
         }

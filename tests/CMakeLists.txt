@@ -74,12 +74,45 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
-add_test(NAME CoreTemplateTypeSets COMMAND "${CMAKE_COMMAND}"
-    "-DCXX=${CMAKE_CXX_COMPILER}"
-    "-DMSVC_STYLE=$<BOOL:${MSVC}>"
-    "-DINCLUDE_DIR=${PROJECT_SOURCE_DIR}/include"
-    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/template-type-sets"
-    -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_template_types.cmake")
+# The utils templates compiled for fixed types: the accepted types compile with the
+# tests; each rejected case is built on its own and must fail with its message. The
+# builds go through CMake so that every generator supplies its compiler environment.
+add_library(rabitq_template_types OBJECT core_consumer/template_types.cpp)
+target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)
+set(rabitq_float_double "supports only float and double")
+set(rabitq_template_type_cases
+    "euclidean_sqr|euclidean_sqr ${rabitq_float_double}"
+    "dot_product_dis|dot_product_dis ${rabitq_float_double}"
+    "l2norm_sqr|l2norm_sqr ${rabitq_float_double}"
+    "dot_product|dot_product ${rabitq_float_double}"
+    "data_range|data_range ${rabitq_float_double}"
+    "compute_centroid|compute_centroid ${rabitq_float_double}"
+    "vec_rescale|vec_rescale ${rabitq_float_double}"
+    "normalize_vec|normalize_vec ${rabitq_float_double}"
+    "all_finite|all_finite ${rabitq_float_double}"
+    "random_gaussian_matrix|random_gaussian_matrix ${rabitq_float_double}"
+    "pack_binary_to_bytes|pack_binary_to_bytes supports only uint8_t, uint16_t, uint32_t and uint64_t words"
+    "pack_binary|pack_binary_to_bytes supports only uint8_t, uint16_t, uint32_t and uint64_t words"
+    "scalar_quantize_normal|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
+    "scalar_quantize|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
+    "ip_fxi_float_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
+    "ip_fxi_code_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int")
+foreach(type_case IN LISTS rabitq_template_type_cases)
+    string(FIND "${type_case}" "|" separator)
+    string(SUBSTRING "${type_case}" 0 ${separator} case_name)
+    math(EXPR message_start "${separator} + 1")
+    string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
+    set(case_target rabitq_template_type_${case_name})
+    add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/template_types.cpp)
+    target_link_libraries(${case_target} PRIVATE rabitqlib::core)
+    target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
+    add_test(NAME CoreTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
+        --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
+    # A successful build cannot print the message, so matching it implies the failure.
+    set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${case_message}"
+        RESOURCE_LOCK rabitq_build_tree)
+endforeach()
 
 add_test(NAME CoreOpenMPFlagCheck COMMAND "${CMAKE_COMMAND}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/openmp-flag-check"

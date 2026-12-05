@@ -83,9 +83,7 @@ void scalar_quantize_optimized(
 
 // T is float or double.
 template <typename T>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] void vec_rescale(
-    T*, size_t, T
-) {
+void vec_rescale(T*, size_t, T) {
     static_assert(
         rabitqlib::detail::kUnsupportedType<T>, "vec_rescale supports only float and double"
     );
@@ -175,9 +173,7 @@ double dot_product<double>(
 
 // T is float or double.
 template <typename T>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] T normalize_vec(
-    const T* __restrict__, const T* __restrict__, T*, T, size_t
-) {
+T normalize_vec(const T* __restrict__, const T* __restrict__, T*, T, size_t) {
     static_assert(
         rabitqlib::detail::kUnsupportedType<T>,
         "normalize_vec supports only float and double"
@@ -315,9 +311,7 @@ float ip64_fxu7_avx(
 // Inner product between float type and int type vectors. TF is float or double; TI
 // is uint8_t, uint16_t, uint32_t or int.
 template <typename TF, typename TI>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] TF ip_fxi(
-    const TF* __restrict__, const TI* __restrict__, size_t
-) {
+TF ip_fxi(const TF* __restrict__, const TI* __restrict__, size_t) {
     static_assert(
         rabitqlib::detail::kUnsupportedType<TF, TI>,
         "ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"

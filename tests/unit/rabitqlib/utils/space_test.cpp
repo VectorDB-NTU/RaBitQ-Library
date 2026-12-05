@@ -348,6 +348,11 @@ TEST(PackBinaryTest, CompactTailWordsMatchBinaryArithmetic) {
         EXPECT_EQ(ip_bin_bin(words, words, dim), expected_count);
         new_transpose_bin(values.data(), transposed.data(), dim, 4);
         EXPECT_EQ(ip_x0_q(words, transposed.data(), 1, 0, dim, 4), expected_ip);
+        EXPECT_FLOAT_EQ(
+            ip_x0_q(words, transposed.data(), 0.5F, 2.0F, dim, 4),
+            (0.5F * static_cast<float>(expected_ip)) +
+                (2.0F * static_cast<float>(expected_count))
+        );
         EXPECT_EQ(
             rabitqlib::warmup_ip_x0_q<4>(words, transposed.data(), 1, 0, dim), expected_ip
         );
