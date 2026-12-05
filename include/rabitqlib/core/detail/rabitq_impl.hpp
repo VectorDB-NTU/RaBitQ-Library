@@ -14,13 +14,11 @@
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/detail/quantized_level.hpp"
-#include "rabitqlib/core/detail/random_matrix.hpp"
 #include "rabitqlib/core/detail/scratch.hpp"
 #include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/core/types.hpp"
-#include "rabitqlib/utils/bitops.hpp"
 #include "rabitqlib/utils/openmp.hpp"  // IWYU pragma: keep (configuration macros)
 #include "rabitqlib/utils/space.hpp"
 
@@ -115,16 +113,8 @@ inline T direct_rescale(T l2_sqr, T residual_code_ip, MetricType metric_type) {
 
 // Inverse of pack_binary_to_bytes<uint64_t>: write each coordinate's sign bit (0 or
 // 1) to signs. Full 64-coordinate words come first, followed by a final partial word
-// of any multiple of 8 coordinates.
-inline void unpack_sign_bits(const uint8_t* packed, size_t dim, uint16_t* signs) {
-    for (size_t start = 0; start < dim; start += 64) {
-        const size_t width = std::min(size_t{64}, dim - start);
-        const uint64_t word = bitops::load_word(packed + start / 8, width / 8);
-        for (size_t i = 0; i < width; ++i) {
-            signs[start + i] = static_cast<uint16_t>((word >> (width - 1 - i)) & 1U);
-        }
-    }
-}
+// of any multiple of 8 coordinates. Compiled in src/core/rabitq_impl.cpp.
+void unpack_sign_bits(const uint8_t* packed, size_t dim, uint16_t* signs);
 
 namespace one_bit {
 
@@ -573,24 +563,10 @@ inline T quantize_ex(const T* o_abs, TP* code, size_t dim, size_t ex_bits) {
 
 // For given dim and ex_bits, use random vectors to get the const rescale factor.
 // faster_config reads these values from the frozen table (fast_scale_table.hpp);
-// this computation generates that table and serves dimensions outside it.
-inline double const_scaling_factor(size_t dim, size_t ex_bits) {
-    constexpr Eigen::Index kConstNum = 100;
-
-    RowMajorArray<double> rand =
-        rabitqlib::detail::random_gaussian_matrix<double>(kConstNum, dim, 42);
-
-    rand = rand.rowwise().normalized().abs();
-
-    double sum = 0;
-    for (Eigen::Index j = 0; j < kConstNum; ++j) {
-        sum += best_rescale_factor(&rand(j, 0), dim, ex_bits);
-    }
-
-    double t_const = sum / kConstNum;
-
-    return t_const;
-}
+// this computation generates that table and serves dimensions outside it. Compiled in
+// src/core/rabitq_impl.cpp, so the result depends on the library's build, not the
+// caller's flags.
+double const_scaling_factor(size_t dim, size_t ex_bits);
 
 template <typename T, typename TP>
 inline T faster_quantize_ex(
