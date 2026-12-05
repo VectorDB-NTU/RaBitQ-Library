@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "rabitqlib/core/detail/eigen.hpp"
+#include "rabitqlib/core/detail/random_matrix.hpp"
 #include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
 #include "rabitqlib/core/types.hpp"  // IWYU pragma: export
@@ -96,7 +97,8 @@ class MatrixRotator : public Rotator<T> {
         size_t dim, size_t padded_dim, uint32_t seed = std::random_device{}()
     )
         : MatrixRotator(dim, padded_dim, AllocateOnly{}) {
-        RowMajorMatrix<T> rand = random_gaussian_matrix<T>(padded_dim, padded_dim, seed);
+        RowMajorMatrix<T> rand =
+            rabitqlib::detail::random_gaussian_matrix<T>(padded_dim, padded_dim, seed);
         Eigen::HouseholderQR<RowMajorMatrix<T>> qr(rand);
         RowMajorMatrix<T> q_inv =
             qr.householderQ()

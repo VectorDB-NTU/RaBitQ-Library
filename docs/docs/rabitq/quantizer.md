@@ -204,10 +204,19 @@ Insert the following before `return 0` in the indexing example above.
     float g_k1xsumq = c_1 * std::accumulate(query.begin(), query.end(), 0.F);
     float g_add = rabitqlib::euclidean_sqr(query.data(), centroid.data(), dim);
 
+    // Inner product of the query with the unpacked code.
+    auto code_ip = [](const float* q, const uint32_t* c, size_t n) {
+        float ip = 0;
+        for (size_t i = 0; i < n; ++i) {
+            ip += q[i] * static_cast<float>(c[i]);
+        }
+        return ip;
+    };
+
     float estimated_distance = rabitqlib::quant::full_est_dist(
         code.data(),
         query.data(),
-        rabitqlib::excode_ipimpl::ip_fxi,
+        +code_ip,  // unary + converts the lambda to a function pointer
         dim,
         bits,
         f_add,

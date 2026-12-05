@@ -14,6 +14,7 @@
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/detail/quantized_level.hpp"
+#include "rabitqlib/core/detail/random_matrix.hpp"
 #include "rabitqlib/core/detail/scratch.hpp"
 #include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
@@ -224,6 +225,18 @@ inline void one_bit_code_with_factor(
     );
 }
 
+// The packed bytes depend only on the code word's size, so an integer code type of
+// 1, 2, 4 or 8 bytes packs as the unsigned word of that size, the types
+// pack_binary_to_bytes accepts.
+template <typename TP>
+using PackedSignWord = std::conditional_t<
+    sizeof(TP) == 1,
+    uint8_t,
+    std::conditional_t<
+        sizeof(TP) == 2,
+        uint16_t,
+        std::conditional_t<sizeof(TP) == 4, uint32_t, uint64_t>>>;
+
 /**
  * Pack the sign code into padded_dim / 8 bytes; padded_dim is a positive
  * multiple of 8. Both inputs contain padded_dim elements. The first coordinate
@@ -256,7 +269,12 @@ inline void one_bit_compact_code_to_bytes(
         metric_type
     );
 
-    pack_binary_to_bytes<TP>(binary_code.data(), compact_code, padded_dim);
+    static_assert(
+        std::is_integral_v<TP> &&
+            (sizeof(TP) == 1 || sizeof(TP) == 2 || sizeof(TP) == 4 || sizeof(TP) == 8),
+        "one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+    );
+    pack_binary_to_bytes<PackedSignWord<TP>>(binary_code.data(), compact_code, padded_dim);
 }
 
 template <typename T, typename TP>
@@ -559,7 +577,8 @@ inline T quantize_ex(const T* o_abs, TP* code, size_t dim, size_t ex_bits) {
 inline double const_scaling_factor(size_t dim, size_t ex_bits) {
     constexpr Eigen::Index kConstNum = 100;
 
-    RowMajorArray<double> rand = random_gaussian_matrix<double>(kConstNum, dim, 42);
+    RowMajorArray<double> rand =
+        rabitqlib::detail::random_gaussian_matrix<double>(kConstNum, dim, 42);
 
     rand = rand.rowwise().normalized().abs();
 

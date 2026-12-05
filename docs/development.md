@@ -52,12 +52,12 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training, and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, as `LloydKMeans` in `detail/kmeans.hpp`, which also holds the input checks both share; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache in `detail/qg_assigner.hpp`) |
 | `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
-| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), and the frozen `faster_config` scale table |
+| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`) |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection |
 | `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`) and writing to a temporary file renamed into place on save (`file_replacement.hpp`) |
-| `src/utils/` | Generic CPU feature detection and thread-count resolution |
+| `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index buffers live in `index/detail/` |
 | `python_bindings/` | pybind11 extension binding the supported index classes (`*_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
 | `sample/cpp/`, `sample/python/` | Usage examples |
@@ -529,9 +529,10 @@ Share an existing calculation in its owning module rather than copying it into
 each caller or ISA backend. QG batch correction lives in
 `fastscan/detail/qg_estimator.hpp`; callers explicitly select the accumulator
 compatible with the prepared LUT. Scalar word-interleaved binary query scoring
-is shared through `utils/warmup_space.hpp`; its layout is distinct from the
-512-coordinate warmup layout. Retain translation-unit-local linkage for shared
-implementation bodies compiled under different ISA flags.
+(`detail::ip_x0_q_impl`, used only by deprecated helpers) is compiled once in
+`src/utils/warmup_space.cpp`; its layout is distinct from the 512-coordinate warmup
+layout. Retain translation-unit-local linkage for shared implementation bodies
+compiled under different ISA flags.
 
 Prefer standard value copying and existing size/layout helpers over new wrappers
 or cached values derivable from authoritative state. Preserve arithmetic order,
@@ -1195,6 +1196,16 @@ compiled once in `src/index/visited_set_hash.cpp`. Other calls inside a `Kernel`
 that do not depend on `Kernel`, such as search-buffer operations, stay safe only while
 the compiler inlines them. `scripts/check-isa-symbols.sh` checks Release builds; see
 [ISA symbol check](#isa-symbol-check).
+Installed headers should not define code the compiler can vectorize, since each
+consumer file compiled with other ISA flags emits its own weak copy
+([Consumer ISA probe](#consumer-isa-probe)); compile it in the owning module's sources.
+A public function template that serves a closed set of types declares an explicit
+specialization for each, defined in the source file (an inline one may only forward, as
+the float distances in `utils/space.hpp` call their dispatched kernels). Its primary
+template only rejects: `static_assert(detail::kUnsupportedType<T>, "<name> supports only
+...")`, so another type, or a listed type whose specialization is missing, fails to
+compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix.hpp`;
+`tests/core_consumer/template_types.cpp` and the `CoreTemplateTypeSets.*` tests check both).
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
 no assembler is required. Keep the FFHT attribution comment in the intrinsics

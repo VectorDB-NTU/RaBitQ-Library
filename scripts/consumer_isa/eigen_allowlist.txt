@@ -9,9 +9,5 @@ rabitqlib/core/estimator.hpp
 rabitqlib/core/query.hpp
 rabitqlib/core/rotator.hpp
 rabitqlib/fastscan/encoder.hpp
-rabitqlib/fastscan/estimator.hpp
-rabitqlib/fastscan/query.hpp
 rabitqlib/index/hnsw/hnsw_quant.hpp
-rabitqlib/index/ivf/initializer.hpp
 rabitqlib/index/training.hpp
-rabitqlib/utils/space.hpp

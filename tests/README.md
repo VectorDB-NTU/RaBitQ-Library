@@ -259,7 +259,11 @@ Eigen deliberately unavailable. Numerical consumers forbid the removed `defines.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
 index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/`.
 `CoreModuleBoundary` also rejects format-specific declarations/constants in core and
-numerical utilities, complementing include-path and symbol checks.
+numerical utilities, complementing include-path and symbol checks. For the utils templates
+that the library compiles for fixed types (`utils/space.hpp`, `utils/input_checks.hpp`,
+`detail::random_gaussian_matrix`), `core_consumer/template_types.cpp` compiles every accepted
+type with the tests, and each `CoreTemplateTypeSets.<case>` test builds one rejected type and
+expects its `static_assert` message.
 Frozen persistence fixture tooling
 still targets its pinned historical release and is not migrated to current targets.
 

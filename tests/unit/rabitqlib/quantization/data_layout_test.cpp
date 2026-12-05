@@ -128,5 +128,38 @@ TEST(DataLayoutTest, UnalignedSingleCodePreservesUint64PackedRepresentation) {
     EXPECT_FLOAT_EQ(stored.f_error(), expected_error);
 }
 
+// Any integer code pointer of a word size packs the same bytes as that size's
+// unsigned word, including char and signed types (0.9 accepted them).
+TEST(DataLayoutTest, CompactOneBitCodesDependOnlyOnTheWordSize) {
+    static constexpr size_t kDim = 128;  // static: generic lambdas use it without capture
+    std::array<float, kDim> data{};
+    std::array<float, kDim> centroid{};
+    for (size_t i = 0; i < kDim; ++i) {
+        data[i] = static_cast<float>((i * 37) % 23) - 11.0F;
+        centroid[i] = static_cast<float>(i % 5) * 0.25F;
+    }
+    const auto encode = [&](auto word) {
+        using Word = decltype(word);
+        std::array<Word, kDim / 8 / sizeof(Word)> code{};
+        float add = 0;
+        float rescale = 0;
+        float error = 0;
+        quant::quantize_compact_one_bit(
+            data.data(), centroid.data(), kDim, code.data(), add, rescale, error
+        );
+        std::array<uint8_t, kDim / 8> bytes{};
+        std::memcpy(bytes.data(), code.data(), bytes.size());
+        return bytes;
+    };
+    EXPECT_EQ(encode(char{}), encode(uint8_t{}));
+    EXPECT_EQ(encode(int8_t{}), encode(uint8_t{}));
+    EXPECT_EQ(encode(int16_t{}), encode(uint16_t{}));
+    EXPECT_EQ(encode(int32_t{}), encode(uint32_t{}));
+    EXPECT_EQ(encode(int64_t{}), encode(uint64_t{}));
+    EXPECT_EQ(encode(static_cast<unsigned long long>(0)), encode(uint64_t{}));
+    // Word size changes the layout, so the comparisons above are not vacuous.
+    EXPECT_NE(encode(uint8_t{}), encode(uint64_t{}));
+}
+
 }  // namespace
 }  // namespace rabitqlib

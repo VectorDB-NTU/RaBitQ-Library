@@ -175,6 +175,23 @@ TEST(QueryPreparationTest, QuantizationMatchesHalfAwayRoundingAndTails) {
 #endif
 }
 
+// The non-SIMD quantizer rounds half away from zero, unlike truncation (0, 0, 1, 2, 2)
+// or rounding half to even (0, 0, 2, 2, 3).
+TEST(QueryPreparationTest, NormalQuantizerRoundsHalfAwayFromZero) {
+    const std::array<float, 5> values{0.4F, 0.5F, 1.5F, 2.5F, 2.6F};
+    const auto check = [&](auto code) {
+        using Code = decltype(code);
+        std::array<Code, 5> codes{};
+        scalar_impl::scalar_quantize_normal<Code>(
+            codes.data(), values.data(), 5, 0.0F, 1.0F
+        );
+        EXPECT_EQ(codes, (std::array<Code, 5>{0, 1, 2, 3, 3}));
+    };
+    check(uint8_t{});
+    check(uint16_t{});
+    check(uint32_t{});
+}
+
 TEST(QueryPreparationTest, ZeroRangeQuantizationMatchesAcrossBackendsAndTails) {
     check_zero_range(simd::scalar_quantize_uint8_generic);
     check_zero_range(simd::scalar_quantize_uint16_generic);
