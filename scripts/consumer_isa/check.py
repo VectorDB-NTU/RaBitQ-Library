@@ -30,6 +30,10 @@ allowlisted one that no longer diverges, so the list only shrinks.
 
 The Eigen check lists installed non-detail headers whose include closure reaches
 rabitqlib/third/Eigen and compares them with eigen_allowlist.txt the same way.
+
+--compiler runs one compiler's half, as each CI job does: copies of different
+compilers are never compared with each other, so the two halves together find what
+a full run finds. The Eigen check uses GCC's preprocessor and belongs to its half.
 """
 
 import argparse
@@ -112,8 +116,8 @@ def compile_unit(cmd, cwd=None):
         )
 
 
-def check_tools():
-    for name, (cxx, major) in COMPILERS.items():
+def check_tools(compilers):
+    for name, (cxx, major) in compilers.items():
         if shutil.which(cxx) is None:
             sys.exit(f"error: {cxx} was not found (set CONSUMER_ISA_{name.upper()})")
         found = run([cxx, "-dumpversion"]).strip().split(".")[0]
@@ -125,29 +129,40 @@ def check_tools():
 
 
 TOOLCHAIN_LINE = re.compile(r"^# toolchain: (.+)$", re.M)
+# GCC's -dumpversion may print the major version alone.
+VERSION_OPTION = {"gcc": "-dumpfullversion", "clang": "-dumpversion"}
 
 
-def compiler_versions():
-    """Exact compiler releases, as the allowlist header records them."""
-    found = {
-        "gcc": run([COMPILERS["gcc"][0], "-dumpfullversion"]).strip(),
-        "clang": run([COMPILERS["clang"][0], "-dumpversion"]).strip(),
+def compiler_versions(compilers):
+    """Exact release of each compiler, as the allowlist header records them."""
+    return {
+        name: run([cxx, VERSION_OPTION[name]]).strip()
+        for name, (cxx, _) in compilers.items()
     }
-    return ", ".join(f"{name} {version}" for name, version in found.items())
+
+
+def format_versions(versions):
+    return ", ".join(f"{name} {version}" for name, version in versions.items())
 
 
 def recorded_versions(path):
+    """The compiler releases a list records, or None when it records none."""
     match = TOOLCHAIN_LINE.search(path.read_text()) if path.exists() else None
-    return match.group(1) if match else None
+    return dict(re.findall(r"(\w+) ([^\s,]+)", match.group(1))) if match else None
+
+
+def differs(found, recorded):
+    """Whether a compiler of this run is not the recorded release."""
+    return any(recorded.get(name) != version for name, version in found.items())
 
 
 def toolchain_error(found, recorded, allow_mismatch):
-    """Why the run must fail when the compilers differ from the recorded ones."""
-    if recorded is None or found == recorded or allow_mismatch:
+    """Why the run must fail when its compilers differ from the recorded ones."""
+    if recorded is None or allow_mismatch or not differs(found, recorded):
         return None
     return (
-        f"error: {ISA_ALLOWLIST.relative_to(ROOT)} was generated with {recorded}, "
-        f"but this run uses {found}.\n"
+        f"error: {ISA_ALLOWLIST.relative_to(ROOT)} was generated with "
+        f"{format_versions(recorded)}, but this run uses {format_versions(found)}.\n"
         "Other compiler releases inline and vectorize differently, so the comparison "
         "would report differences that come from the toolchain alone.\n"
         "Use the CI toolchain (docs/development.md#consumer-isa-probe), or pass "
@@ -158,9 +173,9 @@ def toolchain_error(found, recorded, allow_mismatch):
     )
 
 
-def toolchain():
+def toolchain(compilers):
     """First version line of each tool whose output the allowlist depends on."""
-    tools = [cxx for cxx, _ in COMPILERS.values()] + [OBJDUMP, CXXFILT]
+    tools = [cxx for cxx, _ in compilers.values()] + [OBJDUMP, CXXFILT]
     lines = [run([t, "--version"]).splitlines() for t in tools]
     return [
         next((line.strip() for line in out if "version" in line), out[0].strip())
@@ -168,10 +183,11 @@ def toolchain():
     ]
 
 
-def configure(work, jobs):
-    """NATIVE=OFF builds: GCC is built and installed, Clang only configured."""
+def configure(work, jobs, compilers):
+    """NATIVE=OFF builds: the first compiler's (GCC's unless Clang runs alone) is
+    built and installed, the other only configured."""
     generator = ["-G", "Ninja"] if shutil.which("ninja") else []
-    for name, (cxx, _) in COMPILERS.items():
+    for name, (cxx, _) in compilers.items():
         run(
             [
                 "cmake",
@@ -189,9 +205,10 @@ def configure(work, jobs):
                 "-DRABITQ_BUILD_PYTHON_BINDINGS=OFF",
             ]
         )
-    run(["cmake", "--build", work / "build-gcc", "--parallel", str(jobs)])
+    build = work / f"build-{next(iter(compilers))}"
+    run(["cmake", "--build", build, "--parallel", str(jobs)])
     shutil.rmtree(work / "install", ignore_errors=True)
-    run(["cmake", "--install", work / "build-gcc", "--prefix", work / "install"])
+    run(["cmake", "--install", build, "--prefix", work / "install"])
     return work / "install" / "include"
 
 
@@ -454,10 +471,10 @@ def probe_sources(work, headers):
     return units
 
 
-def compile_probes(pool, work, include, units):
+def compile_probes(pool, work, include, units, compilers):
     jobs = []
     for unit in units:
-        for name, (cxx, _) in COMPILERS.items():
+        for name, (cxx, _) in compilers.items():
             for isa in ("generic", "avx512"):
                 obj = work / "probes" / f"{unit['id']}.{unit['variant']}.{name}.{isa}.o"
                 cmd = [
@@ -477,10 +494,10 @@ def compile_probes(pool, work, include, units):
         job.result()
 
 
-def library_units(work):
+def library_units(work, compilers):
     """Generic library sources of each compiler's compilation database."""
     units = []
-    for name in COMPILERS:
+    for name in compilers:
         database = json.loads(
             (work / f"build-{name}" / "compile_commands.json").read_text()
         )
@@ -525,11 +542,11 @@ def compile_library(pool, work, units):
 # ------------------------------------------------------------------------ analysis
 
 
-def objects(work, probe_units, lib_units):
+def objects(work, probe_units, lib_units, compilers):
     """(kind, compiler, unit, isa, object) for every compiled object."""
     found = []
     for unit in probe_units:
-        for name in COMPILERS:
+        for name in compilers:
             for isa in ("generic", "avx512"):
                 obj = work / "probes" / f"{unit['id']}.{unit['variant']}.{name}.{isa}.o"
                 found.append(("consumer", name, unit, isa, obj))
@@ -656,14 +673,52 @@ ISA_HEADER = [
     "<compiler><TAB><demangled symbol>. Changes that fix a function remove its",
     "entries; the target is an empty list. Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
-    "using the compilers below (the CI toolchain) and review the diff. See",
+    "using the compilers below (the CI toolchain), or apply the lists of the CI",
+    "jobs with --update-from, and review the diff. See",
     "docs/development.md#consumer-isa-probe.",
 ]
+
 EIGEN_HEADER = [
     "Installed non-detail headers whose include closure reaches",
     "rabitqlib/third/Eigen (target: none). Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
+    "or apply the list of GCC's CI job with --update-from. See",
+    "docs/development.md#consumer-isa-probe.",
 ]
+
+
+def write_isa_list(path, versions, entries):
+    header = [*ISA_HEADER, f"toolchain: {format_versions(versions)}"]
+    write_list(path, header, entries)
+
+
+def of_compilers(entries, compilers):
+    return {entry for entry in entries if entry.split("\t", 1)[0] in compilers}
+
+
+def update_allowlists(directory):
+    """Write the lists a run left in its work directory to the allowlists.
+
+    The ISA list holds the entries of the compilers its toolchain line names. They
+    replace those compilers' entries and versions; another compiler's stay.
+    """
+    found = directory / ISA_ALLOWLIST.name
+    versions = recorded_versions(found)
+    others = COMPILERS.keys() - versions.keys()
+    recorded = {**(recorded_versions(ISA_ALLOWLIST) or {}), **versions}
+    write_isa_list(
+        ISA_ALLOWLIST,
+        {name: recorded[name] for name in COMPILERS if name in recorded},
+        of_compilers(read_list(ISA_ALLOWLIST), others) | read_list(found),
+    )
+    updated = [ISA_ALLOWLIST]
+    # Only a run that selected GCC has the Eigen list.
+    if (directory / EIGEN_ALLOWLIST.name).exists():
+        write_list(
+            EIGEN_ALLOWLIST, EIGEN_HEADER, read_list(directory / EIGEN_ALLOWLIST.name)
+        )
+        updated.append(EIGEN_ALLOWLIST)
+    print("updated " + " and ".join(str(p.relative_to(ROOT)) for p in updated))
 
 
 def compare_list(title, expected, actual):
@@ -681,9 +736,22 @@ def compare_list(title, expected, actual):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("work_dir", type=Path)
+    parser.add_argument("work_dir", type=Path, nargs="?")
     parser.add_argument(
-        "--update", action="store_true", help="rewrite both allowlists from the result"
+        "--update", action="store_true", help="rewrite the allowlists from the result"
+    )
+    parser.add_argument(
+        "--update-from",
+        type=Path,
+        action="append",
+        metavar="DIR",
+        help="rewrite the allowlists from the lists an earlier run left in DIR, such "
+        "as a downloaded CI artifact, without running the check; may be repeated",
+    )
+    parser.add_argument(
+        "--compiler",
+        choices=list(COMPILERS),
+        help="run one compiler's half; --update then keeps the other's entries",
     )
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument(
@@ -692,15 +760,32 @@ def main():
         help="run with compilers other than the recorded ones (reference result)",
     )
     args = parser.parse_args()
+    if args.update_from:
+        if args.update or args.compiler or args.work_dir:
+            parser.error(
+                "--update-from cannot be combined with --update, --compiler or WORK_DIR"
+            )
+        for directory in args.update_from:  # All of them, before any is applied.
+            if not recorded_versions(directory / ISA_ALLOWLIST.name):
+                sys.exit(f"error: {directory} holds no list this check wrote")
+        for directory in args.update_from:
+            update_allowlists(directory)
+        return
+    if args.work_dir is None:
+        parser.error("the following arguments are required: work_dir")
+    compilers = {
+        name: compiler
+        for name, compiler in COMPILERS.items()
+        if args.compiler in (None, name)
+    }
     work = args.work_dir.resolve()
     work.mkdir(parents=True, exist_ok=True)
-    check_tools()
-    versions = compiler_versions()
+    check_tools(compilers)
+    versions = compiler_versions(compilers)
     recorded = recorded_versions(ISA_ALLOWLIST)
     mismatch = toolchain_error(versions, recorded, args.allow_toolchain_mismatch)
     if mismatch:
         print(mismatch, file=sys.stderr, flush=True)
-    isa_header = [*ISA_HEADER, f"toolchain: {versions}"]
 
     started = time.monotonic()
 
@@ -708,22 +793,24 @@ def main():
         print(f"[{time.monotonic() - started:6.0f} s] {name}", flush=True)
 
     phase("configure, build and install")
-    include = configure(work, args.jobs).resolve()
+    include = configure(work, args.jobs, compilers).resolve()
     headers = public_headers(include)
     installed = {p.relative_to(include) for p in include.rglob("*") if p.is_file()}
 
-    phase("Eigen include check")
-    eigen = set(check_eigen(include, headers))
+    eigen = None  # The Eigen check uses GCC's preprocessor.
+    if "gcc" in compilers:
+        phase("Eigen include check")
+        eigen = set(check_eigen(include, headers))
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         phase("compile consumer probe units")
         probe_units = probe_sources(work, headers)
-        compile_probes(pool, work, include, probe_units)
+        compile_probes(pool, work, include, probe_units, compilers)
         phase("compile library sources")
-        lib_units = library_units(work)
+        lib_units = library_units(work, compilers)
         compile_library(pool, work, lib_units)
         phase("compare copies")
         findings, targets, p02_symbols, excluded = analyse(
-            pool, installed, objects(work, probe_units, lib_units)
+            pool, installed, objects(work, probe_units, lib_units, compilers)
         )
     phase("done")
 
@@ -733,21 +820,31 @@ def main():
         for origins in findings.values()
         for kind in {o.split(":", 1)[0] for o in origins}
     )
+
+    def per_compiler(count):
+        return ", ".join(f"{name} {count(name)}" for name in compilers)
+
     report = [
         f"probe targets={len({p['fn'] or p['id'] for p in PROBES})} "
         f"units={len(probe_units)} library sources={len(lib_units)}",
         f"targets whose own weak code diverges (probe-list metric): {len(targets)} "
-        f"(gcc {sum('gcc' in c for c in targets.values())}, "
-        f"clang {sum('clang' in c for c in targets.values())})",
+        f"({per_compiler(lambda name: sum(name in c for c in targets.values()))})",
         f"distinct divergent weak symbols in target units (P0-2 count): "
         f"{len(p02_symbols)}",
-        f"allowlist entries: {len(entries)} (gcc {sum(c == 'gcc' for c, _ in findings)},"
-        f" clang {sum(c == 'clang' for c, _ in findings)}); found by consumer units"
-        f" {by_kind['consumer']}, library sources {by_kind['library']}",
+        f"allowlist entries: {len(entries)} "
+        f"({per_compiler(lambda name: sum(c == name for c, _ in findings))}); "
+        f"found by consumer units {by_kind['consumer']}, "
+        f"library sources {by_kind['library']}",
         f"excluded divergent copies: {dict(excluded)}",
-        f"public headers including Eigen: {len(eigen)} of "
-        f"{sum('detail' not in h.parts for h in headers)} non-detail headers",
-        *(f"tool: {line}" for line in toolchain()),
+        *(
+            []
+            if eigen is None
+            else [
+                f"public headers including Eigen: {len(eigen)} of "
+                f"{sum('detail' not in h.parts for h in headers)} non-detail headers"
+            ]
+        ),
+        *(f"tool: {line}" for line in toolchain(compilers)),
     ]
     print("\n".join(report))
     (work / "report.json").write_text(
@@ -759,42 +856,58 @@ def main():
                     dict(compiler=c, symbol=s, origins=sorted(o))
                     for (c, s), o in sorted(findings.items())
                 ],
-                eigen=sorted(eigen),
+                **({} if eigen is None else dict(eigen=sorted(eigen))),
             ),
             indent=1,
         )
     )
 
-    # The lists this run found, for updating the allowlists from a CI artifact.
-    write_list(work / ISA_ALLOWLIST.name, isa_header, entries)
-    write_list(work / EIGEN_ALLOWLIST.name, EIGEN_HEADER, eigen)
+    # The lists this run found, for updating the allowlists from a CI artifact
+    # (--update-from). A work directory reused after a run that selected GCC must
+    # not keep that run's Eigen list.
+    write_isa_list(work / ISA_ALLOWLIST.name, versions, entries)
+    if eigen is None:
+        (work / EIGEN_ALLOWLIST.name).unlink(missing_ok=True)
+    else:
+        write_list(work / EIGEN_ALLOWLIST.name, EIGEN_HEADER, eigen)
     if mismatch:
         sys.exit(mismatch)
     if args.update:
-        write_list(ISA_ALLOWLIST, isa_header, entries)
-        write_list(EIGEN_ALLOWLIST, EIGEN_HEADER, eigen)
-        print(
-            f"updated {ISA_ALLOWLIST.relative_to(ROOT)} and "
-            f"{EIGEN_ALLOWLIST.relative_to(ROOT)}"
-        )
+        update_allowlists(work)
         return
-    ok = compare_list("consumer ISA probe", read_list(ISA_ALLOWLIST), entries)
-    ok = compare_list("Eigen include check", read_list(EIGEN_ALLOWLIST), eigen) and ok
+    expected = read_list(ISA_ALLOWLIST)
+    expected -= of_compilers(expected, COMPILERS.keys() - compilers.keys())
+    ok = compare_list("consumer ISA probe", expected, entries)
+    if eigen is not None:
+        ok &= compare_list("Eigen include check", read_list(EIGEN_ALLOWLIST), eigen)
     if not ok:
         print(
             "Fix the divergence or, for an intended baseline change, run "
             "./scripts/check-consumer-isa.sh --update with the CI toolchain and commit "
-            f"the diff; the lists this run found are in {work}.",
+            "the diff; on a host without that toolchain, apply the lists the CI jobs "
+            "upload with --update-from (docs/development.md#consumer-isa-probe). The "
+            f"lists this run found are in {work}.",
             file=sys.stderr,
         )
-        if recorded and versions != recorded:
+        if args.compiler:
             print(
-                f"note: this run used {versions}, not the recorded {recorded}; "
-                "differences may come from the toolchain alone.",
+                "They hold this compiler's entries; --update-from applies them, also "
+                f"from the CI artifact consumer-isa-lists-{args.compiler}.",
+                file=sys.stderr,
+            )
+        if recorded and differs(versions, recorded):
+            print(
+                f"note: this run used {format_versions(versions)}, not the recorded "
+                f"{format_versions(recorded)}; differences may come from the "
+                "toolchain alone.",
                 file=sys.stderr,
             )
         sys.exit(1)
-    print("consumer ISA probe and Eigen include check passed")
+    print(
+        "consumer ISA probe and Eigen include check passed"
+        if eigen is not None
+        else "consumer ISA probe passed"
+    )
 
 
 if __name__ == "__main__":

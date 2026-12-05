@@ -19,6 +19,13 @@ class MatrixSummaryTest(unittest.TestCase):
                 "CPP_SELECTED",
             ),
             (
+                "test.yaml",
+                "consumer-isa-result",
+                "consumer-isa",
+                "consumer_isa",
+                "CONSUMER_ISA_SELECTED",
+            ),
+            (
                 "python.yml",
                 "python-result",
                 "python-build",

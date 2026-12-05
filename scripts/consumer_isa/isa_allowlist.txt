@@ -2,7 +2,8 @@
 # <compiler><TAB><demangled symbol>. Changes that fix a function remove its
 # entries; the target is an empty list. Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
-# using the compilers below (the CI toolchain) and review the diff. See
+# using the compilers below (the CI toolchain), or apply the lists of the CI
+# jobs with --update-from, and review the diff. See
 # docs/development.md#consumer-isa-probe.
 # toolchain: gcc 14.2.0, clang 23.1.6
 clang	Eigen::MatrixBase<Eigen::Block<Eigen::Block<Eigen::Block<Eigen::Matrix<double, -1, -1, 1, -1, -1>, -1, -1, false>, -1, 1, false>, -1, 1, false>>::makeHouseholderInPlace(double&, double&)

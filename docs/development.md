@@ -196,6 +196,8 @@ divergence is a recorded baseline that may only shrink:
 ```bash
 ./scripts/check-consumer-isa.sh [WORK_DIR]           # compare with the allowlists
 ./scripts/check-consumer-isa.sh --update [WORK_DIR]  # rewrite them, then review the diff
+./scripts/check-consumer-isa.sh --compiler gcc [WORK_DIR]  # one compiler's half
+./scripts/check-consumer-isa.sh --update-from DIR    # rewrite them from a run's lists
 ```
 
 It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake
@@ -234,6 +236,13 @@ of the global namespace do not, nor do functions from private `src/` headers or 
 namespaces only library sources create (the renamed Eigen of the matrix backends), nor
 vendored functions that only the generated header units emit.
 
+`--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It
+needs only that compiler besides the tools, builds and installs with it, compares only its
+entries and checks only its version; with `--update` it rewrites only its entries and
+version. Copies of different compilers are never compared with each other, so the two
+halves together find what a full run finds. The Eigen include check below uses GCC's
+preprocessor and belongs to GCC's half.
+
 `scripts/consumer_isa/isa_allowlist.txt` lists the baseline as
 `<compiler><TAB><demangled symbol>`. A divergent function missing from it fails, and so does
 an entry that no longer diverges: the change that fixes a function removes its entries in
@@ -245,27 +254,64 @@ stays installed). `WORK_DIR/report.json` records which units found each entry, a
 `WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
 temporary directory is kept when the check fails.
 
-CI runs the check as `Consumer ISA probe` when `include/`, `src/`, the root CMake files or the
-checker change, and uploads `WORK_DIR`'s lists and report when it fails. Its toolchain is
+CI runs the check when `include/`, `src/`, the root CMake files or the checker change, as
+one job per compiler, `Consumer ISA probe (gcc)` and `Consumer ISA probe (clang)`: compiling
+takes most of the time on a four-core runner. The required check `Consumer ISA probe`
+[summarizes them](maintaining.md#matrix-summary-checks). Each job uploads its `WORK_DIR`'s
+lists and report, as the artifact `consumer-isa-lists-gcc` or `consumer-isa-lists-clang`,
+whether it passes or fails. The CI toolchain is
 the reference: `g++-14` of the Ubuntu 24.04 runner image and the official
 `LLVM-23.1.6-Linux-X64.tar.xz` release, fixed by URL and SHA-256 in
-`.github/workflows/test.yaml`, for Clang, `llvm-objdump` and `llvm-cxxfilt`. Other compiler
+`.github/workflows/test.yaml`, for Clang, `llvm-objdump` and `llvm-cxxfilt`; both jobs use
+these two tools, and cache the files unpacked from the release under its SHA-256. Other compiler
 releases inline and vectorize differently, so the lists record the toolchain they come from
 (`# toolchain:` in `isa_allowlist.txt`), and the check starts by comparing the exact GCC and
 Clang versions with it. On a mismatch it reports the difference and fails; with
 `--allow-toolchain-mismatch` it runs anyway, and the result is only a reference, since CI
-decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not.
+decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not. A run with
+`--compiler` compares only that compiler's version: GCC's half does not check which LLVM
+release its disassembler comes from, nor Clang's half the GCC whose libstdc++ it compiles
+against.
 
-To move to new compiler releases (a runner image with another GCC 14 patch release fails the
-job the same way):
+To update the allowlists from a CI run, download the artifacts of both jobs and apply them:
 
-1. Change the LLVM release URL and SHA-256 in the `Consumer ISA probe` job, or let the new
-   runner image supply the new `g++-14`.
-2. Push. The job reports the toolchain mismatch, still compares, and uploads the lists the
-   new toolchain produced as the `consumer-isa-lists` artifact.
+```bash
+lists="$(mktemp -d)"
+gh run download RUN_ID --pattern 'consumer-isa-lists-*' --dir "$lists"
+./scripts/check-consumer-isa.sh --update-from "$lists/consumer-isa-lists-gcc" \
+    --update-from "$lists/consumer-isa-lists-clang"
+```
+
+An artifact's `isa_allowlist.txt` holds one compiler's entries and names that compiler in
+its `# toolchain:` line. `--update-from` replaces that compiler's entries and version in the
+committed list and keeps the other compiler's, so applying one artifact is enough when only
+its job failed; do not copy the file over the committed one. The GCC artifact also carries
+`eigen_allowlist.txt`, which replaces the committed one. Review the diff and commit it in
+the pull request whose run produced the artifacts.
+
+Each job's report counts the probe targets whose own code diverges for its compiler
+(`probe-list metric`). A target both compilers report counts once in the total:
+
+```bash
+jq -s 'map(.targets | keys) | add | unique | length' \
+    "$lists/consumer-isa-lists-gcc/report.json" "$lists/consumer-isa-lists-clang/report.json"
+```
+
+To move to new compiler releases (a runner image with another GCC 14 patch release fails
+GCC's job the same way):
+
+1. Change the LLVM release URL and SHA-256 in the `consumer-isa` job, or let the new
+   runner image supply the new `g++-14`. The cache key of the unpacked LLVM files follows
+   the SHA-256. It ends in a number: raise that number when the files unpacked from the
+   release change and the release does not, or the jobs restore the old files.
+2. Push. The job of the changed compiler reports the toolchain mismatch, fails without
+   comparing, and uploads the lists the new toolchain produced. The other job checks only
+   its own compiler's version, but a new LLVM release changes the disassembler of GCC's
+   job and a new GCC changes the libstdc++ headers of Clang's, so that job may fail with
+   ordinary differences.
 3. Check that the differences come from the toolchain rather than from code changes, then
-   commit the artifact's `isa_allowlist.txt` and `eigen_allowlist.txt`, which record the new
-   versions, in the same pull request.
+   apply the artifacts with `--update-from`, which records the new versions, and commit the
+   result in the same pull request.
 
 Not covered: templates that the library does not emit out of line and no probe calls, such
 as consumer-only instantiations (add a probe for a new public template); inline
