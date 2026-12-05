@@ -64,8 +64,8 @@ native tuning disabled uses `ccache` through CMake's compiler launcher, set up b
 use it.
 Every run restores the newest cache saved from `main` for its per-configuration key,
 so unchanged translation units are not recompiled. Only pushes to `main` save, in the
-job's final `.github/actions/save-ccache` step, so pull requests cannot evict that
-cache from the repository's cache quota. Identical compilations within one job also
+job's final `.github/actions/save-ccache` step, so pull requests add no compiler cache
+to the repository's cache quota. Identical compilations within one job also
 reuse each other's output.
 The native-tuned `Ubuntu` job has no compiler cache: ccache keys `-march=native`
 literally, so objects built for one runner's CPU could otherwise be restored on a
@@ -74,7 +74,9 @@ support compiler launchers.
 The `Consumer ISA probe` jobs cache the files unpacked from the pinned LLVM release under
 the release archive's SHA-256 and, unlike the compiler caches, save that cache from pull
 requests too: it is the same for every commit, and a pull request can only restore caches
-saved by its own runs, its base branch or `main`.
+saved by its own runs, its base branch or `main`. Until a push to `main` has saved it, the
+first run of every pull request therefore misses and saves that pull request's own copy,
+about 117 MB, which counts toward the quota.
 
 The C++ change selection has a separate `cpp_core` output for the core/FastScan
 consumer matrix. Paths that only affect ANN indexes or clustering, such as
@@ -165,7 +167,8 @@ fallback runs the matrix and its success is required.
 Main's required status checks name these summaries, not the expanded matrix jobs:
 a skipped matrix does not emit the expanded names, which would leave
 documentation-only PRs waiting indefinitely. The summaries do not cover unrelated
-jobs, which stay required by their own names. Workflow definitions do not update
+jobs, which stay required by their own names. `Consumer ISA probe` is the exception
+until 0.10 is released: only `dev/0.10` requires it. Workflow definitions do not update
 branch protection: when a required job is added or renamed, update the required
 checks to match, keeping the other contexts and their app IDs.
 `gh api repos/VectorDB-NTU/RaBitQ-Library/branches/main/protection/required_status_checks`

@@ -1,6 +1,8 @@
 # Installed non-detail headers whose include closure reaches
 # rabitqlib/third/Eigen (target: none). Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
+# or apply the list of GCC's CI job with --update-from. See
+# docs/development.md#consumer-isa-probe.
 rabitqlib/clustering/qgemeans.hpp
 rabitqlib/clustering/qgkmeans.hpp
 rabitqlib/clustering/rabitqkmeans.hpp

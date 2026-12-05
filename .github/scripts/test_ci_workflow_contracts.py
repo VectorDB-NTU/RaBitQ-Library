@@ -680,7 +680,9 @@ class WorkflowContractsTest(unittest.TestCase):
         # A leg or step that may fail would still report success to the summary.
         for entry in (probe, *steps(probe)):
             self.assertNotIn("continue-on-error", entry)
-        check = step(probe, "Check consumer ISA divergence and public Eigen includes")
+        check = step(
+            probe, "Check consumer ISA divergence, and public Eigen includes with GCC"
+        )
         self.assertIn(" --compiler ${{ matrix.compiler }} ", check["run"])
         # No other job runs the checker's own tests.
         tests = step(probe, "Test the checker")

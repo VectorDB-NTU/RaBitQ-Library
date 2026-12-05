@@ -301,7 +301,9 @@ To move to new compiler releases (a runner image with another GCC 14 patch relea
 GCC's job the same way):
 
 1. Change the LLVM release URL and SHA-256 in the `consumer-isa` job, or let the new
-   runner image supply the new `g++-14`.
+   runner image supply the new `g++-14`. The cache key of the unpacked LLVM files follows
+   the SHA-256. It ends in a number: raise that number when the files unpacked from the
+   release change and the release does not, or the jobs restore the old files.
 2. Push. The job of the changed compiler reports the toolchain mismatch, fails without
    comparing, and uploads the lists the new toolchain produced. The other job checks only
    its own compiler's version, but a new LLVM release changes the disassembler of GCC's

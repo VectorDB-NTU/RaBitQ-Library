@@ -673,7 +673,8 @@ ISA_HEADER = [
     "<compiler><TAB><demangled symbol>. Changes that fix a function remove its",
     "entries; the target is an empty list. Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
-    "using the compilers below (the CI toolchain) and review the diff. See",
+    "using the compilers below (the CI toolchain), or apply the lists of the CI",
+    "jobs with --update-from, and review the diff. See",
     "docs/development.md#consumer-isa-probe.",
 ]
 
@@ -681,6 +682,8 @@ EIGEN_HEADER = [
     "Installed non-detail headers whose include closure reaches",
     "rabitqlib/third/Eigen (target: none). Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
+    "or apply the list of GCC's CI job with --update-from. See",
+    "docs/development.md#consumer-isa-probe.",
 ]
 
 
@@ -881,7 +884,9 @@ def main():
         print(
             "Fix the divergence or, for an intended baseline change, run "
             "./scripts/check-consumer-isa.sh --update with the CI toolchain and commit "
-            f"the diff; the lists this run found are in {work}.",
+            "the diff; on a host without that toolchain, apply the lists the CI jobs "
+            "upload with --update-from (docs/development.md#consumer-isa-probe). The "
+            f"lists this run found are in {work}.",
             file=sys.stderr,
         )
         if args.compiler:

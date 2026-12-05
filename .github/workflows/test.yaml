@@ -128,7 +128,7 @@ jobs:
         if: matrix.compiler == 'gcc'
         run: python3 -m unittest discover -s scripts/consumer_isa
       # The Eigen include check uses GCC's preprocessor and runs in its job.
-      - name: Check consumer ISA divergence and public Eigen includes
+      - name: Check consumer ISA divergence, and public Eigen includes with GCC
         run: >-
           ./scripts/check-consumer-isa.sh --compiler ${{ matrix.compiler }}
           "$RUNNER_TEMP/consumer-isa"

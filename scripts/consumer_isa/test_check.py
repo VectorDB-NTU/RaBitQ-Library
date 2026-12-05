@@ -221,6 +221,11 @@ class ToolchainTest(unittest.TestCase):
         error = toolchain_error(other, recorded, False)
         self.assertIn("generated with gcc 14.2.0, clang 23.1.6, but", error)
         self.assertIn("this run uses gcc 14.3.0, clang 23.1.6.", error)
+        # Either compiler's release counts, not only the first one's.
+        other = {"gcc": "14.2.0", "clang": "23.1.7"}
+        self.assertIsNone(toolchain_error(other, recorded, True))
+        error = toolchain_error(other, recorded, False)
+        self.assertIn("this run uses gcc 14.2.0, clang 23.1.7.", error)
 
     def test_one_compiler_is_compared_with_its_own_record(self):
         recorded = {"gcc": "14.2.0", "clang": "23.1.6"}
@@ -228,6 +233,8 @@ class ToolchainTest(unittest.TestCase):
         self.assertIsNone(toolchain_error({"gcc": "14.2.0"}, recorded, False))
         error = toolchain_error({"gcc": "14.3.0"}, recorded, False)
         self.assertIn("this run uses gcc 14.3.0.", error)
+        error = toolchain_error({"clang": "23.1.7"}, recorded, False)
+        self.assertIn("this run uses clang 23.1.7.", error)
         # A list that records no release of this compiler is not its baseline.
         self.assertIsNotNone(
             toolchain_error({"gcc": "14.2.0"}, {"clang": "23.1.6"}, False)
@@ -393,7 +400,8 @@ ISA_LIST = """\
 # <compiler><TAB><demangled symbol>. Changes that fix a function remove its
 # entries; the target is an empty list. Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
-# using the compilers below (the CI toolchain) and review the diff. See
+# using the compilers below (the CI toolchain), or apply the lists of the CI
+# jobs with --update-from, and review the diff. See
 # docs/development.md#consumer-isa-probe.
 # toolchain: gcc 14.2.0, clang 23.1.6
 clang\trabitqlib::a()
@@ -405,6 +413,8 @@ EIGEN_LIST = """\
 # Installed non-detail headers whose include closure reaches
 # rabitqlib/third/Eigen (target: none). Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
+# or apply the list of GCC's CI job with --update-from. See
+# docs/development.md#consumer-isa-probe.
 rabitqlib/core/query.hpp
 """
 
@@ -510,7 +520,10 @@ class RunTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("1 not in the allowlist:\n  clang\trabitqlib::d()\n", err)
         self.assertIn("no longer found; remove:\n  gcc\trabitqlib::b()\n", err)
-        self.assertNotIn("--update-from", err)
+        # Either way of updating is named; a full run's lists hold both compilers.
+        self.assertIn("--update with the CI toolchain", err)
+        self.assertIn("upload with --update-from (docs/development.md#", err)
+        self.assertNotIn("this compiler's entries", err)
 
     def test_one_compiler_runs_alone(self):
         for name, other in (("gcc", "clang"), ("clang", "gcc")):
@@ -536,7 +549,7 @@ class RunTest(unittest.TestCase):
                 found = (self.work / "isa_allowlist.txt").read_text()
                 self.assertIn(f"\n# toolchain: {name} {VERSIONS[name]}\n", found)
                 self.assertEqual(
-                    [line.split("\t")[0] for line in found.splitlines()[7:]],
+                    [line.split("\t")[0] for line in found.splitlines()[8:]],
                     [name, name],
                 )
                 # GCC's half leaves the Eigen list; Clang's removes the one above.
@@ -592,6 +605,17 @@ class RunTest(unittest.TestCase):
         # The lists are still written, recording the release that found them.
         found = (self.work / "isa_allowlist.txt").read_text()
         self.assertIn("\n# toolchain: gcc 14.3.0\n", found)
+        # The same holds for Clang's half, and for Clang's release in a full run.
+        versions = {"gcc": "14.2.0", "clang": "23.1.7"}
+        status, _, _, _ = self.run_check("--compiler", "gcc", versions=versions)
+        self.assertEqual(status, 0)
+        status, _, err, _ = self.run_check("--compiler", "clang", versions=versions)
+        self.assertIn("this run uses clang 23.1.7.", status)
+        self.assertIn("this run uses clang 23.1.7.", err)
+        found = (self.work / "isa_allowlist.txt").read_text()
+        self.assertIn("\n# toolchain: clang 23.1.7\n", found)
+        status, _, _, _ = self.run_check(versions=versions)
+        self.assertIn("this run uses gcc 14.2.0, clang 23.1.7.", status)
 
     def test_update_rewrites_both_lists(self):
         found = dict(FINDINGS)
@@ -702,7 +726,13 @@ class RunTest(unittest.TestCase):
         (self.root / "empty").mkdir()
         (self.root / "foreign").mkdir()
         (self.root / "foreign/isa_allowlist.txt").write_text("gcc\trabitqlib::e()\n")
-        for bad in ("missing", "empty", "foreign"):
+        # A toolchain line that names no compiler release does not say whose entries
+        # the list holds.
+        (self.root / "unnamed").mkdir()
+        (self.root / "unnamed/isa_allowlist.txt").write_text(
+            "# toolchain: unknown\ngcc\trabitqlib::e()\n"
+        )
+        for bad in ("missing", "empty", "foreign", "unnamed"):
             with self.subTest(directory=bad):
                 status, out = self.update_from(halves["gcc"], self.root / bad)
                 self.assertIn(f"{bad} holds no list this check wrote", status)
