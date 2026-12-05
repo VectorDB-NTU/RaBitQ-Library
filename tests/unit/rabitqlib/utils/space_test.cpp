@@ -40,10 +40,8 @@ TEST(PackBinaryTest, SupportsUnalignedOutput) {
     ASSERT_NE(reinterpret_cast<uintptr_t>(output) % alignof(uint64_t), 0U);
     pack_binary_to_bytes<uint64_t>(binary_code.data(), output, kDim);
 
-    const std::array<uint64_t, 2> packed{
-        load_unaligned_u64(storage.data() + 1),
-        load_unaligned_u64(storage.data() + 1 + sizeof(uint64_t)),
-    };
+    std::array<uint64_t, 2> packed{};
+    std::memcpy(packed.data(), storage.data() + 1, sizeof(packed));
     for (size_t i = 0; i < kDim; ++i) {
         const size_t word = i / 64;
         const auto bit = static_cast<int>((packed[word] >> (63 - (i % 64))) & 1U);
@@ -320,6 +318,16 @@ TEST(LegacyExcodeIpTest, Ip64Fxu2AvxMatchesReference) {
     );
 }
 
+// The tests below call deprecated helpers to cover them until they are removed, so
+// their deprecation warnings are expected and suppressed for this section only.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
 TEST(PackBinaryTest, CompactTailWordsMatchBinaryArithmetic) {
     for (size_t dim : {64U, 96U, 128U, 160U}) {
         std::vector<int> signs(dim);
@@ -345,3 +353,76 @@ TEST(PackBinaryTest, CompactTailWordsMatchBinaryArithmetic) {
         );
     }
 }
+
+TEST(DeprecatedSpaceTest, OutOfLineHelpersKeepTheirResults) {
+    const std::array<uint8_t, 9> bytes{0xFF, 1, 2, 3, 4, 5, 6, 7, 8};
+    EXPECT_EQ(load_unaligned_u64(bytes.data() + 1), 0x0807060504030201ULL);
+
+    EXPECT_EQ(reverse_bits(0x00000001U), 0x80000000U);
+    EXPECT_EQ(reverse_bits(0x12345678U), 0x1E6A2C48U);
+    EXPECT_EQ(reverse_bits_u64(0x0000000000000001ULL), 0x8000000000000000ULL);
+    EXPECT_EQ(reverse_bits_u64(0x0123456789ABCDEFULL), 0xF7B3D591E6A2C480ULL);
+
+    std::array<float, 3> rescaled{1, -2, 3};
+    vec_rescale(rescaled.data(), rescaled.size(), 2.0F);
+    EXPECT_EQ(rescaled, (std::array<float, 3>{2, -4, 6}));
+    std::array<double, 3> rescaled_double{1, -2, 3};
+    vec_rescale(rescaled_double.data(), rescaled_double.size(), 0.5);
+    EXPECT_EQ(rescaled_double, (std::array<double, 3>{0.5, -1, 1.5}));
+
+    const std::array<float, 4> vec{3, 5, 7, 9};
+    const std::array<float, 4> centroid{1, 1, 1, 1};
+    std::array<float, 4> normalized{};
+    EXPECT_FLOAT_EQ(
+        normalize_vec(vec.data(), centroid.data(), normalized.data(), 2.0F, vec.size()),
+        10.0F
+    );
+    EXPECT_EQ(normalized, (std::array<float, 4>{1, 2, 3, 4}));
+    // A distance at or below 1e-5 yields the uniform unit vector.
+    std::array<double, 4> uniform{};
+    const std::array<double, 4> vec_double{3, 5, 7, 9};
+    EXPECT_DOUBLE_EQ(
+        normalize_vec(vec_double.data(), vec_double.data(), uniform.data(), 0.0, 4), 2.0
+    );
+    EXPECT_EQ(uniform, (std::array<double, 4>{0.5, 0.5, 0.5, 0.5}));
+
+    const std::array<float, 3> query{0.5F, -1.0F, 2.0F};
+    const std::array<uint16_t, 3> codes{2, 3, 4};
+    EXPECT_FLOAT_EQ(
+        (excode_ipimpl::ip_fxi<float, uint16_t>(query.data(), codes.data(), 3)), 6.0F
+    );
+    const std::array<double, 3> query_double{0.5, -1.0, 2.0};
+    const std::array<int, 3> signed_codes{2, -3, 4};
+    EXPECT_DOUBLE_EQ(
+        (excode_ipimpl::ip_fxi<double, int>(query_double.data(), signed_codes.data(), 3)),
+        12.0
+    );
+
+    // Query plane j shares 3 (j = 0) and 2 (j = 1) set bits with the data word and
+    // counts 2^j times.
+    const std::array<uint64_t, 1> data_word{0b1011};
+    const std::array<uint64_t, 2> query_planes{0b1011, 0b0011};
+    EXPECT_EQ(ip_byte_bin(query_planes.data(), data_word.data(), 64, 2), 3U + (2U << 1));
+    std::array<float, 64> mask_query{};
+    mask_query[0] = 1.5F;
+    mask_query[1] = 2.0F;
+    mask_query[3] = 4.0F;
+    mask_query[2] = 100.0F;
+    std::array<uint8_t, 8> mask_bytes{};
+    std::vector<int> mask_bits(64, 0);
+    mask_bits[0] = mask_bits[1] = mask_bits[3] = 1;
+    pack_binary_to_bytes<uint64_t>(mask_bits.data(), mask_bytes.data(), 64);
+    uint64_t mask_word = 0;
+    std::memcpy(&mask_word, mask_bytes.data(), sizeof(mask_word));
+    EXPECT_FLOAT_EQ(
+        mask_ip_x0_q_old(mask_query.data(), &mask_word, 64),
+        mask_ip_x0_q(mask_query.data(), &mask_word, 64)
+    );
+    EXPECT_FLOAT_EQ(mask_ip_x0_q_old(mask_query.data(), &mask_word, 64), 7.5F);
+}
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif

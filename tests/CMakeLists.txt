@@ -74,6 +74,13 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
+add_test(NAME CoreTemplateTypeSets COMMAND "${CMAKE_COMMAND}"
+    "-DCXX=${CMAKE_CXX_COMPILER}"
+    "-DMSVC_STYLE=$<BOOL:${MSVC}>"
+    "-DINCLUDE_DIR=${PROJECT_SOURCE_DIR}/include"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/template-type-sets"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_template_types.cmake")
+
 add_test(NAME CoreOpenMPFlagCheck COMMAND "${CMAKE_COMMAND}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/openmp-flag-check"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_no_openmp_test.cmake")

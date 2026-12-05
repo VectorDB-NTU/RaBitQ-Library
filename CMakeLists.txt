@@ -87,8 +87,12 @@ set(RABITQ_CORE_SOURCES
     src/core/blob.cpp
     src/core/fast_scale_table.cpp
     src/core/provisional.cpp
+    src/core/random_matrix.cpp
     src/utils/cpu_features.cpp
+    src/utils/input_checks.cpp
+    src/utils/space.cpp
     src/utils/thread_count.cpp
+    src/utils/warmup_space.cpp
     src/simd/dispatch.cpp
     src/simd/space_generic.cpp
     src/simd/quantization_generic.cpp

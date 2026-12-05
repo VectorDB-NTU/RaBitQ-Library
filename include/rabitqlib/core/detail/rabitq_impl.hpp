@@ -14,6 +14,7 @@
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/detail/quantized_level.hpp"
+#include "rabitqlib/core/detail/random_matrix.hpp"
 #include "rabitqlib/core/detail/scratch.hpp"
 #include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
@@ -559,7 +560,8 @@ inline T quantize_ex(const T* o_abs, TP* code, size_t dim, size_t ex_bits) {
 inline double const_scaling_factor(size_t dim, size_t ex_bits) {
     constexpr Eigen::Index kConstNum = 100;
 
-    RowMajorArray<double> rand = random_gaussian_matrix<double>(kConstNum, dim, 42);
+    RowMajorArray<double> rand =
+        rabitqlib::detail::random_gaussian_matrix<double>(kConstNum, dim, 42);
 
     rand = rand.rowwise().normalized().abs();
 
