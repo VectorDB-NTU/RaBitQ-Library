@@ -63,29 +63,51 @@ jobs:
   consumer-isa:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.consumer_isa == 'true') }}
-    name: Consumer ISA probe
+    name: Consumer ISA probe (${{ matrix.compiler }})
     # The allowlist records exact compiler releases: GCC 14 from the ubuntu-24.04 image
-    # and a fixed LLVM release (apt.llvm.org moves to every new 23.1.x).
+    # and a fixed LLVM release (apt.llvm.org moves to every new 23.1.x). Each compiler
+    # has its own job: compiling takes most of the time on a four-core runner, and
+    # copies of different compilers are never compared.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    env:
+      LLVM_SHA256: bd4d1c434ff69ef06d19e7934c04708da677e5f2eb51f5bcf052ab91818f0094
     steps:
       - uses: actions/checkout@v7
+      # Both jobs disassemble with this release's llvm-objdump and llvm-cxxfilt. The
+      # key names the release archive; its last part changes with the files unpacked
+      # from it below.
+      - name: Restore the unpacked LLVM tools
+        id: llvm
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: consumer-isa-llvm-${{ env.LLVM_SHA256 }}-1
       - name: Install LLVM 23.1.6 and check GCC 14
+        env:
+          CACHE_HIT: ${{ steps.llvm.outputs.cache-hit }}
         run: |
-          curl --fail --location --retry 3 --max-time 900 \
-            https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.xz \
-            -o "$RUNNER_TEMP/llvm.tar.xz"
-          echo "bd4d1c434ff69ef06d19e7934c04708da677e5f2eb51f5bcf052ab91818f0094  $RUNNER_TEMP/llvm.tar.xz" | sha256sum --check
-          # The full release unpacks to 12 GB; the check needs the compiler, its
-          # resource headers (omp.h included), libomp for CMake's OpenMP test and
-          # two binary tools.
-          mkdir -p "$RUNNER_TEMP/llvm"
-          release=LLVM-23.1.6-Linux-X64
-          tar -xJf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm" --strip-components=1 \
-            --wildcards "$release/bin/clang" "$release/bin/clang++" "$release/bin/clang-23" \
-            "$release/bin/llvm-objdump" "$release/bin/llvm-cxxfilt" "$release/lib/clang/23/*" \
-            "$release/lib/x86_64-unknown-linux-gnu/libomp.so"
-          rm "$RUNNER_TEMP/llvm.tar.xz"
+          if [[ "$CACHE_HIT" != true ]]; then
+            curl --fail --location --retry 3 --max-time 900 \
+              https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.xz \
+              -o "$RUNNER_TEMP/llvm.tar.xz"
+            echo "$LLVM_SHA256  $RUNNER_TEMP/llvm.tar.xz" | sha256sum --check
+            # The full release unpacks to 12 GB; the check needs the compiler, its
+            # resource headers (omp.h included), libomp for CMake's OpenMP test and
+            # two binary tools. The archive has independent blocks, which xz
+            # decompresses on all cores.
+            mkdir -p "$RUNNER_TEMP/llvm"
+            release=LLVM-23.1.6-Linux-X64
+            XZ_DEFAULTS=--threads=0 tar -xJf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm" --strip-components=1 \
+              --wildcards "$release/bin/clang" "$release/bin/clang++" "$release/bin/clang-23" \
+              "$release/bin/llvm-objdump" "$release/bin/llvm-cxxfilt" "$release/lib/clang/23/*" \
+              "$release/lib/x86_64-unknown-linux-gnu/libomp.so"
+            rm "$RUNNER_TEMP/llvm.tar.xz"
+          fi
           {
             echo "CONSUMER_ISA_CLANG=$RUNNER_TEMP/llvm/bin/clang++"
             echo "CONSUMER_ISA_OBJDUMP=$RUNNER_TEMP/llvm/bin/llvm-objdump"
@@ -93,20 +115,54 @@ jobs:
           } >> "$GITHUB_ENV"
           "$RUNNER_TEMP/llvm/bin/clang++" --version
           g++-14 --version
+      # One job saves, before the check can fail. Unlike the compiler caches, this
+      # one is also saved from pull requests: it is the same for every commit, and
+      # until a push to main has saved it, a pull request can only reuse its own.
+      - name: Save the unpacked LLVM tools
+        if: steps.llvm.outputs.cache-hit != 'true' && matrix.compiler == 'gcc'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: ${{ steps.llvm.outputs.cache-primary-key }}
       - name: Test the checker
+        if: matrix.compiler == 'gcc'
         run: python3 -m unittest discover -s scripts/consumer_isa
+      # The Eigen include check uses GCC's preprocessor and runs in its job.
       - name: Check consumer ISA divergence and public Eigen includes
-        run: ./scripts/check-consumer-isa.sh "$RUNNER_TEMP/consumer-isa"
-      # The lists this toolchain produced, for updating the allowlists.
+        run: >-
+          ./scripts/check-consumer-isa.sh --compiler ${{ matrix.compiler }}
+          "$RUNNER_TEMP/consumer-isa"
+      # The lists and report of this compiler. The allowlists are updated from both
+      # jobs' artifacts with --update-from, and the two reports together give the
+      # number of divergent probe targets, so passing runs upload them too.
       - name: Upload the lists found
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: consumer-isa-lists
+          name: consumer-isa-lists-${{ matrix.compiler }}
           path: |
             ${{ runner.temp }}/consumer-isa/*_allowlist.txt
             ${{ runner.temp }}/consumer-isa/report.json
           if-no-files-found: ignore
+
+  consumer-isa-result:
+    name: Consumer ISA probe
+    needs: [changes, consumer-isa]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require selected matrix checks
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CONSUMER_ISA_SELECTED: ${{ needs.changes.outputs.consumer_isa }}
+          MATRIX_RESULT: ${{ needs.consumer-isa.result }}
+        run: |
+          if [ "$CHANGES_RESULT" = success ] && [ "$CONSUMER_ISA_SELECTED" = false ]; then
+            test "$MATRIX_RESULT" = skipped || test "$MATRIX_RESULT" = success
+          else
+            test "$MATRIX_RESULT" = success
+          fi
 
   shellcheck:
     needs: changes

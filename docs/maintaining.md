@@ -71,6 +71,10 @@ The native-tuned `Ubuntu` job has no compiler cache: ccache keys `-march=native`
 literally, so objects built for one runner's CPU could otherwise be restored on a
 runner without those instructions. Windows builds with Visual Studio, which does not
 support compiler launchers.
+The `Consumer ISA probe` jobs cache the files unpacked from the pinned LLVM release under
+the release archive's SHA-256 and, unlike the compiler caches, save that cache from pull
+requests too: it is the same for every commit, and a pull request can only restore caches
+saved by its own runs, its base branch or `main`.
 
 The C++ change selection has a separate `cpp_core` output for the core/FastScan
 consumer matrix. Paths that only affect ANN indexes or clustering, such as
@@ -143,14 +147,16 @@ commit-specific groups, and release serialization is unchanged.
 
 ## Matrix summary checks
 
-`Clang validation`, `Core and FastScan validation`, and `Python validation`
-provide stable check names for the corresponding matrices. `Python validation`
+`Clang validation`, `Core and FastScan validation`, `Consumer ISA probe`, and
+`Python validation` provide stable check names for the corresponding matrices.
+`Consumer ISA probe` covers the per-compiler jobs `Consumer ISA probe (gcc)` and
+`Consumer ISA probe (clang)`. `Python validation`
 covers the Linux Python 3.11 source-install job; the release wheel jobs build and fully
 test both the oldest and newest ABIs on pull requests. Windows Python and wheel
 checks retain their separate gates. They run even when a dependency fails or is
 skipped. A successful matrix passes. A skipped matrix passes only when change
 detection succeeded and explicitly selected no checks for that matrix
-(`cpp`, `cpp_core` or `python_build`); failure, cancellation,
+(`cpp`, `cpp_core`, `consumer_isa` or `python_build`); failure, cancellation,
 or an unexpected skip fails the summary. If detection fails, the existing
 fallback runs the matrix and its success is required.
 

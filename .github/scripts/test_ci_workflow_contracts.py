@@ -665,6 +665,70 @@ class WorkflowContractsTest(unittest.TestCase):
             with self.subTest(file=workflow_path.name):
                 self.assertNotIn("actions/cache@", workflow_path.read_text())
 
+    def test_consumer_isa_probe_runs_per_compiler_under_its_required_name(self):
+        workflow = load_workflow("test.yaml")
+        # Branch rules require this name, so only the summary may carry it.
+        self.assertEqual(
+            job(workflow, "consumer-isa-result")["name"], "Consumer ISA probe"
+        )
+        probe = job(workflow, "consumer-isa")
+        self.assertEqual(probe["name"], "Consumer ISA probe (${{ matrix.compiler }})")
+        self.assertEqual(
+            probe["strategy"],
+            {"fail-fast": False, "matrix": {"compiler": ["gcc", "clang"]}},
+        )
+        # A leg or step that may fail would still report success to the summary.
+        for entry in (probe, *steps(probe)):
+            self.assertNotIn("continue-on-error", entry)
+        check = step(probe, "Check consumer ISA divergence and public Eigen includes")
+        self.assertIn(" --compiler ${{ matrix.compiler }} ", check["run"])
+        # No other job runs the checker's own tests.
+        tests = step(probe, "Test the checker")
+        self.assertEqual(tests["if"], "matrix.compiler == 'gcc'")
+        self.assertEqual(
+            tests["run"], "python3 -m unittest discover -s scripts/consumer_isa"
+        )
+        # Both artifacts are needed to update the allowlists and for the probe metric.
+        (upload,) = uses(probe, "actions/upload-artifact")
+        self.assertEqual(upload["if"], "${{ !cancelled() }}")
+        self.assertEqual(
+            upload["with"]["name"], "consumer-isa-lists-${{ matrix.compiler }}"
+        )
+        self.assertEqual(
+            upload["with"]["path"].splitlines(),
+            [
+                "${{ runner.temp }}/consumer-isa/*_allowlist.txt",
+                "${{ runner.temp }}/consumer-isa/report.json",
+            ],
+        )
+        # The unpacked tools are cached under the archive's digest, which a miss verifies.
+        (restore,) = uses(probe, "actions/cache/restore")
+        (save,) = uses(probe, "actions/cache/save")
+        self.assertIn("${{ env.LLVM_SHA256 }}", restore["with"]["key"])
+        self.assertEqual(restore["with"]["path"], "${{ runner.temp }}/llvm")
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        self.assertEqual(
+            save["with"]["key"], "${{ steps.llvm.outputs.cache-primary-key }}"
+        )
+        self.assertEqual(restore["id"], "llvm")
+        # One leg saves, and before the check, whose failure must not lose the cache.
+        self.assertEqual(
+            save["if"],
+            "steps.llvm.outputs.cache-hit != 'true' && matrix.compiler == 'gcc'",
+        )
+        self.assertLess(steps(probe).index(save), steps(probe).index(check))
+        (install,) = [
+            entry for entry in steps(probe) if "curl " in entry.get("run", "")
+        ]
+        self.assertEqual(
+            install["env"], {"CACHE_HIT": "${{ steps.llvm.outputs.cache-hit }}"}
+        )
+        self.assertIn(
+            'echo "$LLVM_SHA256  $RUNNER_TEMP/llvm.tar.xz" | sha256sum --check',
+            install["run"],
+        )
+        self.assertRegex(probe["env"]["LLVM_SHA256"], r"^[0-9a-f]{64}$")
+
     def test_consumer_reference_ownership_preserves_integration_checks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
