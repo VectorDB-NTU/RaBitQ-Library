@@ -53,8 +53,7 @@ platform, standard library and CPU, at no setup cost. For other dimensions,
 `faster_config` computes the factor from `std::normal_distribution` samples, which
 differ between standard libraries (MSVC and libc++ results differ from libstdc++ by
 several percent) and, in the last bits, between FMA and non-FMA builds and between
-math libraries. Since 0.10 this computation is compiled in the library rather
-than in the calling code; calibrate once and reuse the
+math libraries; calibrate once and reuse the
 result for the same padded dimension and total bit width. This
 reduces encoding work at a possible accuracy cost; evaluate it on your data.
 
@@ -122,6 +121,7 @@ factors. The application stores the codes and factors separately or together.
 #include <vector>
 
 #include "rabitqlib/core/encoder.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 int main() {
     size_t dim = 768;
