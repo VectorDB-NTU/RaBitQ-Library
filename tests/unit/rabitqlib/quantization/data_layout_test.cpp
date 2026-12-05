@@ -131,7 +131,7 @@ TEST(DataLayoutTest, UnalignedSingleCodePreservesUint64PackedRepresentation) {
 // Any integer code pointer of a word size packs the same bytes as that size's
 // unsigned word, including char and signed types (0.9 accepted them).
 TEST(DataLayoutTest, CompactOneBitCodesDependOnlyOnTheWordSize) {
-    constexpr size_t kDim = 128;
+    static constexpr size_t kDim = 128;  // static: generic lambdas use it without capture
     std::array<float, kDim> data{};
     std::array<float, kDim> centroid{};
     for (size_t i = 0; i < kDim; ++i) {
