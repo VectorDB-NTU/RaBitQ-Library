@@ -777,6 +777,8 @@ TEST(FastScaleTableTest, FrozenValuesMatchTheComputation) {
                     .value();
             const double computed =
                 rabitq_impl::ex_bits::const_scaling_factor(padded_dim, ex_bits);
+// const_scaling_factor is compiled in the library; this checks the test file's flags,
+// which rabitq_configure_target gives the library sources too.
 #if defined(__GLIBCXX__) && defined(__x86_64__) && !defined(__AVX__) && !defined(__FMA__)
             // The configuration the table was generated in reproduces it exactly, which
             // shows the table was generated faithfully. If this fails after a deliberate

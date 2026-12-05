@@ -564,8 +564,7 @@ inline T quantize_ex(const T* o_abs, TP* code, size_t dim, size_t ex_bits) {
 // For given dim and ex_bits, use random vectors to get the const rescale factor.
 // faster_config reads these values from the frozen table (fast_scale_table.hpp);
 // this computation generates that table and serves dimensions outside it. Compiled in
-// src/core/rabitq_impl.cpp, so the result depends on the library's build, not the
-// caller's flags.
+// src/core/rabitq_impl.cpp rather than in each caller.
 double const_scaling_factor(size_t dim, size_t ex_bits);
 
 template <typename T, typename TP>

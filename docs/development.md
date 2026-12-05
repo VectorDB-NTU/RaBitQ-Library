@@ -254,7 +254,7 @@ releases inline and vectorize differently, so the lists record the toolchain the
 (`# toolchain:` in `isa_allowlist.txt`), and the check starts by comparing the exact GCC and
 Clang versions with it. On a mismatch it reports the difference and fails; with
 `--allow-toolchain-mismatch` it runs anyway, and the result is only a reference, since CI
-decides. With GCC 14.3, for example, it reports one extra entry.
+decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not.
 
 To move to new compiler releases (a runner image with another GCC 14 patch release fails the
 job the same way):

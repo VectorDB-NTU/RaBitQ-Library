@@ -9,7 +9,6 @@
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/types.hpp"  // IWYU pragma: export
-#include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::quant {
 
