@@ -159,4 +159,14 @@ void rejected() {
     int16_t c[1] = {};
     (void)excode_ipimpl::ip_fxi(q, c, 1);
 }
+#elif defined(RABITQ_TYPE_CASE_compact_one_bit_code_type)
+#include "rabitqlib/core/encoder.hpp"
+void rejected() {
+    float data[8] = {};
+    float code[1] = {};
+    float add = 0;
+    float rescale = 0;
+    float error = 0;
+    quant::quantize_compact_one_bit(data, data, 8, code, add, rescale, error);
+}
 #endif

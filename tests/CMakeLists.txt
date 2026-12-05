@@ -96,7 +96,8 @@ set(rabitq_template_type_cases
     "scalar_quantize_normal|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
     "scalar_quantize|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
     "ip_fxi_float_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
-    "ip_fxi_code_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int")
+    "ip_fxi_code_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
+    "compact_one_bit_code_type|one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes")
 foreach(type_case IN LISTS rabitq_template_type_cases)
     string(FIND "${type_case}" "|" separator)
     string(SUBSTRING "${type_case}" 0 ${separator} case_name)
@@ -104,6 +105,9 @@ foreach(type_case IN LISTS rabitq_template_type_cases)
     string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
     set(case_target rabitq_template_type_${case_name})
     add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/template_types.cpp)
+    # These units fail to compile by design; keep them out of compile_commands.json,
+    # which clang-tidy and editors read.
+    set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
     target_link_libraries(${case_target} PRIVATE rabitqlib::core)
     target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
     add_test(NAME CoreTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
