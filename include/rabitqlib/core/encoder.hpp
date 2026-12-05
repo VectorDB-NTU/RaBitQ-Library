@@ -2,17 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <numeric>
-#include <optional>
 #include <vector>
 
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/types.hpp"  // IWYU pragma: export
-#include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::quant {
 
@@ -21,19 +17,8 @@ namespace rabitqlib::quant {
 // Padded dimensions in the frozen table give the same factor on every platform.
 // Others fall back to computing it from std::normal_distribution samples, which differ
 // between standard libraries (by several percent) and between FMA and non-FMA builds
-// or math libraries (in the last bits).
-inline RabitqConfig faster_config(size_t dim, size_t total_bits) {
-    RabitqConfig config;
-    if (total_bits > 1) {
-        const size_t ex_bits = total_bits - 1;
-        const std::optional<double> frozen =
-            rabitq_impl::ex_bits::frozen_const_scaling_factor(dim, ex_bits);
-        config.t_const = frozen.has_value()
-                             ? *frozen
-                             : rabitq_impl::ex_bits::const_scaling_factor(dim, ex_bits);
-    }
-    return config;
-}
+// or math libraries (in the last bits). Compiled in src/core/encoder.cpp.
+RabitqConfig faster_config(size_t dim, size_t total_bits);
 
 template <typename T>
 inline void quantize_compact_one_bit(
@@ -137,7 +122,8 @@ inline void quantize_compact_ex_bits(
 
 // The per-vector encoders assume finite inputs; callers validate once per batch
 // (see utils/input_checks.hpp) because quantization converts floats to integers.
-inline void quantize_split_single(
+// quantize_split_single and quantize_xy_single are compiled in src/core/encoder.cpp.
+void quantize_split_single(
     const float* data,
     const float* centroid,
     size_t padded_dim,
@@ -146,17 +132,9 @@ inline void quantize_split_single(
     char* ex_data,
     MetricType metric_type = METRIC_L2,
     RabitqConfig config = RabitqConfig()
-) {
-    quantize_compact_one_bit(data, centroid, padded_dim, bin_data, metric_type);
+);
 
-    if (ex_bits > 0) {
-        quantize_compact_ex_bits(
-            data, centroid, padded_dim, ex_bits, ex_data, metric_type, config
-        );
-    }
-}
-
-inline void quantize_xy_single(
+void quantize_xy_single(
     const float* data,
     const float* centroid,
     size_t padded_dim,
@@ -166,19 +144,7 @@ inline void quantize_xy_single(
     char* ex_data,
     MetricType metric_type = METRIC_L2,
     RabitqConfig config = RabitqConfig()
-) {
-    rabitq_impl::xy_bits::split_code_with_factor<float>(
-        data,
-        centroid,
-        padded_dim,
-        base_bits,
-        ex_bits,
-        base_data,
-        ex_data,
-        metric_type,
-        config.t_const
-    );
-}
+);
 
 template <typename T, typename TP>
 inline void quantize_full_single(
@@ -321,24 +287,15 @@ inline T full_est_dist_from_ip(
 
 // The query terms of full_est_dist_from_ip for a rotated query and a centroid (nullptr
 // means zero): g_add is |q - c|^2 for L2 and -<q, c> for IP; g_k1xsumq is
-// -0.5 * sum(q). Callers check that both are finite.
+// -0.5 * sum(q). Callers check that both are finite. Compiled in src/core/encoder.cpp.
 struct QueryCorrections {
     float g_add;
     float g_k1xsumq;
 };
 
-inline QueryCorrections query_corrections(
+QueryCorrections query_corrections(
     const float* query, const float* centroid, size_t dim, MetricType metric
-) {
-    QueryCorrections corrections{};
-    corrections.g_k1xsumq = std::accumulate(query, query + dim, 0.0F) * -0.5F;
-    corrections.g_add =
-        metric == METRIC_L2
-            ? (centroid == nullptr ? l2norm_sqr(query, dim)
-                                   : euclidean_sqr(query, centroid, dim))
-            : (centroid == nullptr ? 0.0F : -dot_product(query, centroid, dim));
-    return corrections;
-}
+);
 
 // <query, code> for unpacked codes, summed in order: the reference inner product of
 // quant::v1::compute. code_at(i) returns the i-th code value. Returns dim, or the index

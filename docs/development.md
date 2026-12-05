@@ -52,7 +52,7 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training, and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, as `LloydKMeans` in `detail/kmeans.hpp`, which also holds the input checks both share; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache in `detail/qg_assigner.hpp`) |
 | `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
-| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`) |
+| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`) |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection |
@@ -254,7 +254,7 @@ releases inline and vectorize differently, so the lists record the toolchain the
 (`# toolchain:` in `isa_allowlist.txt`), and the check starts by comparing the exact GCC and
 Clang versions with it. On a mismatch it reports the difference and fails; with
 `--allow-toolchain-mismatch` it runs anyway, and the result is only a reference, since CI
-decides. With GCC 14.3, for example, it reports one extra entry.
+decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not.
 
 To move to new compiler releases (a runner image with another GCC 14 patch release fails the
 job the same way):
@@ -591,10 +591,11 @@ distance-semantic changes, audit every producer, backend and consumer sharing th
 contract. For a local implementation fix, identify its affected paths from the map
 below and check those paths; broaden the audit if the shared contract changes.
 
-- `core/encoder.hpp` and `core/detail/rabitq_impl.hpp`;
+- `core/encoder.hpp` and `core/detail/rabitq_impl.hpp`, with their compiled parts in
+  `src/core/encoder.cpp` and `src/core/rabitq_impl.cpp`;
 - the frozen `faster_config` scales in `core/detail/fast_scale_table.hpp` and
   `src/core/fast_scale_table.cpp`; never regenerate them or change their values;
-- `core/data_layout.hpp` and `core/pack_excode.hpp`;
+- `core/data_layout.hpp` and `core/pack_excode.hpp` (`src/core/pack_excode.cpp`);
 - SIMD pack, inner-product, and FastScan kernels;
 - query-side factors in `core/query.hpp` and `fastscan/query.hpp`;
 - estimators in `core/estimator.hpp` and `fastscan/estimator.hpp`;

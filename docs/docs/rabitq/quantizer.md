@@ -121,6 +121,7 @@ factors. The application stores the codes and factors separately or together.
 #include <vector>
 
 #include "rabitqlib/core/encoder.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 int main() {
     size_t dim = 768;

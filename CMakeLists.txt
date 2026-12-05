@@ -85,8 +85,11 @@ endfunction()
 set(RABITQ_CORE_SOURCES
     src/core/api.cpp
     src/core/blob.cpp
+    src/core/encoder.cpp
     src/core/fast_scale_table.cpp
+    src/core/pack_excode.cpp
     src/core/provisional.cpp
+    src/core/rabitq_impl.cpp
     src/core/random_matrix.cpp
     src/utils/cpu_features.cpp
     src/utils/input_checks.cpp
