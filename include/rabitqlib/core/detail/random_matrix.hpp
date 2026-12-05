@@ -9,8 +9,9 @@
 namespace rabitqlib::detail {
 
 // rows x cols standard normal entries from std::mt19937 and std::normal_distribution,
-// seeded by `seed` or std::random_device. Compiled in src/core/random_matrix.cpp, so
-// the values depend on the library's build, not the caller's flags. T is float or
+// seeded by `seed` or std::random_device. Compiled in src/core/random_matrix.cpp rather
+// than in each caller; the standard-library templates it calls are inline, so a caller
+// that instantiates them with other flags can still supply their code. T is float or
 // double.
 template <typename T>
 RowMajorMatrix<T> random_gaussian_matrix(
