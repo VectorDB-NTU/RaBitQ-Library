@@ -15,10 +15,11 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 83 targets (the 2026-12-03 inline-function inventory). Functions that no
-probe reaches are seen only through the automatic coverage described in
-docs/development.md#consumer-isa-probe. Add a probe for a new public inline function
-or template that the library itself does not instantiate.
+There are 74 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+whose functions moved to src/core/rabitq_impl_internal.hpp in 0.10, which consumers can
+no longer name. Functions that no probe reaches are seen only through the automatic
+coverage described in docs/development.md#consumer-isa-probe. Add a probe for a new
+public inline function or template that the library itself does not instantiate.
 """
 
 R = "rabitqlib::quant::rabitq_impl::"
@@ -75,34 +76,6 @@ add(
     r"xy_bits::split_code_with_factor<double>",
     fn="xy_bits::split_code_with_factor<double>",
 )
-for ft, T, TP in [
-    ("true", "float", "uint16_t"),
-    ("false", "float", "uint8_t"),
-    ("true", "double", "int"),
-]:
-    add(
-        f"code_with_factor_from_residual_{ft}_{T}_{TP}",
-        f"void probe(const {T}* r,{T} l2,const {T}* c,size_t n,{TP}* code,{T}& a,{T}& b,{T}& e){{ {R}ex_bits::code_with_factor_from_residual<{ft},{T},{TP}>(r,l2,c,n,3,code,a,b,e,rabitqlib::METRIC_L2,-1.0,nullptr); }}",
-        f"void* probe_addr(){{ return (void*)&{R}ex_bits::code_with_factor_from_residual<{ft},{T},{TP}>; }}",
-        r"code_with_factor_from_residual<",
-        fn=f"ex_bits::code_with_factor_from_residual<{ft},{T},{TP}>",
-    )
-for T, TP in [("float", "uint8_t"), ("double", "int")]:
-    add(
-        f"ex_bits_code_with_norm_{T}_{TP}",
-        f"{T} probe(const {T}* r,{T} nrm,size_t n,{TP}* code){{ return {R}ex_bits::ex_bits_code_with_norm<{T},{TP}>(r,nrm,n,3,code,-1.0,nullptr); }}",
-        f"void* probe_addr(){{ return (void*)&{R}ex_bits::ex_bits_code_with_norm<{T},{TP}>; }}",
-        r"ex_bits_code_with_norm<",
-        fn=f"ex_bits::ex_bits_code_with_norm<{T},{TP}>",
-    )
-for T in ["float", "double"]:
-    add(
-        f"one_bit_code_with_factor_into_{T}",
-        f"void probe(const {T}* d,const {T}* c,size_t n,int* bc,{T}& a,{T}& b,{T}& e,{T}* r,{T}* ce){{ {R}one_bit::one_bit_code_with_factor_into<{T}>(d,c,n,bc,a,b,e,rabitqlib::METRIC_L2,r,ce); }}",
-        f"void* probe_addr(){{ return (void*)&{R}one_bit::one_bit_code_with_factor_into<{T}>; }}",
-        r"one_bit_code_with_factor_into<",
-        fn=f"one_bit::one_bit_code_with_factor_into<{T}>",
-    )
 for T, TP in [("float", "uint8_t"), ("float", "uint16_t"), ("float", "int")]:
     add(
         f"combined_code_{T}_{TP}",
@@ -116,16 +89,8 @@ add(
     f"void probe(const float* d,const float* c,size_t n,uint8_t* code,float& dl,float& vl){{ {R}total_bits::rabitq_scalar_impl<float,uint8_t>(d,c,n,4,code,dl,vl); }}",
     f"void* probe_addr(){{ return (void*)&{R}total_bits::rabitq_scalar_impl<float,uint8_t>; }}",
     r"rabitq_scalar_impl<",
-    fn="total_bits::rabitq_scalar_impl<float,uint8_t> (static)",
+    fn="total_bits::rabitq_scalar_impl<float,uint8_t>",
 )
-for T, TP in [("float", "uint16_t"), ("double", "int")]:
-    add(
-        f"rabitq_full_impl_with_scratch_{T}_{TP}",
-        f"void probe(const {T}* d,const {T}* c,size_t n,{TP}* code,{T}& a,{T}& b,{T}& e){{ {R}total_bits::rabitq_full_impl_with_scratch<{T},{TP}>(d,c,n,4,code,a,b,e,rabitqlib::METRIC_L2,-1.0,nullptr); }}",
-        f"void* probe_addr(){{ return (void*)&{R}total_bits::rabitq_full_impl_with_scratch<{T},{TP}>; }}",
-        r"rabitq_full_impl_with_scratch<",
-        fn=f"total_bits::rabitq_full_impl_with_scratch<{T},{TP}> (static)",
-    )
 for T, TP in [("float", "uint8_t"), ("float", "uint16_t")]:
     add(
         f"ex_bits_code_with_factor_{T}_{TP}",

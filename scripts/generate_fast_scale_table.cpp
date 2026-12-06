@@ -12,11 +12,13 @@
 //
 // The computation was inline in the headers then. Since 0.10, const_scaling_factor
 // and the random_gaussian_matrix it calls are compiled in the library, so the same
-// build lists their sources after this file, compiled with the same flags:
+// build lists their sources after this file, compiled with the same flags. The other
+// encoders in rabitq_impl.cpp reference SIMD and utils sources this computation never
+// calls; section garbage collection drops them instead of listing those sources:
 //
 //   g++ -std=c++17 -O3 -ffp-contract=off -pthread -DEIGEN_MAX_ALIGN_BYTES=64 \
-//       -DEIGEN_MAX_STATIC_ALIGN_BYTES=64 -Iinclude \
-//       scripts/generate_fast_scale_table.cpp src/core/rabitq_impl.cpp \
+//       -DEIGEN_MAX_STATIC_ALIGN_BYTES=64 -ffunction-sections -Wl,--gc-sections \
+//       -Iinclude scripts/generate_fast_scale_table.cpp src/core/rabitq_impl.cpp \
 //       src/core/random_matrix.cpp -o /tmp/generate_fast_scale_table
 //
 // The frozen values are the ones portable x86-64 Linux builds computed before the
