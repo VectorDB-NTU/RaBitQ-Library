@@ -9,6 +9,7 @@ file(GLOB_RECURSE core_files
     "${RABITQ_SOURCE_DIR}/include/rabitqlib/core/*.hpp"
     "${RABITQ_SOURCE_DIR}/include/rabitqlib/utils/*.hpp"
     "${RABITQ_SOURCE_DIR}/src/core/*.cpp"
+    "${RABITQ_SOURCE_DIR}/src/core/*.hpp"
     "${RABITQ_SOURCE_DIR}/src/simd/*.cpp"
     "${RABITQ_SOURCE_DIR}/src/simd/*.hpp")
 foreach(path IN LISTS core_files)

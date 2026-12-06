@@ -74,12 +74,15 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
-# The utils templates compiled for fixed types: the accepted types compile with the
-# tests; each rejected case is built on its own and must fail with its message. The
-# builds go through CMake so that every generator supplies its compiler environment.
+# The utils and rabitq_impl templates compiled for fixed types: the accepted types
+# compile and link with the tests; each rejected case is built on its own and must
+# fail with its message. The builds go through CMake so that every generator supplies
+# its compiler environment.
 add_library(rabitq_template_types OBJECT core_consumer/template_types.cpp)
 target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)
+target_link_libraries(rabitq_tests PRIVATE rabitq_template_types)
 set(rabitq_float_double "supports only float and double")
+set(rabitq_impl_codes "supports only float or double with uint8_t, uint16_t, uint32_t or int codes")
 set(rabitq_template_type_cases
     "euclidean_sqr|euclidean_sqr ${rabitq_float_double}"
     "dot_product_dis|dot_product_dis ${rabitq_float_double}"
@@ -97,7 +100,23 @@ set(rabitq_template_type_cases
     "scalar_quantize|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
     "ip_fxi_float_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
     "ip_fxi_code_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
-    "compact_one_bit_code_type|one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes")
+    "compact_one_bit_code_type|one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+    "compact_codes_code_type|one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+    "quantize_full_single|rabitq_full_impl ${rabitq_impl_codes}"
+    "quantize_scalar|rabitq_scalar_impl ${rabitq_impl_codes}"
+    "one_bit_code_with_factor|one_bit_code_with_factor ${rabitq_float_double}"
+    "one_bit_compact_code_to_bytes|one_bit_compact_code_to_bytes supports only float or double with uint8_t, uint16_t, uint32_t or uint64_t words"
+    "best_rescale_factor|best_rescale_factor ${rabitq_float_double}"
+    "quantize_ex|quantize_ex ${rabitq_impl_codes}"
+    "faster_quantize_ex|faster_quantize_ex ${rabitq_impl_codes}"
+    "ex_bits_code|ex_bits_code ${rabitq_impl_codes}"
+    "ex_bits_code_with_factor|ex_bits_code_with_factor ${rabitq_impl_codes}"
+    "ex_bits_compact_code|ex_bits_compact_code supports only float or double with uint8_t codes"
+    "combined_code|combined_code ${rabitq_impl_codes}"
+    "rabitq_scalar_impl|rabitq_scalar_impl ${rabitq_impl_codes}"
+    "rabitq_full_impl|rabitq_full_impl ${rabitq_impl_codes}"
+    "code_factors|code_factors ${rabitq_float_double}"
+    "split_code_with_factor|split_code_with_factor ${rabitq_float_double}")
 foreach(type_case IN LISTS rabitq_template_type_cases)
     string(FIND "${type_case}" "|" separator)
     string(SUBSTRING "${type_case}" 0 ${separator} case_name)
