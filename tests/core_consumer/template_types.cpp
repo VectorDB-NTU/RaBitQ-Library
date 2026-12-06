@@ -1,12 +1,15 @@
-// Type sets of the utils templates that the library compiles for fixed types. Built
-// as is with the tests, so every accepted type must compile; tests/CMakeLists.txt
-// also builds it once per rejected case (RABITQ_TYPE_CASE_<name>), and each of those
-// builds must fail with that template's static_assert message.
+// Type sets of the utils and rabitq_impl templates that the library compiles for
+// fixed types. Built as is and linked into the tests, so every accepted type must
+// compile and have a definition in the library; tests/CMakeLists.txt also builds it
+// once per rejected case (RABITQ_TYPE_CASE_<name>), and each of those builds must
+// fail with that template's static_assert message.
 
 #include <cstddef>
 #include <cstdint>
 
+#include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/detail/random_matrix.hpp"
+#include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 
@@ -18,6 +21,73 @@
 #endif
 
 using namespace rabitqlib;
+
+namespace {
+
+template <typename T>
+void accepted_data_type() {
+    namespace impl = quant::rabitq_impl;
+    T v[64] = {};
+    int signs[64] = {};
+    uint8_t bytes[64 * 2] = {};
+    char base[1024] = {};
+    char ex[1024] = {};
+    T a = 0;
+    T b = 0;
+    T e = 0;
+    impl::one_bit::one_bit_code_with_factor<T>(v, v, 64, signs, a, b, e);
+    impl::one_bit::one_bit_compact_code_to_bytes<T, uint8_t>(v, v, 64, bytes, a, b, e);
+    impl::one_bit::one_bit_compact_code_to_bytes<T, uint16_t>(v, v, 64, bytes, a, b, e);
+    impl::one_bit::one_bit_compact_code_to_bytes<T, uint32_t>(v, v, 64, bytes, a, b, e);
+    impl::one_bit::one_bit_compact_code_to_bytes<T, uint64_t>(v, v, 64, bytes, a, b, e);
+    (void)impl::ex_bits::best_rescale_factor<T>(v, 64, 2);
+    impl::ex_bits::ex_bits_compact_code<T, uint8_t>(v, v, 64, 2, bytes, a, b, e);
+    impl::xy_bits::code_factors<T>(v, v, 64, signs, -0.5F, a, b, e);
+    impl::xy_bits::split_code_with_factor<T>(v, v, 64, 1, 2, base, ex);
+}
+
+template <typename T, typename TP>
+void accepted_code_type() {
+    namespace impl = quant::rabitq_impl;
+    T v[64] = {};
+    TP code[64] = {};
+    T a = 0;
+    T b = 0;
+    T e = 0;
+    (void)impl::ex_bits::quantize_ex<T, TP>(v, code, 64, 2);
+    (void)impl::ex_bits::faster_quantize_ex<T, TP>(v, code, 64, 2, 1.0);
+    (void)impl::ex_bits::ex_bits_code<T, TP>(v, 64, 2, code);
+    impl::ex_bits::ex_bits_code_with_factor<T, TP>(v, v, 64, 2, code, a, b, e);
+    impl::total_bits::combined_code<T, TP>(v, 64, 3, code);
+    impl::total_bits::rabitq_scalar_impl<T, TP>(v, v, 64, 3, code, a, b);
+    impl::total_bits::rabitq_full_impl<T, TP>(v, v, 64, 3, code, a, b, e);
+    quant::quantize_full_single<T, TP>(v, 64, 3, code, a, b, e);
+    quant::quantize_scalar<T, TP>(v, 64, 3, code, a, b);
+}
+
+}  // namespace
+
+void accepted_rabitq_impl_types() {
+    accepted_data_type<float>();
+    accepted_data_type<double>();
+    accepted_code_type<float, uint8_t>();
+    accepted_code_type<float, uint16_t>();
+    accepted_code_type<float, uint32_t>();
+    accepted_code_type<float, int>();
+    accepted_code_type<double, uint8_t>();
+    accepted_code_type<double, uint16_t>();
+    accepted_code_type<double, uint32_t>();
+    accepted_code_type<double, int>();
+    // The batch encoder maps code types to words by size, like one_bit_compact_code.
+    float data[64] = {};
+    int codes[2] = {};
+    float add[1] = {};
+    float rescale[1] = {};
+    float error[1] = {};
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<float, int>(
+        data, data, 1, 64, codes, add, rescale, error
+    );
+}
 
 void accepted_template_types() {
     float f[64] = {};
@@ -168,5 +238,133 @@ void rejected() {
     float rescale = 0;
     float error = 0;
     quant::quantize_compact_one_bit(data, data, 8, code, add, rescale, error);
+}
+#elif defined(RABITQ_TYPE_CASE_compact_codes_code_type)
+void rejected() {
+    float data[64] = {};
+    float codes[2] = {};
+    float add[1] = {};
+    float rescale[1] = {};
+    float error[1] = {};
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<float, float>(
+        data, data, 1, 64, codes, add, rescale, error
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_quantize_full_single)
+void rejected() {
+    float v[64] = {};
+    uint64_t code[64] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::quantize_full_single(v, 64, 3, code, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_quantize_scalar)
+void rejected() {
+    float v[64] = {};
+    int8_t code[64] = {};
+    float delta = 0;
+    float vl = 0;
+    quant::quantize_scalar(v, 64, 3, code, delta, vl);
+}
+#elif defined(RABITQ_TYPE_CASE_one_bit_code_with_factor)
+void rejected() {
+    long double v[64] = {};
+    int signs[64] = {};
+    long double a = 0;
+    long double b = 0;
+    long double e = 0;
+    quant::rabitq_impl::one_bit::one_bit_code_with_factor(v, v, 64, signs, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_one_bit_compact_code_to_bytes)
+void rejected() {
+    float v[64] = {};
+    uint8_t bytes[8] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::rabitq_impl::one_bit::one_bit_compact_code_to_bytes<float, int>(
+        v, v, 64, bytes, a, b, e
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_best_rescale_factor)
+void rejected() {
+    long double v[64] = {};
+    (void)quant::rabitq_impl::ex_bits::best_rescale_factor(v, 64, 2);
+}
+#elif defined(RABITQ_TYPE_CASE_quantize_ex)
+void rejected() {
+    float v[64] = {};
+    int64_t code[64] = {};
+    (void)quant::rabitq_impl::ex_bits::quantize_ex(v, code, 64, 2);
+}
+#elif defined(RABITQ_TYPE_CASE_faster_quantize_ex)
+void rejected() {
+    double v[64] = {};
+    char code[64] = {};
+    (void)quant::rabitq_impl::ex_bits::faster_quantize_ex(v, code, 64, 2, 1.0);
+}
+#elif defined(RABITQ_TYPE_CASE_ex_bits_code)
+void rejected() {
+    float v[64] = {};
+    int16_t code[64] = {};
+    (void)quant::rabitq_impl::ex_bits::ex_bits_code(v, 64, 2, code);
+}
+#elif defined(RABITQ_TYPE_CASE_ex_bits_code_with_factor)
+void rejected() {
+    float v[64] = {};
+    uint64_t code[64] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::rabitq_impl::ex_bits::ex_bits_code_with_factor(v, v, 64, 2, code, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_ex_bits_compact_code)
+void rejected() {
+    float v[64] = {};
+    uint16_t code[64] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::rabitq_impl::ex_bits::ex_bits_compact_code(v, v, 64, 2, code, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_combined_code)
+void rejected() {
+    long double v[64] = {};
+    uint8_t code[64] = {};
+    quant::rabitq_impl::total_bits::combined_code(v, 64, 3, code);
+}
+#elif defined(RABITQ_TYPE_CASE_rabitq_scalar_impl)
+void rejected() {
+    double v[64] = {};
+    bool code[64] = {};
+    double delta = 0;
+    double vl = 0;
+    quant::rabitq_impl::total_bits::rabitq_scalar_impl(v, v, 64, 1, code, delta, vl);
+}
+#elif defined(RABITQ_TYPE_CASE_rabitq_full_impl)
+void rejected() {
+    float v[64] = {};
+    unsigned long long code[64] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::rabitq_impl::total_bits::rabitq_full_impl(v, v, 64, 3, code, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_code_factors)
+void rejected() {
+    long double v[64] = {};
+    int code[64] = {};
+    long double a = 0;
+    long double b = 0;
+    long double e = 0;
+    quant::rabitq_impl::xy_bits::code_factors(v, v, 64, code, -0.5F, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_split_code_with_factor)
+void rejected() {
+    long double v[64] = {};
+    char base[1024] = {};
+    char ex[1024] = {};
+    quant::rabitq_impl::xy_bits::split_code_with_factor(v, v, 64, 1, 2, base, ex);
 }
 #endif
