@@ -32,9 +32,9 @@ Let $B$ be the total bits per dimension. Encoding produces two parts:
 1. A **sign code**: one bit per coordinate.
 2. An **extra-bit code**: the remaining $B-1$ bits when $B>1$.
 
-The internal sign encoder is in `core/detail/rabitq_impl.hpp`. Use the public
-entry points in `core/encoder.hpp` or `fastscan/encoder.hpp`; implementation
-headers are not a stable integration surface.
+The encoders are compiled in the library; `core/detail/rabitq_impl.hpp` declares
+the internal ones. Use the public entry points in `core/encoder.hpp` or
+`fastscan/encoder.hpp`; implementation headers are not a stable integration surface.
 
 Choose between two extra-code encoding paths:
 
@@ -178,6 +178,12 @@ int main() {
     return 0;
 }
 ```
+
+The per-vector encoders in `core/encoder.hpp` accept `float` and `double` data.
+`quantize_full_single`, `quantize_scalar`, `reconstruct_vec` and
+`reconstruct_full_vec` accept `uint8_t`, `uint16_t`, `uint32_t` and `int` codes, and
+`quantize_compact_one_bit` writes `uint8_t`, `uint16_t`, `uint32_t` or `uint64_t`
+words. Other types fail to compile with a `static_assert` that names the function.
 
 The advanced encoders check a few preconditions and throw
 `std::invalid_argument` when they fail: encoders that produce error factors
@@ -589,8 +595,8 @@ failed encoding may leave partial output, so retry or discard that batch.
 uses the same scalar type as the query; float uses SIMD dispatch, while double
 uses generic arithmetic without narrowing to float. Byte LUTs still quantize the
 query, so double does not make estimates exact. Split batch scoring and
-`SplitSingleQuery<float>` use float32 query paths; the latter does not support
-`SplitSingleQuery<double>`.
+`SplitSingleQuery<float>` use float32 query paths; constructing
+`SplitSingleQuery<double>` fails to compile.
 
 A default `BatchQuery<T>` must be prepared with `reset` before scoring. Its reset
 scratch needs **`padded_dim * 4` elements of `T`**, not bytes. Reset borrows query,
