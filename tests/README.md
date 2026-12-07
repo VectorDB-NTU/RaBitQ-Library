@@ -261,7 +261,8 @@ index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/
 `CoreModuleBoundary` also rejects format-specific declarations/constants in core and
 numerical utilities, complementing include-path and symbol checks. For the templates
 that the library compiles for fixed types (`utils/space.hpp`, `utils/input_checks.hpp`,
-`detail::random_gaussian_matrix`, `core/detail/rabitq_impl.hpp`),
+`detail::random_gaussian_matrix`, `core/detail/rabitq_impl.hpp`, `core/encoder.hpp` and
+`SplitSingleQuery`),
 `core_consumer/template_types.cpp` compiles every accepted type and links into
 `rabitq_tests`, so each needs a definition in the library, and each
 `CoreTemplateTypeSets.<case>` test builds one rejected type and expects its `static_assert`
