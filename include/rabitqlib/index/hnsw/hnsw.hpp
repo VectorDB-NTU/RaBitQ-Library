@@ -313,9 +313,8 @@ class HierarchicalNSW {
 
     float (*ip_func_)(const float*, const uint8_t*, size_t){nullptr};
 
-    std::unique_ptr<Rotator<float>> rotator_;
     // FHT/block for new indexes; FHT/Kac for files written before 0.10.
-    RotatorType rotator_type_ = RotatorType::FhtBlockRotator;
+    std::unique_ptr<Rotator<float>> rotator_;
 
     quant::RabitqConfig query_config_;
 

@@ -376,6 +376,8 @@ TEST(HistoricalPersistenceTest, MalformedEarlierHeadersRaiseFormatError) {
          0,
          {{16, huge}, {24, huge}},
          "QuantizedGraph file describes records too large to address"},
+        // The HNSW-RaBitQ layout: an FHT/Kac dimension below 64 at offset 16.
+        {"hnsw1_l2", 0, {{16, 63}}, "HNSW index file is invalid or truncated"},
     };
     for (const auto& c : cases) {
         SCOPED_TRACE(c.message);
@@ -402,6 +404,9 @@ TEST(HistoricalPersistenceTest, MalformedEarlierHeadersRaiseFormatError) {
             if (c.fixture[0] == 'i') {
                 ivf::IVF index;
                 index.load(file.c_str());
+            } else if (c.fixture[0] == 'h') {
+                hnsw::HierarchicalNSW index;
+                index.load(file.c_str());
             } else {
                 symqg::QuantizedGraph<float> index;
                 index.load(file.c_str());
@@ -413,7 +418,8 @@ TEST(HistoricalPersistenceTest, MalformedEarlierHeadersRaiseFormatError) {
 }
 
 // The earlier layouts store the rotator type as a byte and predate FHT/block rotation,
-// so its value (2) is rejected rather than read with an FHT/Kac-sized rotator.
+// so its value (2) is rejected rather than read with an FHT/Kac-sized rotator, and so is
+// a value that is no rotator type (3).
 TEST(HistoricalPersistenceTest, EarlierLayoutsRejectFhtBlockRotatorType) {
     namespace fs = std::filesystem;
     const fs::path path =
@@ -428,8 +434,14 @@ TEST(HistoricalPersistenceTest, EarlierLayoutsRejectFhtBlockRotatorType) {
         {"qg4_l2", 48, "QuantizedGraph rotator type is invalid"},
         {"qg0_ip", 36, "QuantizedGraph rotator type is invalid"},
     };
-    for (const auto& c : cases) {
-        SCOPED_TRACE(c.fixture);
+    for (const auto& [c, stored] :
+         {std::pair{cases[0], 2},
+          std::pair{cases[1], 2},
+          std::pair{cases[2], 2},
+          std::pair{cases[0], 3},
+          std::pair{cases[1], 3},
+          std::pair{cases[2], 3}}) {
+        SCOPED_TRACE(::testing::Message() << c.fixture << " " << stored);
         fs::copy_file(
             fs::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3" /
                 (std::string(c.fixture) + ".index"),
@@ -441,7 +453,7 @@ TEST(HistoricalPersistenceTest, EarlierLayoutsRejectFhtBlockRotatorType) {
             file.seekg(static_cast<std::streamoff>(c.offset));
             ASSERT_EQ(file.get(), static_cast<int>(RotatorType::FhtKacRotator));
             file.seekp(static_cast<std::streamoff>(c.offset));
-            file.put(static_cast<char>(RotatorType::FhtBlockRotator));
+            file.put(static_cast<char>(stored));
         }
         const std::string file = path.string();
         try {

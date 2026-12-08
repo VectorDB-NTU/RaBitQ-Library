@@ -38,6 +38,42 @@
 #include "rabitqlib/utils/input_checks.hpp"
 #include "temp_file.hpp"
 
+namespace rabitqlib {
+
+// Matches the friend declaration in rotator.hpp; only this file defines it.
+struct RotatorTestAccess {
+    // Delegates to a real rotator, but the call numbered `fail_at` throws.
+    class FailingRotator final : public Rotator<float> {
+       public:
+        FailingRotator(std::unique_ptr<Rotator<float>> inner, size_t fail_at)
+            : Rotator<float>(inner->dim(), inner->padded_dim())
+            , inner_(std::move(inner))
+            , fail_at_(fail_at) {}
+
+        void rotate(const float* data, float* rotated_data) const override {
+            if (calls_++ == fail_at_) {
+                throw std::runtime_error("injected rotation failure");
+            }
+            inner_->rotate(data, rotated_data);
+        }
+        void load(std::ifstream& input) override { inner_->load(input); }
+        void save(std::ofstream& output) const override { inner_->save(output); }
+        void load(const char* data) override { inner_->load(data); }
+        void save(char* data) const override { inner_->save(data); }
+        [[nodiscard]] size_t dump_bytes() const override { return inner_->dump_bytes(); }
+        [[nodiscard]] RotatorType type() const override { return inner_->type(); }
+
+        std::unique_ptr<Rotator<float>> release() { return std::move(inner_); }
+
+       private:
+        std::unique_ptr<Rotator<float>> inner_;
+        size_t fail_at_;
+        mutable size_t calls_ = 0;
+    };
+};
+
+}  // namespace rabitqlib
+
 namespace rabitqlib::ivf {
 
 // Outside the anonymous namespace so it matches the friend declaration in ivf.hpp.
@@ -1100,31 +1136,7 @@ TEST(IvfReserveTest, RejectsBadInputAndLeavesSavedBytesUnchanged) {
     }
 }
 
-// Delegates to a real rotator, but the call numbered `fail_at` throws.
-class FailingRotator : public Rotator<float> {
-   public:
-    FailingRotator(std::unique_ptr<Rotator<float>> inner, size_t fail_at)
-        : Rotator<float>(0, inner->size()), inner_(std::move(inner)), fail_at_(fail_at) {}
-
-    void rotate(const float* data, float* rotated_data) const override {
-        if (calls_++ == fail_at_) {
-            throw std::runtime_error("injected rotation failure");
-        }
-        inner_->rotate(data, rotated_data);
-    }
-    void load(std::ifstream& input) override { inner_->load(input); }
-    void save(std::ofstream& output) const override { inner_->save(output); }
-    void load(const char* data) override { inner_->load(data); }
-    void save(char* data) const override { inner_->save(data); }
-    [[nodiscard]] size_t dump_bytes() const override { return inner_->dump_bytes(); }
-
-    std::unique_ptr<Rotator<float>> release() { return std::move(inner_); }
-
-   private:
-    std::unique_ptr<Rotator<float>> inner_;
-    size_t fail_at_;
-    mutable size_t calls_ = 0;
-};
+using FailingRotator = RotatorTestAccess::FailingRotator;
 
 TEST(IvfAddTest, FailedAddLeavesClustersGrowingInPlaceUnchanged) {
     // Cluster 0 has a partial tail batch and grows in place; cluster 1 fails afterwards.
@@ -2487,16 +2499,9 @@ TEST(IvfFormat2Test, RejectsContentsThatDoNotFitAnIvfIndex) {
             const std::unique_ptr<Rotator<float>> other(
                 choose_rotator<float>(64, RotatorType::FhtKacRotator, 96, 1)
             );
-            std::string blob(
-                rabitqlib::detail::rotator_blob_bytes(RotatorType::FhtKacRotator, 64, 96),
-                '\0'
-            );
+            std::string blob(rabitqlib::detail::rotator_blob_bytes(*other), '\0');
             rabitqlib::detail::encode_rotator_blob(
-                *other,
-                RotatorType::FhtKacRotator,
-                64,
-                std::nullopt,
-                reinterpret_cast<uint8_t*>(blob.data())
+                *other, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
             );
             c.bytes(1) = blob;
         },

@@ -29,13 +29,10 @@ std::vector<uint8_t> read_fixture(const std::string& name) {
 }
 
 std::vector<uint8_t> encode(
-    const rabitqlib::Rotator<float>& rotator,
-    RotatorType type,
-    size_t dim,
-    std::optional<uint32_t> seed
+    const rabitqlib::Rotator<float>& rotator, std::optional<uint32_t> seed
 ) {
-    std::vector<uint8_t> blob(detail::rotator_blob_bytes(type, dim, rotator.size()));
-    detail::encode_rotator_blob(rotator, type, dim, seed, blob.data());
+    std::vector<uint8_t> blob(detail::rotator_blob_bytes(rotator));
+    detail::encode_rotator_blob(rotator, seed, blob.data());
     return blob;
 }
 
@@ -110,14 +107,12 @@ TEST(CoreBlobTest, ReadsAndRewritesTheQuantGoldenRotators) {
         const std::vector<uint8_t> golden = read_fixture(c.name);
         const detail::DecodedRotator decoded =
             detail::decode_rotator_blob(golden.data(), golden.size());
-        EXPECT_EQ(decoded.type, c.type);
-        EXPECT_EQ(decoded.dim, c.dim);
-        EXPECT_EQ(decoded.padded_dim, c.padded_dim);
+        EXPECT_EQ(decoded.rotator->type(), c.type);
+        EXPECT_EQ(decoded.rotator->dim(), c.dim);
+        EXPECT_EQ(decoded.rotator->padded_dim(), c.padded_dim);
         ASSERT_TRUE(decoded.seed.has_value());
         EXPECT_EQ(*decoded.seed, c.seed);
-        EXPECT_EQ(
-            encode(*decoded.rotator, decoded.type, decoded.dim, decoded.seed), golden
-        );
+        EXPECT_EQ(encode(*decoded.rotator, decoded.seed), golden);
 
         const std::unique_ptr<rabitqlib::Rotator<float>> fresh(
             rabitqlib::choose_rotator<float>(c.dim, c.type, c.padded_dim, c.seed)
@@ -130,36 +125,48 @@ TEST(CoreBlobTest, RoundTripsAMatrixRotatorWithoutASeed) {
     const std::unique_ptr<rabitqlib::Rotator<float>> rotator(
         rabitqlib::choose_rotator<float>(40, RotatorType::MatrixRotator, 64, 7)
     );
-    const std::vector<uint8_t> blob = encode(*rotator, RotatorType::MatrixRotator, 40, {});
+    const std::vector<uint8_t> blob = encode(*rotator, {});
     EXPECT_EQ(blob.size(), 64 + (4 * 40 * 64));
     const detail::DecodedRotator decoded =
         detail::decode_rotator_blob(blob.data(), blob.size());
-    EXPECT_EQ(decoded.type, RotatorType::MatrixRotator);
-    EXPECT_EQ(decoded.dim, 40U);
-    EXPECT_EQ(decoded.padded_dim, 64U);
+    EXPECT_EQ(decoded.rotator->type(), RotatorType::MatrixRotator);
+    EXPECT_EQ(decoded.rotator->dim(), 40U);
+    EXPECT_EQ(decoded.rotator->padded_dim(), 64U);
     EXPECT_FALSE(decoded.seed.has_value());
     EXPECT_EQ(rotate(*decoded.rotator, 40), rotate(*rotator, 40));
 }
 
 TEST(CoreBlobTest, EncoderRejectsDimensionsTheFormatDoesNotAllow) {
-    const std::unique_ptr<rabitqlib::Rotator<float>> rotator(
-        rabitqlib::choose_rotator<float>(40, RotatorType::MatrixRotator, 64, 7)
+    // Matrix rotators need no padding, but blobs store multiples of 32.
+    const std::unique_ptr<rabitqlib::Rotator<float>> unpadded(
+        rabitqlib::choose_rotator<float>(40, RotatorType::MatrixRotator, 50, 7)
     );
-    std::vector<uint8_t> blob(
-        detail::rotator_blob_bytes(RotatorType::MatrixRotator, 40, 64)
-    );
+    std::vector<uint8_t> blob(64 + (4 * 40 * 50));
+    try {
+        static_cast<void>(detail::rotator_blob_bytes(*unpadded));
+        FAIL() << "a padded_dim of 50 must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(
+            error.what(), "padded_dim must be a multiple of 32 in [dim, 65536]; got 50"
+        );
+    }
     EXPECT_THROW(
-        detail::encode_rotator_blob(
-            *rotator, RotatorType::FhtKacRotator, 40, {}, blob.data()
-        ),
-        std::invalid_argument
+        detail::encode_rotator_blob(*unpadded, {}, blob.data()), std::invalid_argument
     );
-    EXPECT_THROW(
-        detail::encode_rotator_blob(
-            *rotator, RotatorType::MatrixRotator, 41, {}, blob.data()
-        ),
-        std::invalid_argument
+    // A multiple of 32 above the blob limit, which matrix rotators do not have.
+    const std::unique_ptr<rabitqlib::Rotator<float>> wide(
+        rabitqlib::rotator_impl::make_rotator_for_loading(
+            1, RotatorType::MatrixRotator, 65568
+        )
     );
+    try {
+        static_cast<void>(detail::rotator_blob_bytes(*wide));
+        FAIL() << "a padded_dim of 65568 must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(
+            error.what(), "padded_dim must be a multiple of 32 in [dim, 65536]; got 65568"
+        );
+    }
 }
 
 TEST(CoreBlobTest, RejectsInvalidBlobsWithTheQuantMessages) {

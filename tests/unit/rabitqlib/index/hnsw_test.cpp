@@ -1058,6 +1058,12 @@ TEST_F(HnswFormat2Test, RoundTripsTheGraphAndRecordsTheSeed) {
     EXPECT_EQ(contents().bytes(514), first);
 }
 
+TEST_F(HnswFormat2Test, RejectsDimensionsBelowTheFhtMinimum) {
+    auto damaged = contents();
+    damaged.header.dim = 63;  // the padded dimension stays 64
+    expect_rejected(damaged, "HNSW index file has an invalid code width or dimension");
+}
+
 TEST_F(HnswFormat2Test, RejectsContentsThatDoNotFitTheGraph) {
     const auto saved = contents();
     auto damaged = saved;
@@ -1107,11 +1113,9 @@ TEST_F(HnswFormat2Test, RejectsAnInvalidOrMismatchedRotator) {
         const std::unique_ptr<Rotator<float>> rotator(
             choose_rotator<float>(dim, type, padded_dim, 1)
         );
-        std::string blob(
-            rabitqlib::detail::rotator_blob_bytes(type, dim, padded_dim), '\0'
-        );
+        std::string blob(rabitqlib::detail::rotator_blob_bytes(*rotator), '\0');
         rabitqlib::detail::encode_rotator_blob(
-            *rotator, type, dim, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
+            *rotator, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
         );
         auto damaged = saved;
         damaged.bytes(1) = blob;

@@ -87,7 +87,7 @@ struct QGConstructionTestAccess {
 
     static void use_legacy_padding(QuantizedGraph<float>& graph) {
         graph.padded_dim_ = round_up_to_multiple(graph.dim_, 64);
-        graph.initialize();
+        graph.initialize(graph.rotator_->type(), true);
     }
     static float build_distance(QGBuilder& builder, PID source_id, PID target_id) {
         QGBuilder::BuildQuery query(builder.qg_, builder.build_cache());
@@ -1054,6 +1054,17 @@ TEST(QgConstructionTest, EncodedSeedSearchMatchesRetainedScores) {
                 }
             }
         }
+    }
+}
+
+TEST(QgConstructionTest, RejectsAValueThatIsNoRotatorType) {
+    try {
+        QuantizedGraph<float> graph(
+            64, 64, 32, METRIC_L2, static_cast<RotatorType>(3), 0, 1
+        );
+        FAIL() << "an unknown rotator type must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "QuantizedGraph rotator type is invalid");
     }
 }
 

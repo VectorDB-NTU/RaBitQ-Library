@@ -1,17 +1,19 @@
-// Type sets of the utils, rabitq_impl, encoder and query templates that the library
-// compiles for fixed types. Built as is and linked into the tests, so every accepted type
-// must compile and have a definition in the library; tests/CMakeLists.txt also builds it
-// once per rejected case (RABITQ_TYPE_CASE_<name>), and each of those builds must
-// fail with that template's static_assert message.
+// Type sets of the utils, rabitq_impl, encoder, query and rotator templates that the
+// library compiles for fixed types. Built as is and linked into the tests, so every
+// accepted type must compile and have a definition in the library; tests/CMakeLists.txt
+// also builds it once per rejected case (RABITQ_TYPE_CASE_<name>), and each of those builds
+// must fail with that template's static_assert message.
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <utility>
 
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/detail/random_matrix.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/query.hpp"
+#include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 
@@ -124,6 +126,18 @@ void accepted_split_single_query() {
     SplitSingleQuery<float> moved(std::move(copy));
     moved = std::move(query);
     moved.set_g_add(1.0F, 0.5F);
+}
+
+void accepted_rotators() {
+    const std::unique_ptr<Rotator<float>> f(
+        choose_rotator<float>(64, RotatorType::MatrixRotator, 0, 1)
+    );
+    const std::unique_ptr<Rotator<double>> d(
+        choose_rotator<double>(64, RotatorType::MatrixRotator, 0, 1)
+    );
+    const rotator_impl::MatrixRotator<float> matrix_f(4, 4, 1);
+    const rotator_impl::MatrixRotator<double> matrix_d(4, 4, 1);
+    const rotator_impl::MatrixRotator<double> copy(matrix_d);
 }
 
 void accepted_template_types() {
@@ -461,6 +475,14 @@ void rejected() {
     long double e = 0;
     quant::rabitq_impl::xy_bits::code_factors(v, v, 64, code, -0.5F, a, b, e);
 }
+#elif defined(RABITQ_TYPE_CASE_choose_rotator)
+void rejected() {
+    const std::unique_ptr<Rotator<long double>> rotator(
+        choose_rotator<long double>(64, RotatorType::MatrixRotator)
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_matrix_rotator)
+void rejected() { const rotator_impl::MatrixRotator<long double> rotator(4, 4, 1); }
 #elif defined(RABITQ_TYPE_CASE_split_code_with_factor)
 void rejected() {
     long double v[64] = {};

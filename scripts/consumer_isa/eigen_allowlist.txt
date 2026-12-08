@@ -3,8 +3,3 @@
 #   ./scripts/check-consumer-isa.sh --update
 # or apply the list of GCC's CI job with --update-from. See
 # docs/development.md#consumer-isa-probe.
-rabitqlib/clustering/qgemeans.hpp
-rabitqlib/clustering/qgkmeans.hpp
-rabitqlib/clustering/rabitqkmeans.hpp
-rabitqlib/core/rotator.hpp
-rabitqlib/index/training.hpp

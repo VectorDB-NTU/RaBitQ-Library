@@ -9,6 +9,7 @@
 #include "rabitqlib/clustering/qgemeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
+#include "rabitqlib/core/detail/eigen.hpp"  // the exported alignment limits checked below
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/ivf/initializer.hpp"

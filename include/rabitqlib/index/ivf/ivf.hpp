@@ -96,7 +96,6 @@ class IVF {
     bool read_only_ = false;
     std::optional<uint32_t> seed_;  // the construction seed, when known
     size_t ex_bits_ = 0;            // total bits = ex_bits_ + 1; 0 with raw reranking
-    RotatorType rotator_type_ = RotatorType::FhtBlockRotator;
     std::unique_ptr<Rotator<float>> rotator_;
     std::vector<Cluster> clusters_;
     MetricType metric_type_ = METRIC_L2;  // METRIC_IP for the cosine metric
@@ -159,7 +158,7 @@ class IVF {
     [[nodiscard]] bool has_capacity(const ClusterStorage& cs, size_t num_points) const;
 
     // Validate the settings both constructors share and derive padded_dim_
-    void configure(size_t total_bits);
+    void configure(size_t total_bits, RotatorType rotator_type);
 
     [[nodiscard]] std::unique_ptr<Initializer> make_initializer() const;
 
@@ -295,7 +294,7 @@ class IVF {
     // The rotation seed of the seeded constructor, or no value when it is unknown: the
     // point-count constructor draws one, and files from releases up to 0.8 omit it.
     [[nodiscard]] std::optional<uint32_t> seed() const { return seed_; }
-    [[nodiscard]] RotatorType rotator_type() const { return rotator_type_; }
+    [[nodiscard]] RotatorType rotator_type() const;
     [[nodiscard]] InitializerType initializer_type() const { return initializer_type_; }
     // Centroids are set, by train, set_centroids, construct or load.
     [[nodiscard]] bool is_trained() const { return ready_; }

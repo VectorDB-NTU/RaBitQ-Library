@@ -9,14 +9,18 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/memory.hpp"
+#include "rabitqlib/utils/tools.hpp"
+#include "rotator_traits.hpp"
 
 using namespace rabitqlib;
 
@@ -650,7 +654,8 @@ TEST(FhtDispatchTest, AvxBackendsMatchBitwiseForCompactTails) {
 #endif
 
 namespace {
-std::vector<char> rotator_state(const Rotator<float>& rotator) {
+template <typename T>
+std::vector<char> rotator_state(const Rotator<T>& rotator) {
     std::vector<char> state(rotator.dump_bytes());
     rotator.save(state.data());
     return state;
@@ -1068,3 +1073,293 @@ TEST(FhtRotatorTest, RejectsPaddingPastTwiceTheWindowButLoadsIt) {
         rotator_impl::make_rotator_for_loading(768, RotatorType::FhtKacRotator, 2048);
     EXPECT_EQ(loaded->size(), 2048U);
 }
+
+TEST(RotatorTraitsTest, SupportedDimensionBoundaries) {
+    for (const RotatorType type :
+         {RotatorType::FhtKacRotator, RotatorType::FhtBlockRotator}) {
+        SCOPED_TRACE(static_cast<int>(type));
+        EXPECT_FALSE(supported_dim(type, 0));
+        EXPECT_FALSE(supported_dim(type, 63));
+        EXPECT_TRUE(supported_dim(type, 64));
+        EXPECT_TRUE(supported_dim(type, 65536));
+        EXPECT_FALSE(supported_dim(type, 65537));
+    }
+    EXPECT_FALSE(supported_dim(RotatorType::MatrixRotator, 0));
+    EXPECT_TRUE(supported_dim(RotatorType::MatrixRotator, 1));
+    EXPECT_TRUE(supported_dim(RotatorType::MatrixRotator, 63));
+    EXPECT_TRUE(supported_dim(RotatorType::MatrixRotator, 65537));
+    EXPECT_TRUE(
+        supported_dim(RotatorType::MatrixRotator, std::numeric_limits<size_t>::max())
+    );
+    const auto unknown = static_cast<RotatorType>(3);
+    EXPECT_FALSE(supported_dim(unknown, 64));
+    EXPECT_FALSE(supported_dim(unknown, 1));
+    EXPECT_EQ(detail::find_rotator_traits(unknown), nullptr);
+    try {
+        static_cast<void>(rotator_impl::padding_requirement(64, unknown));
+        FAIL() << "an unknown type must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "Invalid rotator type in padding_requirement()");
+    }
+}
+
+TEST(RotatorTraitsTest, LookupsFindEachRow) {
+    for (const detail::RotatorTraits& traits : detail::kRotatorTraits) {
+        SCOPED_TRACE(traits.method_name);
+        EXPECT_EQ(detail::find_rotator_traits(traits.type), &traits);
+        EXPECT_EQ(detail::find_rotator_traits_by_blob_method(traits.blob_method), &traits);
+        EXPECT_EQ(detail::find_rotator_traits_by_name(traits.method_name), &traits);
+    }
+    // The values docs/formats.md and rabitqlib.quant define.
+    EXPECT_EQ(
+        detail::find_rotator_traits_by_blob_method(1)->type, RotatorType::FhtKacRotator
+    );
+    EXPECT_EQ(
+        detail::find_rotator_traits_by_blob_method(2)->type, RotatorType::MatrixRotator
+    );
+    EXPECT_EQ(
+        detail::find_rotator_traits_by_blob_method(3)->type, RotatorType::FhtBlockRotator
+    );
+    EXPECT_EQ(detail::find_rotator_traits_by_blob_method(0), nullptr);
+    EXPECT_EQ(detail::find_rotator_traits_by_blob_method(4), nullptr);
+    EXPECT_EQ(detail::find_rotator_traits_by_name("fht")->type, RotatorType::FhtKacRotator);
+    EXPECT_EQ(
+        detail::find_rotator_traits_by_name("fht_kac")->type, RotatorType::FhtKacRotator
+    );
+    EXPECT_EQ(
+        detail::find_rotator_traits_by_name("matrix")->type, RotatorType::MatrixRotator
+    );
+    EXPECT_EQ(
+        detail::find_rotator_traits_by_name("fht_block")->type, RotatorType::FhtBlockRotator
+    );
+    EXPECT_EQ(detail::find_rotator_traits_by_name("FHT"), nullptr);
+    EXPECT_EQ(detail::find_rotator_traits_by_name(""), nullptr);
+    EXPECT_FALSE(
+        detail::rotator_body_bytes(
+            *detail::find_rotator_traits(RotatorType::MatrixRotator),
+            sizeof(float),
+            size_t{1} << 32,
+            size_t{1} << 31
+        )
+            .has_value()
+    );
+}
+
+// type(), dim(), padded_dim() and dump_bytes() of every rotator, created or loaded, at
+// boundary dimensions; size() stays padded_dim().
+TEST(RotatorTraitsTest, RotatorsReportTheirTypeAndDimensions) {
+    struct Case {
+        RotatorType type;
+        size_t dim;
+        size_t padded_dim;  // 0: the type's padding
+    };
+    const std::vector<Case> cases = {
+        {RotatorType::FhtKacRotator, 64, 0},
+        {RotatorType::FhtKacRotator, 65, 0},
+        {RotatorType::FhtKacRotator, 65, 128},
+        {RotatorType::FhtKacRotator, 65536, 0},
+        {RotatorType::FhtBlockRotator, 64, 0},
+        {RotatorType::FhtBlockRotator, 420, 0},
+        {RotatorType::FhtBlockRotator, 420, 480},
+        {RotatorType::FhtBlockRotator, 65536, 0},
+        {RotatorType::MatrixRotator, 1, 0},
+        {RotatorType::MatrixRotator, 33, 0},
+        {RotatorType::MatrixRotator, 40, 64},
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(::testing::Message() << static_cast<int>(c.type) << " " << c.dim);
+        const detail::RotatorTraits& traits = *detail::find_rotator_traits(c.type);
+        const size_t padded_dim = c.padded_dim != 0
+                                      ? c.padded_dim
+                                      : rotator_impl::padding_requirement(c.dim, c.type);
+        EXPECT_EQ(padded_dim % traits.padding, 0U);
+        const std::unique_ptr<Rotator<float>> created(
+            choose_rotator<float>(c.dim, c.type, c.padded_dim, 7)
+        );
+        const std::unique_ptr<Rotator<float>> loaded =
+            rotator_impl::make_rotator_for_loading(c.dim, c.type, c.padded_dim);
+        for (const Rotator<float>* rotator : {created.get(), loaded.get()}) {
+            EXPECT_EQ(rotator->type(), c.type);
+            EXPECT_EQ(rotator->dim(), c.dim);
+            EXPECT_EQ(rotator->padded_dim(), padded_dim);
+            EXPECT_EQ(rotator->size(), padded_dim);
+            EXPECT_EQ(
+                rotator->dump_bytes(),
+                detail::rotator_body_bytes(traits, sizeof(float), c.dim, padded_dim)
+            );
+        }
+        if (traits.make_double != nullptr) {
+            const std::unique_ptr<Rotator<double>> matrix(
+                choose_rotator<double>(c.dim, c.type, c.padded_dim, 7)
+            );
+            EXPECT_EQ(matrix->type(), c.type);
+            EXPECT_EQ(matrix->dim(), c.dim);
+            EXPECT_EQ(matrix->padded_dim(), padded_dim);
+            EXPECT_EQ(
+                matrix->dump_bytes(),
+                detail::rotator_body_bytes(traits, sizeof(double), c.dim, padded_dim)
+            );
+        } else {
+            try {
+                const std::unique_ptr<Rotator<double>> rejected(
+                    choose_rotator<double>(c.dim, c.type, c.padded_dim, 7)
+                );
+                FAIL() << "a float-only type must reject double";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_EQ(
+                    error.what(), std::string(traits.class_name) + " only supports float"
+                );
+            }
+        }
+    }
+    // Copies keep the type and dimensions.
+    const rotator_impl::FhtKacRotator kac(100, 128, 3);
+    rotator_impl::FhtKacRotator kac_copy(kac);
+    EXPECT_EQ(kac_copy.type(), RotatorType::FhtKacRotator);
+    EXPECT_EQ(kac_copy.dim(), 100U);
+    EXPECT_EQ(kac_copy.padded_dim(), 128U);
+    rotator_impl::MatrixRotator<double> matrix(5, 8, 3);
+    const rotator_impl::MatrixRotator<double> wider(6, 16, 4);
+    matrix = wider;
+    EXPECT_EQ(matrix.type(), RotatorType::MatrixRotator);
+    EXPECT_EQ(matrix.dim(), 6U);
+    EXPECT_EQ(matrix.padded_dim(), 16U);
+    EXPECT_EQ(rotator_state(matrix), rotator_state(wider));
+    const rotator_impl::MatrixRotator<double> matrix_copy(wider);
+    EXPECT_EQ(rotator_state(matrix_copy), rotator_state(wider));
+}
+
+// Dimensions outside the table's range are rejected with the messages of each rotator.
+TEST(RotatorTraitsTest, ConstructorsRejectUnsupportedDimensions) {
+    struct Case {
+        size_t dim;
+        size_t padded;
+        const char* message;  // nullptr: the rotator's own message
+    };
+    const Case cases[] = {
+        {63, 64, nullptr},
+        {65536, 65568, nullptr},
+        // Rejected by checked_padded_dimension before the constructor.
+        {64, 48, "Padded rotator dimension must not be smaller than input"},
+        {65, 80, "Invalid padded dimension for the rotator type"},
+    };
+    for (const RotatorType type :
+         {RotatorType::FhtKacRotator, RotatorType::FhtBlockRotator}) {
+        const std::string own = std::string("Unsupported dimension for ") +
+                                detail::find_rotator_traits(type)->class_name;
+        for (const Case& c : cases) {
+            SCOPED_TRACE(::testing::Message() << static_cast<int>(type) << " " << c.dim);
+            try {
+                static_cast<void>(
+                    rotator_impl::make_rotator_for_loading(c.dim, type, c.padded)
+                );
+                FAIL() << "unsupported dimensions must be rejected";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_EQ(
+                    error.what(), c.message != nullptr ? std::string(c.message) : own
+                );
+            }
+        }
+    }
+}
+
+// Matrix storage the vector cannot hold raises std::bad_alloc before allocating. (Release
+// builds of the Eigen storage before 0.10 skipped the check and could allocate too
+// little.) The third case fits in size_t bytes but exceeds libstdc++'s max_size()
+// (PTRDIFF_MAX / sizeof(T)); with libc++ and the MSVC STL it is within max_size() and its
+// allocation fails, also with std::bad_alloc, before any memory is touched. The last
+// would overflow the seeded constructor's padded_dim x padded_dim QR matrix.
+TEST(RotatorTraitsTest, UnaddressableMatrixStorageRaisesBadAlloc) {
+    const size_t half = std::numeric_limits<size_t>::max() / 2;
+    EXPECT_THROW(
+        static_cast<void>(
+            rotator_impl::make_rotator_for_loading(half, RotatorType::MatrixRotator, half)
+        ),
+        std::bad_alloc
+    );
+    EXPECT_THROW(
+        (rotator_impl::MatrixRotator<double>(
+            size_t{1} << 31, size_t{1} << 31, rotator_impl::AllocateOnly{}
+        )),
+        std::bad_alloc
+    );
+    EXPECT_THROW(
+        (rotator_impl::MatrixRotator<double>(
+            size_t{1} << 30, (size_t{1} << 31) - 1, rotator_impl::AllocateOnly{}
+        )),
+        std::bad_alloc
+    );
+    EXPECT_THROW(
+        static_cast<void>(std::unique_ptr<Rotator<float>>(
+            choose_rotator<float>(1, RotatorType::MatrixRotator, size_t{1} << 32, 1)
+        )),
+        std::bad_alloc
+    );
+}
+
+// Copy assignment between rotators of different dimensions takes the source's type,
+// dimensions, saved state and rotation.
+TEST(RotatorTraitsTest, AssignmentCopiesTheWholeRotator) {
+    auto expect_same = [](const auto& target, const auto& source) {
+        EXPECT_EQ(target.type(), source.type());
+        EXPECT_EQ(target.dim(), source.dim());
+        EXPECT_EQ(target.padded_dim(), source.padded_dim());
+        EXPECT_EQ(rotator_state(target), rotator_state(source));
+        std::vector<float> input(source.dim());
+        for (size_t i = 0; i < input.size(); ++i) {
+            input[i] = std::sin(static_cast<float>(i));
+        }
+        std::vector<float> expected(source.padded_dim()), actual(source.padded_dim());
+        source.rotate(input.data(), expected.data());
+        target.rotate(input.data(), actual.data());
+        EXPECT_EQ(actual, expected);
+    };
+    rotator_impl::FhtKacRotator kac(64, 64, 1);
+    const rotator_impl::FhtKacRotator wider_kac(128, 160, 2);  // another trunc_dim
+    kac = wider_kac;
+    expect_same(kac, wider_kac);
+    rotator_impl::FhtBlockRotator block(64, 64, 1);
+    const rotator_impl::FhtBlockRotator wider_block(420, 448, 2);
+    block = wider_block;
+    expect_same(block, wider_block);
+    rotator_impl::MatrixRotator<float> matrix(8, 32, 1);
+    const rotator_impl::MatrixRotator<float> wider_matrix(40, 64, 2);
+    matrix = wider_matrix;
+    expect_same(matrix, wider_matrix);
+}
+
+TEST(RotatorTraitsTest, MatrixRotatorRejectsDimensionsItCannotHold) {
+    struct Case {
+        size_t dim;
+        size_t padded;
+        const char* message;
+    };
+    const Case cases[] = {
+        {0, 0, "Rotator dimension must be positive"},
+        {0, 32, "Rotator dimension must be positive"},
+        {4, 3, "Padded rotator dimension must not be smaller than input"},
+        {4, 0, "Padded rotator dimension must not be smaller than input"},
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(::testing::Message() << c.dim << " " << c.padded);
+        for (const bool seeded : {false, true}) {
+            try {
+                if (seeded) {
+                    const rotator_impl::MatrixRotator<double> rotator(c.dim, c.padded, 1);
+                } else {
+                    const rotator_impl::MatrixRotator<float> rotator(
+                        c.dim, c.padded, rotator_impl::AllocateOnly{}
+                    );
+                }
+                FAIL() << "invalid dimensions must be rejected";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_STREQ(error.what(), c.message);
+            }
+        }
+    }
+}
+
+// Default construction stays non-throwing.
+static_assert(std::is_nothrow_default_constructible_v<rotator_impl::FhtKacRotator>);
+static_assert(std::is_nothrow_default_constructible_v<rotator_impl::MatrixRotator<float>>);
+static_assert(std::is_nothrow_default_constructible_v<rotator_impl::MatrixRotator<double>>);

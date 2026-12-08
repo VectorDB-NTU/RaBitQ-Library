@@ -92,6 +92,7 @@ set(RABITQ_CORE_SOURCES
     src/core/query.cpp
     src/core/rabitq_impl.cpp
     src/core/random_matrix.cpp
+    src/core/rotator.cpp
     src/utils/cpu_features.cpp
     src/utils/input_checks.cpp
     src/utils/space.cpp
