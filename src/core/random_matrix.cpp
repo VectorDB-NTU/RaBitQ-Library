@@ -5,29 +5,48 @@
 #include <random>
 
 #include "rabitqlib/core/detail/eigen.hpp"
+#include "random_matrix_internal.hpp"
 
 namespace rabitqlib::detail {
 namespace {
 
 // Before 0.10 this body was inline in utils/space.hpp; the sequence is unchanged.
 template <typename T>
-RowMajorMatrix<T> random_gaussian_matrix_impl(
-    size_t rows, size_t cols, std::optional<unsigned> seed
+void fill_random_gaussian_impl(
+    T* out, size_t rows, size_t cols, std::optional<unsigned> seed
 ) {
-    RowMajorMatrix<T> rand(rows, cols);
     std::mt19937 gen(seed.has_value() ? *seed : std::random_device{}());
     std::normal_distribution<T> dist(0, 1);
 
     for (size_t i = 0; i < rows; ++i) {
         for (size_t j = 0; j < cols; ++j) {
-            rand(i, j) = dist(gen);
+            out[(i * cols) + j] = dist(gen);
         }
     }
+}
 
+template <typename T>
+RowMajorMatrix<T> random_gaussian_matrix_impl(
+    size_t rows, size_t cols, std::optional<unsigned> seed
+) {
+    RowMajorMatrix<T> rand(rows, cols);
+    fill_random_gaussian_impl(rand.data(), rows, cols, seed);
     return rand;
 }
 
 }  // namespace
+
+void fill_random_gaussian(
+    float* out, size_t rows, size_t cols, std::optional<unsigned> seed
+) {
+    fill_random_gaussian_impl(out, rows, cols, seed);
+}
+
+void fill_random_gaussian(
+    double* out, size_t rows, size_t cols, std::optional<unsigned> seed
+) {
+    fill_random_gaussian_impl(out, rows, cols, seed);
+}
 
 template <>
 RowMajorMatrix<float> random_gaussian_matrix<float>(

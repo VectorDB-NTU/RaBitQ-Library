@@ -17,6 +17,7 @@
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/memory.hpp"
+#include "rabitqlib/utils/tools.hpp"
 
 using namespace rabitqlib;
 

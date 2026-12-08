@@ -573,7 +573,8 @@ rabitqlib::detail::DecodedRotator Reader::read_rotator_section() {
     } catch (const std::invalid_argument& error) {
         throw FormatError(component_ + " has an invalid rotator (" + error.what() + ")");
     }
-    if (rotator.dim != header_.dim || rotator.padded_dim != header_.padded_dim) {
+    if (rotator.rotator->dim() != header_.dim ||
+        rotator.rotator->padded_dim() != header_.padded_dim) {
         throw FormatError(component_ + " rotator does not match its dimensions");
     }
     return rotator;

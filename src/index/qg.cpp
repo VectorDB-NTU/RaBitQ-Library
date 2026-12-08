@@ -154,23 +154,20 @@ QuantizedGraph<float>::QuantizedGraph(
     , padded_dim_(dim)
     , metric_type_(index_detail::stored_metric(metric_type))
     , cosine_(metric_type == METRIC_COSINE)
-    , rotator_type_(rotator_type)
     , quantization_bits_(quantization_bits)
     , seed_(seed)
     , seed_known_(true) {
-    validate_configuration();
+    validate_configuration(rotator_type);
     padded_dim_ = padded_dimension(dim_);
-    initialize();
+    initialize(rotator_type, true);
 }
 
-void QuantizedGraph<float>::validate_configuration() const {
+void QuantizedGraph<float>::validate_configuration(RotatorType rotator_type) const {
     validate_metric_type(metric_type_);
     if (dim_ == 0) {
         throw std::invalid_argument("QuantizedGraph dimension must be positive");
     }
-    if (rotator_type_ != RotatorType::MatrixRotator &&
-        rotator_type_ != RotatorType::FhtKacRotator &&
-        rotator_type_ != RotatorType::FhtBlockRotator) {
+    if (rabitqlib::detail::find_rotator_traits(rotator_type) == nullptr) {
         throw std::invalid_argument("QuantizedGraph rotator type is invalid");
     }
     if (max_degree_ == 0 || max_degree_ % fastscan::kBatchSize != 0) {
@@ -313,12 +310,8 @@ void QuantizedGraph<float>::write_file(const char* filename) const {
     }
     header.num_points = max_elements_;
 
-    std::vector<uint8_t> rotator(
-        rabitqlib::detail::rotator_blob_bytes(rotator_type_, dim_, padded_dim_)
-    );
-    rabitqlib::detail::encode_rotator_blob(
-        *rotator_, rotator_type_, dim_, seed(), rotator.data()
-    );
+    std::vector<uint8_t> rotator(rabitqlib::detail::rotator_blob_bytes(*rotator_));
+    rabitqlib::detail::encode_rotator_blob(*rotator_, seed(), rotator.data());
     std::array<uint8_t, kParamsBytes> params{};
     f2::put_u64(params.data(), max_degree_);
     f2::put_u64(params.data() + 8, entry_point_id_);
@@ -396,7 +389,7 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
     seed_ = static_cast<uint32_t>(header.seed.value_or(0));
 
     rabitqlib::detail::DecodedRotator rotator = reader.read_rotator_section();
-    rotator_type_ = rotator.type;
+    const RotatorType rotator_type = rotator.rotator->type();
 
     const std::vector<uint8_t> params =
         reader.read_all(reader.require(kParamsSection, kParamsBytes));
@@ -415,7 +408,7 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
             init == kInitPiPNN ? QGInitialization::PiPNN : QGInitialization::Random;
     }
     try {
-        validate_configuration();
+        validate_configuration(rotator_type);
     } catch (const std::invalid_argument& error) {
         throw f2::FormatError(
             std::string("QuantizedGraph index file is invalid: ") + error.what()
@@ -441,7 +434,7 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
     }
     const f2::Section& records = reader.require(kRecordsSection, data_bytes);
 
-    initialize(false);
+    initialize(rotator_type, false);
     rotator_ = std::move(rotator.rotator);
     if (centroid != nullptr) {
         centroid_.resize(padded_dim_);
@@ -533,7 +526,8 @@ void QuantizedGraph<float>::load(const char* filename) {
     read_value(loaded.dim_, "dimension");
     read_value(stored_padded_dim, "padded dimension");
     read_value(loaded.entry_point_id_, "entry point");
-    read_value(loaded.rotator_type_, "rotator type");
+    RotatorType rotator_type{};
+    read_value(rotator_type, "rotator type");
     read_value(loaded.metric_type_, "metric type");
     if (magic == kFormatMagic) {
         read_value(loaded.quantization_bits_, "quantization bits");
@@ -542,12 +536,12 @@ void QuantizedGraph<float>::load(const char* filename) {
     }
 
     try {
-        loaded.validate_configuration();
+        loaded.validate_configuration(rotator_type);
     } catch (const std::invalid_argument& error) {
         throw FormatError(error.what());  // stored settings that do not fit
     }
     // These layouts predate FHT/block rotation.
-    if (loaded.rotator_type_ == RotatorType::FhtBlockRotator) {
+    if (rotator_type == RotatorType::FhtBlockRotator) {
         throw FormatError("QuantizedGraph rotator type is invalid");
     }
     if (stored_padded_dim < loaded.dim_ || stored_padded_dim % 32 != 0) {
@@ -565,14 +559,17 @@ void QuantizedGraph<float>::load(const char* filename) {
                              ? 0
                              : checked_multiply(loaded.padded_dim_, sizeof(float));
         data_bytes = checked_multiply(loaded.max_elements_, loaded.record_bytes_);
-        const size_t rotator_bytes =
-            loaded.rotator_type_ == RotatorType::MatrixRotator
-                ? checked_multiply(
-                      checked_multiply(sizeof(float), loaded.dim_), loaded.padded_dim_
-                  )
-                : checked_multiply(loaded.padded_dim_, size_t{4}) / 8;
+        const std::optional<size_t> rotator_bytes = rabitqlib::detail::rotator_body_bytes(
+            *rabitqlib::detail::find_rotator_traits(rotator_type),
+            sizeof(float),
+            loaded.dim_,
+            loaded.padded_dim_
+        );
+        if (!rotator_bytes.has_value()) {
+            throw std::length_error("QuantizedGraph rotator size overflows");
+        }
         expected_payload_bytes =
-            checked_add(checked_add(centroid_bytes, data_bytes), rotator_bytes);
+            checked_add(checked_add(centroid_bytes, data_bytes), *rotator_bytes);
     } catch (const std::length_error&) {
         throw FormatError("QuantizedGraph file describes records too large to address");
     }
@@ -589,7 +586,7 @@ void QuantizedGraph<float>::load(const char* filename) {
     }
 
     try {
-        loaded.initialize(false);
+        loaded.initialize(rotator_type, false);
     } catch (const std::invalid_argument& error) {
         // Dimensions the stored rotation does not support, such as FHT/Kac below 64.
         throw FormatError(std::string("QuantizedGraph file is invalid: ") + error.what());
@@ -860,11 +857,11 @@ void QuantizedGraph<float>::initialize_layout() {
         checked_add(neighbor_offset_, checked_multiply(max_degree_, sizeof(PID)));
 }
 
-void QuantizedGraph<float>::initialize(bool randomize_rotation) {
+void QuantizedGraph<float>::initialize(RotatorType rotator_type, bool randomize_rotation) {
     if (randomize_rotation) {
-        rotator_.reset(choose_rotator<float>(dim_, rotator_type_, padded_dim_, seed_));
+        rotator_.reset(choose_rotator<float>(dim_, rotator_type, padded_dim_, seed_));
     } else {
-        rotator_ = rotator_impl::make_rotator_for_loading(dim_, rotator_type_, padded_dim_);
+        rotator_ = rotator_impl::make_rotator_for_loading(dim_, rotator_type, padded_dim_);
     }
 
     assert(padded_dim_ % 32 == 0);

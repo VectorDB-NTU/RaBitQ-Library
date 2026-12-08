@@ -87,7 +87,7 @@ struct QGConstructionTestAccess {
 
     static void use_legacy_padding(QuantizedGraph<float>& graph) {
         graph.padded_dim_ = round_up_to_multiple(graph.dim_, 64);
-        graph.initialize();
+        graph.initialize(graph.rotator_->type(), true);
     }
     static float build_distance(QGBuilder& builder, PID source_id, PID target_id) {
         QGBuilder::BuildQuery query(builder.qg_, builder.build_cache());

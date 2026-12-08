@@ -296,7 +296,7 @@ inline void validate_common_parameters(
             std::string(component) + " d, k, and " + iterations_name + " must be positive"
         );
     }
-    if (d < 64 || d > rotator_impl::FhtKacRotator::kMaxDim) {
+    if (!supported_dim(RotatorType::FhtBlockRotator, d)) {
         throw std::invalid_argument(
             std::string(component) +
             " currently requires dimensions in the range [64, 65536]"

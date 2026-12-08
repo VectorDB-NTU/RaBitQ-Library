@@ -52,7 +52,7 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training, and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, as `LloydKMeans` in `detail/kmeans.hpp`, which also holds the input checks both share; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache in `detail/qg_assigner.hpp`) |
 | `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
-| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp` and the caller-backed v1 workspace in `scratch.hpp` |
+| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection |
@@ -1057,6 +1057,18 @@ provide vectors in the original `dim`, while internal code and quantization buff
 generally use `padded_dim`. A buffer allocated for `dim` must never receive `padded_dim` values.
 Centroids, data, and queries compared by the same estimator must be in the same domain.
 
+What the library knows about each `RotatorType` (its blob method ID and name, the
+dimensions it accepts, its padding, the size of its saved state and how to create it)
+lives in one table, `kRotatorTraits` in the private `src/core/rotator_traits.hpp`, with
+the rotator blob layout. The rotators, `choose_rotator`, `make_rotator_for_loading`,
+`supported_dim`, both blob codecs (`src/core/blob.cpp` and, through a relative include,
+`python_bindings/quant_bindings.cpp`) and the index readers look types up there. Which
+types a format or index accepts (FHT only in HNSW; no FHT/block in the layouts before index
+format 2) stays with that format. A new type gets a row and an ordinal at the end of
+`RotatorType`, whose values are frozen. `Rotator` cannot be implemented outside the library:
+its constructors are private, so a derived class cannot be constructed, and the rotators
+are `final`. `RotatorTestAccess`, a friend of `Rotator`, is reserved for the tests.
+
 Rotator state is part of persisted index state. Loading an index must restore the exact rotation
 used at construction; generating a new random rotator produces silently incorrect distances.
 Honor stored padded dimensions instead of recomputing them from current defaults. Index format 2
@@ -1252,9 +1264,10 @@ the float distances in `utils/space.hpp` call their dispatched kernels). Its pri
 template only rejects: `static_assert(detail::kUnsupportedType<T>, "<name> supports only
 ...")`, so another type, or a listed type whose specialization is missing, fails to
 compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix.hpp`,
-`core/detail/rabitq_impl.hpp`, `core/encoder.hpp`; `core/query.hpp` declares the compiled
-members of `SplitSingleQuery<float>` as explicit specializations, whose primary
-definitions only reject; `tests/core_consumer/template_types.cpp` and the
+`core/detail/rabitq_impl.hpp`, `core/encoder.hpp`, `choose_rotator` in `core/rotator.hpp`;
+`core/query.hpp` declares the compiled members of `SplitSingleQuery<float>` as explicit
+specializations, whose primary definitions only reject; `core/rotator.hpp` declares the
+members of `MatrixRotator<T>`, explicitly instantiated for float and double; `tests/core_consumer/template_types.cpp` and the
 `CoreTemplateTypeSets.*` tests check both).
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;

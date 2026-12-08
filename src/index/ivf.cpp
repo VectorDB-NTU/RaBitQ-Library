@@ -185,7 +185,6 @@ void IVF::swap(IVF& other) noexcept {
     swap(read_only_, other.read_only_);
     swap(seed_, other.seed_);
     swap(ex_bits_, other.ex_bits_);
-    swap(rotator_type_, other.rotator_type_);
     swap(rotator_, other.rotator_);
     swap(clusters_, other.clusters_);
     swap(metric_type_, other.metric_type_);
@@ -209,10 +208,9 @@ IVF::IVF(
     , num_clusters_(num_clusters)
     , raw_reranking_(total_bits == 32)
     , ex_bits_(total_bits == 32 ? 0 : total_bits - 1)
-    , rotator_type_(rotator_type)
     , metric_type_(index_detail::stored_metric(metric_type))
     , cosine_(metric_type == METRIC_COSINE) {
-    configure(total_bits);
+    configure(total_bits, rotator_type);
     if (num_points == 0 || num_points > buffer::kSearchBufferMaxPointCount) {
         throw std::invalid_argument("IVF point count exceeds the supported ID range");
     }
@@ -238,14 +236,18 @@ IVF::IVF(
     , raw_reranking_(total_bits == 32)
     , seed_(seed)
     , ex_bits_(total_bits == 32 ? 0 : total_bits - 1)
-    , rotator_type_(rotator_type)
     , metric_type_(index_detail::stored_metric(metric_type))
     , cosine_(metric_type == METRIC_COSINE) {
-    configure(total_bits);
+    configure(total_bits, rotator_type);
     rotator_.reset(choose_rotator<float>(dim, rotator_type, padded_dim_, seed));
 }
 
-void IVF::configure(size_t total_bits) {
+RotatorType IVF::rotator_type() const {
+    // A default-constructed index reports the default rotation.
+    return rotator_ != nullptr ? rotator_->type() : RotatorType::FhtBlockRotator;
+}
+
+void IVF::configure(size_t total_bits, RotatorType rotator_type) {
     validate_metric_type(metric_type_);
     if ((total_bits < 1 || total_bits > 9) && total_bits != 32) {
         throw std::invalid_argument("IVF bits must be in [1, 9] or 32 for raw reranking");
@@ -259,7 +261,7 @@ void IVF::configure(size_t total_bits) {
     padded_dim_ = round_up_to_multiple(dim_, 32);
     const size_t max_size = std::numeric_limits<size_t>::max();
     if (num_clusters_ > max_size / sizeof(float) / padded_dim_ ||
-        (rotator_type_ == RotatorType::MatrixRotator &&
+        (rotator_type == RotatorType::MatrixRotator &&
          dim_ > max_size / sizeof(float) / padded_dim_)) {
         throw std::invalid_argument("IVF configuration exceeds addressable storage");
     }
@@ -975,12 +977,8 @@ void IVF::write_file(const char* filename) const {
     header.seed = seed_;
     header.num_points = max_elements_;
 
-    std::vector<uint8_t> rotator(
-        rabitqlib::detail::rotator_blob_bytes(rotator_type_, dim_, padded_dim_)
-    );
-    rabitqlib::detail::encode_rotator_blob(
-        *rotator_, rotator_type_, dim_, seed_, rotator.data()
-    );
+    std::vector<uint8_t> rotator(rabitqlib::detail::rotator_blob_bytes(*rotator_));
+    rabitqlib::detail::encode_rotator_blob(*rotator_, seed_, rotator.data());
     std::array<uint8_t, kParamsBytes> params{};
     put_u64(params.data(), num_clusters_);
     put_u32(params.data() + 8, static_cast<uint32_t>(initializer_type_));
@@ -1130,9 +1128,8 @@ void IVF::load(const char* filename) {
     input.read(reinterpret_cast<char*>(&loaded.dim_), sizeof(size_t));
     input.read(reinterpret_cast<char*>(&loaded.num_clusters_), sizeof(size_t));
     input.read(reinterpret_cast<char*>(&loaded.ex_bits_), sizeof(size_t));
-    input.read(
-        reinterpret_cast<char*>(&loaded.rotator_type_), sizeof(loaded.rotator_type_)
-    );
+    RotatorType rotator_type{};
+    input.read(reinterpret_cast<char*>(&rotator_type), sizeof(rotator_type));
     input.read(reinterpret_cast<char*>(&loaded.metric_type_), sizeof(loaded.metric_type_));
     check_read();
     // Missing routing metadata means a historical file. Its payload layout must
@@ -1170,13 +1167,21 @@ void IVF::load(const char* filename) {
     consume(loaded.num_clusters_, sizeof(size_t));
     consume(loaded.max_elements_, sizeof(PID));
     consume(loaded.max_elements_, loaded.rerank_vector_bytes());
-    if (loaded.rotator_type_ == RotatorType::MatrixRotator) {
-        consume(loaded.dim_, sizeof(float) * loaded.padded_dim_);
-    } else if (loaded.rotator_type_ == RotatorType::FhtKacRotator) {
-        consume(1, loaded.padded_dim_ / 2);
-    } else {
+    // These layouts predate FHT/block rotation.
+    if (rotator_type != RotatorType::MatrixRotator &&
+        rotator_type != RotatorType::FhtKacRotator) {
         throw FormatError("Invalid IVF rotator type");
     }
+    const std::optional<size_t> rotator_bytes = rabitqlib::detail::rotator_body_bytes(
+        *rabitqlib::detail::find_rotator_traits(rotator_type),
+        sizeof(float),
+        loaded.dim_,
+        loaded.padded_dim_
+    );
+    if (!rotator_bytes.has_value()) {
+        throw FormatError("Invalid or truncated IVF index payload");
+    }
+    consume(1, *rotator_bytes);
     if (loaded.initializer_type_ != InitializerType::HNSW) {
         consume(loaded.num_clusters_, sizeof(float) * loaded.padded_dim_);
     }
@@ -1208,7 +1213,7 @@ void IVF::load(const char* filename) {
     }
     try {
         loaded.rotator_ = rotator_impl::make_rotator_for_loading(
-            loaded.dim_, loaded.rotator_type_, loaded.padded_dim_
+            loaded.dim_, rotator_type, loaded.padded_dim_
         );
     } catch (const std::invalid_argument& error) {
         // Dimensions the stored rotation does not support, such as FHT/Kac below 64.
@@ -1363,7 +1368,6 @@ void IVF::read_format2(std::istream& input) {
     }
 
     rabitqlib::detail::DecodedRotator rotator = reader.read_rotator_section();
-    rotator_type_ = rotator.type;
     rotator_ = std::move(rotator.rotator);
 
     const uint32_t routing_kind = routing_section(initializer_type_);

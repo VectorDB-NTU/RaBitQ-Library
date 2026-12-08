@@ -1107,11 +1107,9 @@ TEST_F(HnswFormat2Test, RejectsAnInvalidOrMismatchedRotator) {
         const std::unique_ptr<Rotator<float>> rotator(
             choose_rotator<float>(dim, type, padded_dim, 1)
         );
-        std::string blob(
-            rabitqlib::detail::rotator_blob_bytes(type, dim, padded_dim), '\0'
-        );
+        std::string blob(rabitqlib::detail::rotator_blob_bytes(*rotator), '\0');
         rabitqlib::detail::encode_rotator_blob(
-            *rotator, type, dim, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
+            *rotator, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
         );
         auto damaged = saved;
         damaged.bytes(1) = blob;

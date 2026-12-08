@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "../src/core/rotator_traits.hpp"
 #include "bindings_common.hpp"
 #include "rabitqlib/core/api.hpp"
 #include "rabitqlib/core/detail/fast_scale_table.hpp"
@@ -58,8 +59,8 @@ struct FormatError : std::invalid_argument {
 // rabitqlib.FormatError, owned by the parent module.
 PyObject* quant_format_error_type = nullptr;
 
-// The blob format and both rotation methods share the FHT/Kac limit.
-constexpr size_t kMaxRotatorDim = rotator_impl::FhtKacRotator::kMaxDim;
+// The blob format and every rotation method share the FHT limit.
+constexpr size_t kMaxRotatorDim = rabitqlib::detail::kMaxBlobDim;
 constexpr size_t kMaxTotalBits = 9;
 
 // --- Records and structured dtypes, byte-compatible with the planned C structs -----
@@ -1496,23 +1497,38 @@ class QuantQuery {
 
 // --- Blob format (docs/formats.md) ------------------------------------------------
 
-constexpr std::array<char, 8> kBlobMagic = {'R', 'A', 'B', 'Q', 'B', 'L', 'O', 'B'};
-constexpr size_t kCommonHeaderBytes = 40;
-constexpr uint32_t kRotatorKind = 1;
-constexpr uint32_t kRotatorVersion = 1;
-constexpr size_t kRotatorHeaderBytes = 64;
-constexpr uint32_t kSeedKnown = 1;
-constexpr uint32_t kMethodFhtKac = 1;
-constexpr uint32_t kMethodMatrix = 2;
-constexpr uint32_t kMethodFhtBlock = 3;
-constexpr uint32_t kScalarFloat32 = 1;
-constexpr uint32_t kScalarFloat64 = 2;
+using rabitqlib::detail::get_u32;
+using rabitqlib::detail::get_u64;
+using rabitqlib::detail::kBlobBodyBytesOffset;
+using rabitqlib::detail::kBlobChecksumOffset;
+using rabitqlib::detail::kBlobCommonHeaderBytes;
+using rabitqlib::detail::kBlobFlagsOffset;
+using rabitqlib::detail::kBlobHeaderBytesOffset;
+using rabitqlib::detail::kBlobKindOffset;
+using rabitqlib::detail::kBlobMagic;
+using rabitqlib::detail::kBlobReservedOffset;
+using rabitqlib::detail::kBlobScalarFloat32;
+using rabitqlib::detail::kBlobScalarFloat64;
+using rabitqlib::detail::kBlobSeedKnown;
+using rabitqlib::detail::kBlobVersionOffset;
+using rabitqlib::detail::kRotatorBlobDimOffset;
+using rabitqlib::detail::kRotatorBlobHeaderBytes;
+using rabitqlib::detail::kRotatorBlobKind;
+using rabitqlib::detail::kRotatorBlobMethodOffset;
+using rabitqlib::detail::kRotatorBlobPaddedDimOffset;
+using rabitqlib::detail::kRotatorBlobReservedOffset;
+using rabitqlib::detail::kRotatorBlobScalarOffset;
+using rabitqlib::detail::kRotatorBlobSeedOffset;
+using rabitqlib::detail::kRotatorBlobVersion;
+using rabitqlib::detail::put_u32;
+using rabitqlib::detail::put_u64;
+using rabitqlib::detail::RotatorTraits;
 
 // Checksum of a blob with its crc32 field (offset 32) taken as zero, as zlib.crc32
 // computes it, without copying the blob. The caller has checked that the blob covers
 // the common header. Requires the GIL; zlib.crc32 releases it for large inputs.
 uint32_t blob_checksum(const uint8_t* blob, size_t size) {
-    constexpr size_t kChecksumOffset = 32;
+    constexpr size_t kChecksumOffset = kBlobChecksumOffset;
     constexpr size_t kChecksumEnd = kChecksumOffset + 4;
     const py::object crc32 = py::module_::import("zlib").attr("crc32");
     const auto range = [&](size_t begin, size_t end) {
@@ -1524,34 +1540,6 @@ uint32_t blob_checksum(const uint8_t* blob, size_t size) {
     crc = crc32(py::bytes(std::string(kChecksumEnd - kChecksumOffset, '\0')), crc);
     crc = crc32(range(kChecksumEnd, size), crc);
     return crc.cast<uint32_t>();
-}
-
-void put_u32(uint8_t* out, uint32_t value) {
-    for (size_t i = 0; i < 4; ++i) {
-        out[i] = static_cast<uint8_t>(value >> (8 * i));
-    }
-}
-
-void put_u64(uint8_t* out, uint64_t value) {
-    for (size_t i = 0; i < 8; ++i) {
-        out[i] = static_cast<uint8_t>(value >> (8 * i));
-    }
-}
-
-uint32_t get_u32(const uint8_t* in) {
-    uint32_t value = 0;
-    for (size_t i = 0; i < 4; ++i) {
-        value |= static_cast<uint32_t>(in[i]) << (8 * i);
-    }
-    return value;
-}
-
-uint64_t get_u64(const uint8_t* in) {
-    uint64_t value = 0;
-    for (size_t i = 0; i < 8; ++i) {
-        value |= static_cast<uint64_t>(in[i]) << (8 * i);
-    }
-    return value;
 }
 
 // A contiguous, read-only byte view of any buffer-protocol object, held for one call.
@@ -1588,88 +1576,29 @@ class ByteView {
 
 // --- Rotator --------------------------------------------------------------------
 
-RotatorType rotator_method(const std::string& method) {
-    if (method == "fht_block") {
-        return RotatorType::FhtBlockRotator;
+const RotatorTraits& rotator_method(const std::string& method) {
+    const RotatorTraits* traits = rabitqlib::detail::find_rotator_traits_by_name(method);
+    if (traits == nullptr) {
+        throw std::invalid_argument(
+            "method must be 'fht_block', 'fht_kac' (alias 'fht') or 'matrix'"
+        );
     }
-    if (method == "fht_kac" || method == "fht") {
-        return RotatorType::FhtKacRotator;
-    }
-    if (method == "matrix") {
-        return RotatorType::MatrixRotator;
-    }
-    throw std::invalid_argument(
-        "method must be 'fht_block', 'fht_kac' (alias 'fht') or 'matrix'"
-    );
+    return *traits;
 }
 
-const char* method_name(RotatorType type) {
-    switch (type) {
-        case RotatorType::FhtBlockRotator:
-            return "fht_block";
-        case RotatorType::FhtKacRotator:
-            return "fht_kac";
-        case RotatorType::MatrixRotator:
-            break;
-    }
-    return "matrix";
-}
-
-uint32_t method_id(RotatorType type) {
-    switch (type) {
-        case RotatorType::FhtBlockRotator:
-            return kMethodFhtBlock;
-        case RotatorType::FhtKacRotator:
-            return kMethodFhtKac;
-        case RotatorType::MatrixRotator:
-            break;
-    }
-    return kMethodMatrix;
-}
-
-size_t rotator_body_bytes(RotatorType type, size_t dim, size_t padded_dim) {
-    switch (type) {
-        case RotatorType::FhtBlockRotator:
-            return rotator_impl::FhtBlockRotator::kRounds * (padded_dim / 8);
-        case RotatorType::FhtKacRotator:
-            return padded_dim / 2;
-        case RotatorType::MatrixRotator:
-            break;
-    }
-    return sizeof(float) * dim * padded_dim;
+const RotatorTraits& traits_of(const Rotator<float>& rotator) {
+    return *rabitqlib::detail::find_rotator_traits(rotator.type());
 }
 
 // Python's quant.Rotator: immutable, so copies and threads may share it.
 class QuantRotator {
    private:
     std::shared_ptr<const Rotator<float>> rotator_;
-    RotatorType type_ = RotatorType::FhtBlockRotator;
     size_t dim_ = 0;
     size_t padded_dim_ = 0;
     std::optional<uint32_t> seed_;
 
     QuantRotator() = default;
-
-    static void check_dimensions(RotatorType type, size_t dim, size_t padded_dim) {
-        if (dim == 0 || dim > kMaxRotatorDim) {
-            throw std::invalid_argument(
-                "dim must be in [1, " + std::to_string(kMaxRotatorDim) + "]; got " +
-                std::to_string(dim)
-            );
-        }
-        if (type != RotatorType::MatrixRotator && dim < 64) {
-            throw std::invalid_argument(
-                std::string("dim must be at least 64 for method '") + method_name(type) +
-                "'; got " + std::to_string(dim)
-            );
-        }
-        if (padded_dim % 32 != 0 || padded_dim < dim || padded_dim > kMaxRotatorDim) {
-            throw std::invalid_argument(
-                "padded_dim must be a multiple of 32 in [dim, " +
-                std::to_string(kMaxRotatorDim) + "]; got " + std::to_string(padded_dim)
-            );
-        }
-    }
 
     static size_t checked_padded_dim_argument(const py::object& value) {
         return checked_integer(
@@ -1687,13 +1616,14 @@ class QuantRotator {
         const py::object& padded,
         const py::object& seed
     )
-        : type_(rotator_method(method)), dim_(dim) {
+        : dim_(dim) {
+        const RotatorTraits& traits = rotator_method(method);
         padded_dim_ = padded.is_none() ? (dim == 0 ? 0 : padded_dim(dim))
                                        : checked_padded_dim_argument(padded);
-        check_dimensions(type_, dim_, padded_dim_);
+        rabitqlib::detail::check_rotator_blob_dimensions(traits, dim_, padded_dim_);
         // Saved rotators with larger padding still load: see from_bytes.
         const size_t window = size_t{1} << floor_log2(dim_);
-        if (type_ == RotatorType::FhtKacRotator && padded_dim_ > 2 * window) {
+        if (traits.type == RotatorType::FhtKacRotator && padded_dim_ > 2 * window) {
             throw std::invalid_argument(
                 "padded_dim must be at most " + std::to_string(2 * window) +
                 " for method 'fht_kac' and dim " + std::to_string(dim_) + "; got " +
@@ -1707,14 +1637,14 @@ class QuantRotator {
         py::gil_scoped_release release;
         // A matrix rotation runs a QR factorization; keep the GIL released for it.
         std::unique_ptr<Rotator<float>> created(
-            choose_rotator<float>(dim_, type_, padded_dim_, *seed_)
+            choose_rotator<float>(dim_, traits.type, padded_dim_, *seed_)
         );
         rotator_ = std::move(created);
     }
 
     [[nodiscard]] size_t dim() const { return dim_; }
     [[nodiscard]] size_t padded_dim_value() const { return padded_dim_; }
-    [[nodiscard]] std::string method() const { return method_name(type_); }
+    [[nodiscard]] std::string method() const { return traits_of(*rotator_).method_name; }
     [[nodiscard]] std::optional<uint32_t> seed() const { return seed_; }
 
     [[nodiscard]] py::array rotate(
@@ -1738,7 +1668,7 @@ class QuantRotator {
 
     [[nodiscard]] py::bytes to_bytes() const {
         const size_t body = rotator_->dump_bytes();
-        const size_t size = kRotatorHeaderBytes + body;
+        const size_t size = kRotatorBlobHeaderBytes + body;
         // Written in place: a matrix rotator's body is up to 16 GiB, so no staging copy.
         // Not py::bytes(nullptr, size): it turns a failed allocation into RuntimeError
         // while leaving Python's MemoryError set. Raise that MemoryError instead.
@@ -1749,20 +1679,22 @@ class QuantRotator {
             throw py::error_already_set();
         }
         auto* blob = reinterpret_cast<uint8_t*>(PYBIND11_BYTES_AS_STRING(result.ptr()));
-        std::memset(blob, 0, kRotatorHeaderBytes);
+        std::memset(blob, 0, kRotatorBlobHeaderBytes);
         std::memcpy(blob, kBlobMagic.data(), kBlobMagic.size());
-        put_u32(&blob[8], kRotatorKind);
-        put_u32(&blob[12], kRotatorVersion);
-        put_u32(&blob[16], static_cast<uint32_t>(kRotatorHeaderBytes));
-        put_u32(&blob[20], seed_.has_value() ? kSeedKnown : 0);
-        put_u64(&blob[24], body);
-        put_u32(&blob[40], method_id(type_));
-        put_u32(&blob[44], kScalarFloat32);
-        put_u32(&blob[48], static_cast<uint32_t>(dim_));
-        put_u32(&blob[52], static_cast<uint32_t>(padded_dim_));
-        put_u32(&blob[56], seed_.value_or(0));
-        rotator_->save(reinterpret_cast<char*>(blob + kRotatorHeaderBytes));
-        put_u32(&blob[32], blob_checksum(blob, size));
+        put_u32(&blob[kBlobKindOffset], kRotatorBlobKind);
+        put_u32(&blob[kBlobVersionOffset], kRotatorBlobVersion);
+        put_u32(
+            &blob[kBlobHeaderBytesOffset], static_cast<uint32_t>(kRotatorBlobHeaderBytes)
+        );
+        put_u32(&blob[kBlobFlagsOffset], seed_.has_value() ? kBlobSeedKnown : 0);
+        put_u64(&blob[kBlobBodyBytesOffset], body);
+        put_u32(&blob[kRotatorBlobMethodOffset], traits_of(*rotator_).blob_method);
+        put_u32(&blob[kRotatorBlobScalarOffset], kBlobScalarFloat32);
+        put_u32(&blob[kRotatorBlobDimOffset], static_cast<uint32_t>(dim_));
+        put_u32(&blob[kRotatorBlobPaddedDimOffset], static_cast<uint32_t>(padded_dim_));
+        put_u32(&blob[kRotatorBlobSeedOffset], seed_.value_or(0));
+        rotator_->save(reinterpret_cast<char*>(blob + kRotatorBlobHeaderBytes));
+        put_u32(&blob[kBlobChecksumOffset], blob_checksum(blob, size));
         return result;
     }
 
@@ -1770,84 +1702,87 @@ class QuantRotator {
         const ByteView bytes(data);
         const uint8_t* blob = bytes.data();
         const size_t size = bytes.size();
-        if (size < kCommonHeaderBytes) {
+        if (size < kBlobCommonHeaderBytes) {
             throw FormatError("data is too short for a rabitqlib blob");
         }
         if (std::memcmp(blob, kBlobMagic.data(), kBlobMagic.size()) != 0) {
             throw FormatError("data is not a rabitqlib blob (bad magic)");
         }
-        const uint32_t kind = get_u32(blob + 8);
-        if (kind != kRotatorKind) {
+        const uint32_t kind = get_u32(blob + kBlobKindOffset);
+        if (kind != kRotatorBlobKind) {
             throw FormatError(
                 "data is not a rotator blob; got kind " + std::to_string(kind)
             );
         }
-        const uint32_t version = get_u32(blob + 12);
-        if (version != kRotatorVersion) {
+        const uint32_t version = get_u32(blob + kBlobVersionOffset);
+        if (version != kRotatorBlobVersion) {
             throw FormatError(
                 "data has unsupported rotator format version " + std::to_string(version) +
-                "; this release reads version " + std::to_string(kRotatorVersion)
+                "; this release reads version " + std::to_string(kRotatorBlobVersion)
             );
         }
-        if (get_u32(blob + 16) != kRotatorHeaderBytes) {
+        if (get_u32(blob + kBlobHeaderBytesOffset) != kRotatorBlobHeaderBytes) {
             throw FormatError("data has an invalid header size for rotator version 1");
         }
-        const uint64_t body = get_u64(blob + 24);
-        if (size < kRotatorHeaderBytes || body != size - kRotatorHeaderBytes) {
+        const uint64_t body = get_u64(blob + kBlobBodyBytesOffset);
+        if (size < kRotatorBlobHeaderBytes || body != size - kRotatorBlobHeaderBytes) {
             throw FormatError(
                 "data length does not match its header (truncated or padded)"
             );
         }
-        if (get_u32(blob + 32) != blob_checksum(blob, size)) {
+        if (get_u32(blob + kBlobChecksumOffset) != blob_checksum(blob, size)) {
             throw FormatError("data checksum mismatch (corrupt blob)");
         }
-        const uint32_t flags = get_u32(blob + 20);
-        if ((flags & ~kSeedKnown) != 0) {
+        const uint32_t flags = get_u32(blob + kBlobFlagsOffset);
+        if ((flags & ~kBlobSeedKnown) != 0) {
             throw FormatError("data has unknown flags");
         }
-        if (get_u32(blob + 36) != 0 || get_u32(blob + 60) != 0) {
+        if (get_u32(blob + kBlobReservedOffset) != 0 ||
+            get_u32(blob + kRotatorBlobReservedOffset) != 0) {
             throw FormatError("data has non-zero reserved fields");
         }
-        const uint32_t method = get_u32(blob + 40);
-        if (method != kMethodFhtKac && method != kMethodMatrix &&
-            method != kMethodFhtBlock) {
+        const uint32_t method = get_u32(blob + kRotatorBlobMethodOffset);
+        const RotatorTraits* traits =
+            rabitqlib::detail::find_rotator_traits_by_blob_method(method);
+        if (traits == nullptr) {
             throw FormatError(
                 "data has an unknown rotator method " + std::to_string(method)
             );
         }
-        const uint32_t scalar = get_u32(blob + 44);
-        if (scalar == kScalarFloat64) {
+        const uint32_t scalar = get_u32(blob + kRotatorBlobScalarOffset);
+        if (scalar == kBlobScalarFloat64) {
             throw FormatError("data stores a float64 rotator, which version 1 cannot load");
         }
-        if (scalar != kScalarFloat32) {
+        if (scalar != kBlobScalarFloat32) {
             throw FormatError("data has an unknown scalar type " + std::to_string(scalar));
         }
         QuantRotator result;
-        result.type_ = method == kMethodFhtKac     ? RotatorType::FhtKacRotator
-                       : method == kMethodFhtBlock ? RotatorType::FhtBlockRotator
-                                                   : RotatorType::MatrixRotator;
-        result.dim_ = get_u32(blob + 48);
-        result.padded_dim_ = get_u32(blob + 52);
+        result.dim_ = get_u32(blob + kRotatorBlobDimOffset);
+        result.padded_dim_ = get_u32(blob + kRotatorBlobPaddedDimOffset);
         try {
-            check_dimensions(result.type_, result.dim_, result.padded_dim_);
+            rabitqlib::detail::check_rotator_blob_dimensions(
+                *traits, result.dim_, result.padded_dim_
+            );
         } catch (const std::invalid_argument& error) {
             throw FormatError(
                 std::string("data has invalid rotator dimensions: ") + error.what()
             );
         }
-        const uint32_t seed = get_u32(blob + 56);
-        if ((flags & kSeedKnown) != 0) {
+        const uint32_t seed = get_u32(blob + kRotatorBlobSeedOffset);
+        if ((flags & kBlobSeedKnown) != 0) {
             result.seed_ = seed;
         } else if (seed != 0) {
             throw FormatError("data has a seed without the seed_known flag");
         }
-        if (body != rotator_body_bytes(result.type_, result.dim_, result.padded_dim_)) {
+        if (body != rabitqlib::detail::rotator_body_bytes(
+                        *traits, sizeof(float), result.dim_, result.padded_dim_
+                    )) {
             throw FormatError("data body size does not match the rotator parameters");
         }
         auto rotator = rotator_impl::make_rotator_for_loading(
-            result.dim_, result.type_, result.padded_dim_
+            result.dim_, traits->type, result.padded_dim_
         );
-        rotator->load(reinterpret_cast<const char*>(blob + kRotatorHeaderBytes));
+        rotator->load(reinterpret_cast<const char*>(blob + kRotatorBlobHeaderBytes));
         result.rotator_ = std::move(rotator);
         return result;
     }
