@@ -6,10 +6,5 @@
 rabitqlib/clustering/qgemeans.hpp
 rabitqlib/clustering/qgkmeans.hpp
 rabitqlib/clustering/rabitqkmeans.hpp
-rabitqlib/core/encoder.hpp
-rabitqlib/core/estimator.hpp
-rabitqlib/core/query.hpp
 rabitqlib/core/rotator.hpp
-rabitqlib/fastscan/encoder.hpp
-rabitqlib/index/hnsw/hnsw_quant.hpp
 rabitqlib/index/training.hpp
