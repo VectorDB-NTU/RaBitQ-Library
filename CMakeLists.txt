@@ -241,9 +241,13 @@ endif()
 set(RABITQ_INSTALL_TARGETS rabitq_core rabitq_compile_options)
 if(RABITQ_BUILD_FASTSCAN)
     add_library(rabitq_fastscan STATIC
+        src/fastscan/estimator.cpp
+        src/fastscan/estimator_generic.cpp
         src/fastscan/fastscan_dispatch.cpp
         src/fastscan/fastscan_generic.cpp
-        src/fastscan/estimator_generic.cpp
+        src/fastscan/lut.cpp
+        src/fastscan/pack_codes.cpp
+        src/fastscan/query.cpp
         ${RABITQ_FASTSCAN_ARCH_SOURCES}
     )
     add_library(rabitqlib::fastscan ALIAS rabitq_fastscan)

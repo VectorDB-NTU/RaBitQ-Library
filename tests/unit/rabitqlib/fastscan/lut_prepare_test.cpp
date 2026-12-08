@@ -15,7 +15,10 @@
 #include "rabitqlib/core/detail/simd/space_dispatch.hpp"
 #include "rabitqlib/fastscan/detail/lut.hpp"
 #include "rabitqlib/fastscan/detail/simd.hpp"
+#include "rabitqlib/fastscan/fastscan.hpp"
+#include "rabitqlib/fastscan/highacc_fastscan.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::fastscan {
 namespace {

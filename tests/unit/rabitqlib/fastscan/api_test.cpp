@@ -498,26 +498,20 @@ TEST(FastScanApiTest, DoubleEncodingQueryAndScoringWithNonzeroCentroid) {
             reset.set_g_add(correction);
             reset.reset(values.data(), dim, scratch.data(), metric);
             EXPECT_EQ(reset.g_add(), 0);
-            for (bool hacc : {false, true}) {
-                SplitBatchQuery<double> split(values.data(), dim, 3, metric, hacc);
-                EXPECT_EQ(split.padded_dim(), dim);
-                EXPECT_EQ(split.use_hacc(), hacc);
-                EXPECT_DOUBLE_EQ(split.delta(), 4.0 / (hacc ? 65535 : 255));
-                Lut<double> reused;
-                std::vector<uint16_t> hacc_scratch(dim * 4);
-                reused.reset(values.data(), dim, scratch.data(), hacc_scratch.data(), hacc);
-                const size_t bytes = dim * 4 * (hacc ? 2 : 1);
-                EXPECT_TRUE(std::equal(split.lut(), split.lut() + bytes, reused.lut()));
-                SplitBatchQuery<double> reset_split;
-                reset_split.reset(
-                    values.data(), dim, 3, scratch.data(), hacc_scratch.data(), metric, hacc
-                );
-                EXPECT_EQ(reset_split.delta(), split.delta());
-                EXPECT_EQ(reset_split.g_kbxsumq(), split.g_kbxsumq());
-                EXPECT_TRUE(
-                    std::equal(split.lut(), split.lut() + bytes, reset_split.lut())
-                );
-            }
+        }
+        for (bool hacc : {false, true}) {
+            const Lut<double> built(values.data(), dim, hacc);
+            EXPECT_EQ(built.padded_dim(), dim);
+            EXPECT_EQ(built.use_hacc(), hacc);
+            EXPECT_DOUBLE_EQ(built.delta(), 4.0 / (hacc ? 65535 : 255));
+            Lut<double> reused;
+            std::vector<uint16_t> hacc_scratch(dim * 4);
+            std::vector<double> scratch(dim * 4);
+            reused.reset(values.data(), dim, scratch.data(), hacc_scratch.data(), hacc);
+            const size_t bytes = dim * 4 * (hacc ? 2 : 1);
+            EXPECT_EQ(reused.delta(), built.delta());
+            EXPECT_EQ(reused.sum_vl(), built.sum_vl());
+            EXPECT_TRUE(std::equal(built.lut(), built.lut() + bytes, reused.lut()));
         }
     }
 }

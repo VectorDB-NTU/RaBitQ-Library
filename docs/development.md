@@ -55,7 +55,7 @@ factors estimate L2 distance or inner product.
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
-| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection |
+| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>` (`estimator.cpp`), and the QG batch correction the estimators share (`qg_estimator.hpp`) |
 | `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`) and writing to a temporary file renamed into place on save (`file_replacement.hpp`) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index buffers live in `index/detail/` |
@@ -573,8 +573,8 @@ code whose error message users compare across runs.
 ### Reuse numerical helpers without changing contracts
 
 Share an existing calculation in its owning module rather than copying it into
-each caller or ISA backend. QG batch correction lives in
-`fastscan/detail/qg_estimator.hpp`; callers explicitly select the accumulator
+each caller or ISA backend. QG batch correction lives in the private
+`src/fastscan/qg_estimator.hpp`; callers explicitly select the accumulator
 compatible with the prepared LUT. Scalar word-interleaved binary query scoring
 (`detail::ip_x0_q_impl`, used only by deprecated helpers) is compiled once in
 `src/utils/warmup_space.cpp`; its layout is distinct from the 512-coordinate warmup
@@ -1269,7 +1269,12 @@ compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix
 `core/query.hpp` declares the compiled members of `SplitSingleQuery<float>` as explicit
 specializations, whose primary definitions only reject; `core/rotator.hpp` declares the
 members of `MatrixRotator<T>`, explicitly instantiated for float and double; `tests/core_consumer/template_types.cpp` and the
-`CoreTemplateTypeSets.*` tests check both).
+`CoreTemplateTypeSets.*` tests check both). FastScan follows the same rule:
+`Lut<T>` and `BatchQuery<T>` (float and double) and `SplitBatchQuery<float>` are
+explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut` and
+`qg_batch_estdist` declare explicit specializations, and
+`tests/core_consumer/fastscan_template_types.cpp` with the `FastScanTemplateTypeSets.*`
+tests check them.
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
 no assembler is required. Keep the FFHT attribution comment in the intrinsics

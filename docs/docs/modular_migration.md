@@ -145,11 +145,13 @@ Internal headers have explicit ownership:
 | Quantization implementation | `core/detail/` |
 | Eigen aliases used by numerical implementations | `core/detail/eigen.hpp` |
 | Core SIMD declarations | `core/detail/simd/` |
-| FastScan SIMD declarations and LUT implementation | `fastscan/detail/` |
+| FastScan SIMD declarations and the `Lut` class declaration | `fastscan/detail/` |
+| FastScan LUT, query and code-packing implementations (compiled since 0.10) | `src/fastscan/` |
 | FastScan batch-encoder adapter | `fastscan/detail/encoder.hpp` |
 | HNSW-RaBitQ dispatch, search buffers, visited sets and shared scheduling | `index/detail/` |
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |
+| QG batch correction shared by the FastScan backends (private since 0.10) | `src/fastscan/qg_estimator.hpp` |
 
 The old `simd/*` public paths, `fastscan/{simd,estimator_dispatch,lut}.hpp`,
 `quantization/rabitq_impl.hpp` and index-specific `utils/{buffer,hashset,visited_*}.hpp`

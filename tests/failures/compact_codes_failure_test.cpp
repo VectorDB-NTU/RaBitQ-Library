@@ -10,6 +10,7 @@
 #include <limits>
 #include <new>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
@@ -18,6 +19,7 @@
 #ifdef RABITQ_TEST_FASTSCAN
 #include "rabitqlib/fastscan/data_layout.hpp"
 #include "rabitqlib/fastscan/detail/encoder.hpp"
+#include "rabitqlib/fastscan/detail/lut.hpp"
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #endif
@@ -384,6 +386,190 @@ TEST(SplitBatchQueryAllocation, InitialPreparationAndGrowthFailurePreserveState)
         EXPECT_EQ(query.padded_dim(), 128U);
         EXPECT_EQ(query.g_add(), 0);
         EXPECT_EQ(query.g_error(), 0);
+    }
+}
+
+// Every observable field of a prepared query, including its LUT bytes.
+struct QueryState {
+    size_t padded_dim = 0;
+    bool use_hacc = false;
+    double delta = 0;
+    double sum_vl = 0;
+    double g_k1xsumq = 0;
+    double g_kbxsumq = 0;
+    double g_add = 0;
+    double g_error = 0;
+    const void* rotated_query = nullptr;
+    std::vector<uint8_t> bytes;
+
+    bool operator==(const QueryState& other) const {
+        return padded_dim == other.padded_dim && use_hacc == other.use_hacc &&
+               delta == other.delta && sum_vl == other.sum_vl &&
+               g_k1xsumq == other.g_k1xsumq && g_kbxsumq == other.g_kbxsumq &&
+               g_add == other.g_add && g_error == other.g_error &&
+               rotated_query == other.rotated_query && bytes == other.bytes;
+    }
+};
+
+template <typename T>
+QueryState state_of(const rabitqlib::Lut<T>& lut) {
+    QueryState state;
+    state.padded_dim = lut.padded_dim();
+    state.use_hacc = lut.use_hacc();
+    state.delta = lut.delta();
+    state.sum_vl = lut.sum_vl();
+    const size_t bytes = lut.padded_dim() * 4 * (lut.use_hacc() ? 2 : 1);
+    state.bytes.assign(lut.lut(), lut.lut() + bytes);
+    return state;
+}
+
+template <typename T>
+QueryState state_of(const rabitqlib::BatchQuery<T>& query) {
+    QueryState state;
+    state.padded_dim = query.padded_dim();
+    state.delta = query.delta();
+    state.sum_vl = query.sum_vl_lut();
+    state.g_k1xsumq = query.g_k1xsumq();
+    state.g_add = query.g_add();
+    state.bytes.assign(query.lut(), query.lut() + query.padded_dim() * 4);
+    return state;
+}
+
+QueryState state_of(const rabitqlib::SplitBatchQuery<float>& query) {
+    QueryState state;
+    state.padded_dim = query.padded_dim();
+    state.use_hacc = query.use_hacc();
+    state.delta = query.delta();
+    state.sum_vl = query.sum_vl_lut();
+    state.g_k1xsumq = query.g_k1xsumq();
+    state.g_kbxsumq = query.g_kbxsumq();
+    state.g_add = query.g_add();
+    state.g_error = query.g_error();
+    state.rotated_query = query.rotated_query();
+    const size_t bytes = query.padded_dim() * 4 * (query.use_hacc() ? 2 : 1);
+    state.bytes.assign(query.lut(), query.lut() + bytes);
+    return state;
+}
+
+// Query values with both signs, so the LUT minimum and sum_vl are nonzero.
+template <typename T>
+std::vector<T> mixed_values(size_t dim, T scale) {
+    std::vector<T> values(dim);
+    for (size_t i = 0; i < dim; ++i) {
+        values[i] = scale * static_cast<T>(i % 3 == 0 ? -0.5 : 0.25 + 0.01 * (i % 7));
+    }
+    return values;
+}
+
+// The failed copy assignment below fails the first allocation. libstdc++ allocates
+// before freeing in vector copy assignment, so only the libc++ (macOS) and MSVC
+// (Windows) jobs would catch a copy assignment that writes the table in place.
+// prepare(small, large) gives two default-constructed queries distinct states through
+// reset and set_g_add only, so the expected states never pass through a copy or move:
+// the large one uses another dimension and metric, HACC where the class has it, and a
+// nonzero centroid correction.
+template <typename Query, typename Prepare>
+void check_copies(Prepare prepare) {
+#if RABITQ_USE_OPENMP
+    (void)omp_get_max_threads();
+#endif
+    for (bool fail : {true, false}) {
+        Query target;
+        Query source;
+        prepare(target, source);
+        const QueryState before = state_of(target);
+        const QueryState expected = state_of(source);
+        ASSERT_FALSE(before == expected);
+        failure_at = fail ? 0 : std::numeric_limits<size_t>::max();
+        allocation_count = 0;
+        bool caught = false;
+        watching = true;
+        try {
+            target = source;
+        } catch (const std::bad_alloc&) { caught = true; }
+        watching = false;
+        failure_at = std::numeric_limits<size_t>::max();
+        EXPECT_EQ(caught, fail);
+        EXPECT_TRUE(state_of(target) == (fail ? before : expected));
+        EXPECT_TRUE(state_of(source) == expected);
+    }
+    // Copy and move construction and move assignment carry every field as well.
+    Query target;
+    Query source;
+    prepare(target, source);
+    const QueryState expected = state_of(source);
+    Query copied(source);
+    EXPECT_TRUE(state_of(copied) == expected);
+    Query moved(std::move(copied));
+    EXPECT_TRUE(state_of(moved) == expected);
+    target = std::move(moved);
+    EXPECT_TRUE(state_of(target) == expected);
+}
+
+template <typename T>
+void check_lut_and_batch_query_copies() {
+    static const auto small = mixed_values<T>(32, T{1});
+    static const auto large = mixed_values<T>(128, T{3});
+    static std::vector<T> scratch(128 * 4);
+    static std::vector<uint16_t> scratch_u16(128 * 4);
+    check_copies<rabitqlib::Lut<T>>([](auto& a, auto& b) {
+        a.reset(small.data(), 32, scratch.data());
+        b.reset(large.data(), 128, scratch.data(), scratch_u16.data(), true);
+    });
+    check_copies<rabitqlib::BatchQuery<T>>([](auto& a, auto& b) {
+        a.reset(small.data(), 32, scratch.data());
+        b.reset(large.data(), 128, scratch.data(), rabitqlib::METRIC_IP);
+        a.set_g_add(T{3});
+        b.set_g_add(T{2});
+    });
+}
+
+TEST(FastScanQueryAllocation, CopiesCarryEveryFieldAndFailedAssignmentKeepsTheQuery) {
+    check_lut_and_batch_query_copies<float>();
+    check_lut_and_batch_query_copies<double>();
+    static const auto small = mixed_values<float>(32, 1.0F);
+    static const auto large = mixed_values<float>(128, 3.0F);
+    static std::vector<float> scratch(128 * 4);
+    static std::vector<uint16_t> scratch_u16(128 * 4);
+    check_copies<rabitqlib::SplitBatchQuery<float>>([](auto& a, auto& b) {
+        a.reset(small.data(), 32, 3, scratch.data(), nullptr, rabitqlib::METRIC_L2, false);
+        b.reset(
+            large.data(), 128, 8, scratch.data(), scratch_u16.data(), rabitqlib::METRIC_IP
+        );
+        a.set_g_add(3);
+        b.set_g_add(5, 4);
+    });
+}
+
+// The metric is not observable through accessors: set_g_add after a copy or move must
+// follow the source's metric (IP subtracts 1 or uses the inner product; L2 does not).
+TEST(FastScanQueryAllocation, CopiesAndMovesKeepTheMetric) {
+    std::vector<float> values(64, 0.5F);
+    rabitqlib::BatchQuery<float> ip(values.data(), 64, rabitqlib::METRIC_IP);
+    rabitqlib::BatchQuery<float> l2(values.data(), 64);
+    rabitqlib::BatchQuery<float> copied(ip);
+    rabitqlib::BatchQuery<float> assigned = l2;
+    assigned = ip;
+    rabitqlib::BatchQuery<float> moved(std::move(copied));
+    rabitqlib::BatchQuery<float> move_assigned = l2;
+    move_assigned = rabitqlib::BatchQuery<float>(ip);
+    for (auto* query : {&assigned, &moved, &move_assigned}) {
+        query->set_g_add(3);
+        EXPECT_EQ(query->g_add(), 2);
+    }
+
+    rabitqlib::SplitBatchQuery<float> split_ip(values.data(), 64, 3, rabitqlib::METRIC_IP);
+    rabitqlib::SplitBatchQuery<float> split_l2(values.data(), 64, 3);
+    rabitqlib::SplitBatchQuery<float> split_copied(split_ip);
+    rabitqlib::SplitBatchQuery<float> split_assigned = split_l2;
+    split_assigned = split_ip;
+    rabitqlib::SplitBatchQuery<float> split_moved(std::move(split_copied));
+    rabitqlib::SplitBatchQuery<float> split_move_assigned = split_l2;
+    split_move_assigned = rabitqlib::SplitBatchQuery<float>(split_ip);
+    for (auto* query : {&split_assigned, &split_moved, &split_move_assigned}) {
+        query->set_g_add(3, 2);
+        EXPECT_EQ(query->g_add(), -2);
+        EXPECT_EQ(query->g_error(), 3);
     }
 }
 
