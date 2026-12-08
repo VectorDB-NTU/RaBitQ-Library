@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "rabitqlib/core/encoder.hpp"
@@ -16,12 +17,37 @@ namespace rabitqlib {
 
 // Before 0.10 these members were defined in core/query.hpp; the bodies are unchanged.
 
+// The moves are the memberwise defaults, written out: MSVC does not emit an explicit
+// specialization that is defaulted outside the class.
 template <>
-SplitSingleQuery<float>::SplitSingleQuery(SplitSingleQuery&&) noexcept = default;
+SplitSingleQuery<float>::SplitSingleQuery(SplitSingleQuery&& other) noexcept
+    : rotated_query_(other.rotated_query_)
+    , query_bin_(std::move(other.query_bin_))
+    , G_add_(other.G_add_)
+    , G_k1xSumq_(other.G_k1xSumq_)
+    , G_kbaseSumq_(other.G_kbaseSumq_)
+    , G_kbxSumq_(other.G_kbxSumq_)
+    , G_error_(other.G_error_)
+    , delta_(other.delta_)
+    , vl_(other.vl_)
+    , metric_type_(other.metric_type_) {}
 
 template <>
-SplitSingleQuery<float>& SplitSingleQuery<float>::operator=(SplitSingleQuery&&) noexcept =
-    default;
+SplitSingleQuery<float>& SplitSingleQuery<float>::operator=(
+    SplitSingleQuery&& other
+) noexcept {
+    rotated_query_ = other.rotated_query_;
+    query_bin_ = std::move(other.query_bin_);
+    G_add_ = other.G_add_;
+    G_k1xSumq_ = other.G_k1xSumq_;
+    G_kbaseSumq_ = other.G_kbaseSumq_;
+    G_kbxSumq_ = other.G_kbxSumq_;
+    G_error_ = other.G_error_;
+    delta_ = other.delta_;
+    vl_ = other.vl_;
+    metric_type_ = other.metric_type_;
+    return *this;
+}
 
 template <>
 SplitSingleQuery<float>& SplitSingleQuery<float>::operator=(const SplitSingleQuery& other) {

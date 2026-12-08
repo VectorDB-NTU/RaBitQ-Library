@@ -747,6 +747,10 @@ TEST(XyQuantizationTest, SplitSingleQueryCopiesAndMovesAllState) {
     SplitSingleQuery<float> moved_from(source);
     SplitSingleQuery<float> move_constructed(std::move(moved_from));
     expect_same(move_constructed);
+    for (auto* moved : {&move_assigned, &move_constructed}) {
+        moved->set_g_add(2.0F, 0.75F);  // the metric moved too: IP
+        EXPECT_EQ(moved->g_add(), -0.75F);
+    }
 }
 
 TEST(XyQuantizationTest, SplitSingleQueryRejectsInvalidBitWidths) {
