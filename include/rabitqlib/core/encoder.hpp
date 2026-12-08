@@ -2,15 +2,45 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
-#include "rabitqlib/core/data_layout.hpp"
-#include "rabitqlib/core/detail/eigen.hpp"
-#include "rabitqlib/core/detail/rabitq_impl.hpp"
+#include "rabitqlib/core/data_layout.hpp"         // IWYU pragma: export (record maps)
+#include "rabitqlib/core/detail/rabitq_impl.hpp"  // IWYU pragma: export
+#include "rabitqlib/core/detail/unsupported_type.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/types.hpp"  // IWYU pragma: export
 
+// The encoder and reconstruction templates below are compiled once, in
+// src/core/encoder.cpp, so that consumer files compiled with other ISA flags do not
+// emit their own copies. They accept float and double data and, where the code
+// element type is a parameter, uint8_t, uint16_t, uint32_t and int codes;
+// quantize_compact_one_bit writes uint8_t, uint16_t, uint32_t or uint64_t words.
+// Each accepted combination is an explicit specialization; the primary templates
+// only reject other types.
+
 namespace rabitqlib::quant {
+
+// Explicit-specialization lists, undefined at the end of this header.
+// clang-format off
+#define RABITQ_ENCODER_DATA_TYPES(X) X(float) X(double)
+#define RABITQ_ENCODER_CODE_TYPES(X) \
+    X(float, uint8_t)                \
+    X(float, uint16_t)               \
+    X(float, uint32_t)               \
+    X(float, int)                    \
+    X(double, uint8_t)               \
+    X(double, uint16_t)              \
+    X(double, uint32_t)              \
+    X(double, int)
+#define RABITQ_ENCODER_WORD_TYPES(X) \
+    X(float, uint8_t)                \
+    X(float, uint16_t)               \
+    X(float, uint32_t)               \
+    X(float, uint64_t)               \
+    X(double, uint8_t)               \
+    X(double, uint16_t)              \
+    X(double, uint32_t)              \
+    X(double, uint64_t)
+// clang-format on
 
 // Prepare a constant rescaling factor for total_bits > 1. The one-bit path
 // needs no extra-code scaling and leaves the default configuration unchanged.
@@ -20,105 +50,83 @@ namespace rabitqlib::quant {
 // or math libraries (in the last bits). Compiled in src/core/encoder.cpp.
 RabitqConfig faster_config(size_t dim, size_t total_bits);
 
+// Write the sign code and three factors of data - centroid to bin_data, laid out as
+// BinDataMap<T>.
 template <typename T>
-inline void quantize_compact_one_bit(
-    const T* data,
-    const T* centroid,
-    size_t padded_dim,
-    char* bin_data,
-    MetricType metric_type = METRIC_L2
-) {
-    BinDataMap<T> cur_bin_data(bin_data, padded_dim);
-    T f_add;
-    T f_rescale;
-    T f_error;
-
-    rabitq_impl::one_bit::one_bit_compact_code_to_bytes<T, uint64_t>(
-        data,
-        centroid,
-        padded_dim,
-        cur_bin_data.bin_code(),
-        f_add,
-        f_rescale,
-        f_error,
-        metric_type
+void quantize_compact_one_bit(const T*, const T*, size_t, char*, MetricType = METRIC_L2) {
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T>,
+        "quantize_compact_one_bit supports only float and double"
     );
-    cur_bin_data.f_add() = f_add;
-    cur_bin_data.f_rescale() = f_rescale;
-    cur_bin_data.f_error() = f_error;
 }
 
+#define RABITQ_ENCODER_DECLARE(T) \
+    template <>                   \
+    void quantize_compact_one_bit<T>(const T*, const T*, size_t, char*, MetricType);
+RABITQ_ENCODER_DATA_TYPES(RABITQ_ENCODER_DECLARE)
+#undef RABITQ_ENCODER_DECLARE
+
+// Write the packed sign code to padded_dim / 8 bytes of compact_code, which points
+// to uint8_t, uint16_t, uint32_t or uint64_t words: the first coordinate uses the
+// highest used bit of each word, in native byte order. The centroid-free overload
+// uses a zero centroid.
 template <typename T, typename CodePointer>
-inline void quantize_compact_one_bit(
-    const T* data,
-    const T* centroid,
-    size_t padded_dim,
-    CodePointer compact_code,
-    T& f_add,
-    T& f_rescale,
-    T& f_error,
-    MetricType metric_type = METRIC_L2
+void quantize_compact_one_bit(
+    const T*, const T*, size_t, CodePointer, T&, T&, T&, MetricType = METRIC_L2
 ) {
-    rabitq_impl::one_bit::one_bit_compact_code(
-        data, centroid, padded_dim, compact_code, f_add, f_rescale, f_error, metric_type
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, CodePointer>,
+        "quantize_compact_one_bit supports only float or double with uint8_t*, "
+        "uint16_t*, uint32_t* or uint64_t* codes"
     );
 }
 
 template <typename T, typename CodePointer>
-inline void quantize_compact_one_bit(
-    const T* data,
-    size_t padded_dim,
-    CodePointer compact_code,
-    T& f_add,
-    T& f_rescale,
-    T& f_error,
-    MetricType metric_type = METRIC_L2
+void quantize_compact_one_bit(
+    const T*, size_t, CodePointer, T&, T&, T&, MetricType = METRIC_L2
 ) {
-    std::vector<T> centroid(padded_dim, 0);
-    rabitq_impl::one_bit::one_bit_compact_code(
-        data,
-        centroid.data(),
-        padded_dim,
-        compact_code,
-        f_add,
-        f_rescale,
-        f_error,
-        metric_type
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, CodePointer>,
+        "quantize_compact_one_bit supports only float or double with uint8_t*, "
+        "uint16_t*, uint32_t* or uint64_t* codes"
     );
 }
 
+#define RABITQ_ENCODER_DECLARE(T, TP)                           \
+    template <>                                                 \
+    void quantize_compact_one_bit<T, TP*>(                      \
+        const T*, const T*, size_t, TP*, T&, T&, T&, MetricType \
+    );                                                          \
+    template <>                                                 \
+    void quantize_compact_one_bit<T, TP*>(const T*, size_t, TP*, T&, T&, T&, MetricType);
+RABITQ_ENCODER_WORD_TYPES(RABITQ_ENCODER_DECLARE)
+#undef RABITQ_ENCODER_DECLARE
+
+// Write the packed extra-bit code and its two factors of data - centroid to ex_data,
+// laid out as ExDataMap<T>; the extra-bit error factor is not stored.
 template <typename T>
-inline void quantize_compact_ex_bits(
-    const T* data,
-    const T* centroid,
-    size_t padded_dim,
-    size_t ex_bits,
-    char* ex_data,
-    MetricType metric_type = METRIC_L2,
-    RabitqConfig config = RabitqConfig()
+void quantize_compact_ex_bits(
+    const T*,
+    const T*,
+    size_t,
+    size_t,
+    char*,
+    MetricType = METRIC_L2,
+    RabitqConfig = RabitqConfig()
 ) {
-    ExDataMap<T> cur_ex_data(ex_data, padded_dim, ex_bits);
-
-    // The ex-code error factor is not stored.
-    T f_add_ex;
-    T f_rescale_ex;
-    T f_error_ex;
-
-    rabitq_impl::ex_bits::ex_bits_compact_code(
-        data,
-        centroid,
-        padded_dim,
-        ex_bits,
-        cur_ex_data.ex_code(),
-        f_add_ex,
-        f_rescale_ex,
-        f_error_ex,
-        metric_type,
-        config.t_const
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T>,
+        "quantize_compact_ex_bits supports only float and double"
     );
-    cur_ex_data.f_add_ex() = f_add_ex;
-    cur_ex_data.f_rescale_ex() = f_rescale_ex;
 }
+
+#define RABITQ_ENCODER_DECLARE(T)                                           \
+    template <>                                                             \
+    void quantize_compact_ex_bits<T>(                                       \
+        const T*, const T*, size_t, size_t, char*, MetricType, RabitqConfig \
+    );
+RABITQ_ENCODER_DATA_TYPES(RABITQ_ENCODER_DECLARE)
+#undef RABITQ_ENCODER_DECLARE
 
 // The per-vector encoders assume finite inputs; callers validate once per batch
 // (see utils/input_checks.hpp) because quantization converts floats to integers.
@@ -146,130 +154,141 @@ void quantize_xy_single(
     RabitqConfig config = RabitqConfig()
 );
 
+// Write the unpacked total_bits code of data - centroid (a zero centroid when it is
+// omitted) and its three factors. TP must hold total_bits bits.
 template <typename T, typename TP>
-inline void quantize_full_single(
-    const T* data,
-    size_t dim,
-    size_t total_bits,
-    TP* total_code,
-    T& f_add,
-    T& f_rescale,
-    T& f_error,
-    MetricType metric_type = METRIC_L2,
-    RabitqConfig config = RabitqConfig()
+void quantize_full_single(
+    const T*,
+    size_t,
+    size_t,
+    TP*,
+    T&,
+    T&,
+    T&,
+    MetricType = METRIC_L2,
+    RabitqConfig = RabitqConfig()
 ) {
-    std::vector<T> centroid(dim, 0);
-    rabitq_impl::total_bits::rabitq_full_impl<T, TP>(
-        data,
-        centroid.data(),
-        dim,
-        total_bits,
-        total_code,
-        f_add,
-        f_rescale,
-        f_error,
-        metric_type,
-        config.t_const
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, TP>,
+        "quantize_full_single supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or int codes"
     );
 }
 
 template <typename T, typename TP>
-inline void quantize_full_single(
-    const T* data,
-    const T* centroid,
-    size_t dim,
-    size_t total_bits,
-    TP* total_code,
-    T& f_add,
-    T& f_rescale,
-    T& f_error,
-    MetricType metric_type = METRIC_L2,
-    RabitqConfig config = RabitqConfig()
+void quantize_full_single(
+    const T*,
+    const T*,
+    size_t,
+    size_t,
+    TP*,
+    T&,
+    T&,
+    T&,
+    MetricType = METRIC_L2,
+    RabitqConfig = RabitqConfig()
 ) {
-    rabitq_impl::total_bits::rabitq_full_impl<T, TP>(
-        data,
-        centroid,
-        dim,
-        total_bits,
-        total_code,
-        f_add,
-        f_rescale,
-        f_error,
-        metric_type,
-        config.t_const
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, TP>,
+        "quantize_full_single supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or int codes"
+    );
+}
+
+#define RABITQ_ENCODER_DECLARE(T, TP)                                                 \
+    template <>                                                                       \
+    void quantize_full_single<T, TP>(                                                 \
+        const T*, size_t, size_t, TP*, T&, T&, T&, MetricType, RabitqConfig           \
+    );                                                                                \
+    template <>                                                                       \
+    void quantize_full_single<T, TP>(                                                 \
+        const T*, const T*, size_t, size_t, TP*, T&, T&, T&, MetricType, RabitqConfig \
+    );
+RABITQ_ENCODER_CODE_TYPES(RABITQ_ENCODER_DECLARE)
+#undef RABITQ_ENCODER_DECLARE
+
+// Write the unpacked total_bits scalar code of data - centroid (a zero centroid when
+// it is omitted) with its scale delta and offset vl. TP is not checked against
+// total_bits.
+template <typename T, typename TP>
+void quantize_scalar(
+    const T*,
+    size_t,
+    size_t,
+    TP*,
+    T&,
+    T&,
+    RabitqConfig = RabitqConfig(),
+    ScalarQuantizerType = ScalarQuantizerType::RECONSTRUCTION
+) {
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, TP>,
+        "quantize_scalar supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or int codes"
     );
 }
 
 template <typename T, typename TP>
-inline void quantize_scalar(
-    const T* data,
-    size_t dim,
-    size_t total_bits,
-    TP* total_code,
-    T& delta,
-    T& vl,
-    RabitqConfig config = RabitqConfig(),
-    ScalarQuantizerType scalar_quantizer_type = ScalarQuantizerType::RECONSTRUCTION
+void quantize_scalar(
+    const T*, const T*, size_t, size_t, TP*, T&, T&, RabitqConfig = RabitqConfig()
 ) {
-    std::vector<T> centroid(dim, 0);
-    rabitq_impl::total_bits::rabitq_scalar_impl<T, TP>(
-        data,
-        centroid.data(),
-        dim,
-        total_bits,
-        total_code,
-        delta,
-        vl,
-        config.t_const,
-        scalar_quantizer_type
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, TP>,
+        "quantize_scalar supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or int codes"
     );
 }
 
+#define RABITQ_ENCODER_DECLARE(T, TP)                                            \
+    template <>                                                                  \
+    void quantize_scalar<T, TP>(                                                 \
+        const T*, size_t, size_t, TP*, T&, T&, RabitqConfig, ScalarQuantizerType \
+    );                                                                           \
+    template <>                                                                  \
+    void quantize_scalar<T, TP>(                                                 \
+        const T*, const T*, size_t, size_t, TP*, T&, T&, RabitqConfig            \
+    );
+RABITQ_ENCODER_CODE_TYPES(RABITQ_ENCODER_DECLARE)
+#undef RABITQ_ENCODER_DECLARE
+
+// results[i] = quantized_vec[i] * delta + vl, the inverse of quantize_scalar.
 template <typename T, typename TP>
-inline void quantize_scalar(
-    const T* data,
-    const T* centroid,
-    size_t dim,
-    size_t total_bits,
-    TP* total_code,
-    T& delta,
-    T& vl,
-    RabitqConfig config = RabitqConfig()
-) {
-    rabitq_impl::total_bits::rabitq_scalar_impl<T, TP>(
-        data, centroid, dim, total_bits, total_code, delta, vl, config.t_const
+void reconstruct_vec(const TP*, T, T, size_t, T*) {
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, TP>,
+        "reconstruct_vec supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or int codes"
     );
 }
 
+// results[i] = centroid[i] + s * (quantized_vec[i] - (2^bits - 1) / 2), where s is
+// -f_rescale / 2 for METRIC_L2 and -f_rescale otherwise.
 template <typename T, typename TP>
-inline void reconstruct_vec(
-    const TP* quantized_vec, T delta, T vl, size_t dim, T* results
+void reconstruct_full_vec(
+    const TP*, const T*, size_t, size_t, T, T*, MetricType = METRIC_L2
 ) {
-    const auto cols = static_cast<Eigen::Index>(dim);
-    RowMajorArrayMap<T> result_arr(results, 1, cols);
-    result_arr =
-        (ConstRowMajorArrayMap<TP>(quantized_vec, 1, cols).template cast<T>() * delta) + vl;
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T, TP>,
+        "reconstruct_full_vec supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or int codes"
+    );
 }
 
-template <typename T, typename TP>
-inline void reconstruct_full_vec(
-    const TP* quantized_vec,
-    const T* centroid,
-    size_t dim,
-    size_t bits,
-    T f_rescale,
-    T* results,
-    MetricType metric_type = METRIC_L2
-) {
-    const T code_center = -static_cast<T>((static_cast<size_t>(1) << bits) - 1) / 2;
-    const T scale = metric_type == METRIC_L2 ? -f_rescale / 2 : -f_rescale;
-    const auto cols = static_cast<Eigen::Index>(dim);
-    RowMajorArrayMap<T> result_arr(results, 1, cols);
-    result_arr =
-        ConstRowMajorArrayMap<T>(centroid, 1, cols) +
-        scale * (ConstRowMajorArrayMap<TP>(quantized_vec, 1, cols).template cast<T>() +
-                 code_center);
-}
+// NOLINTBEGIN(bugprone-macro-parentheses): T* is a parameter type, not a product.
+#define RABITQ_ENCODER_DECLARE(T, TP)                          \
+    template <>                                                \
+    void reconstruct_vec<T, TP>(const TP*, T, T, size_t, T*);  \
+    template <>                                                \
+    void reconstruct_full_vec<T, TP>(                          \
+        const TP*, const T*, size_t, size_t, T, T*, MetricType \
+    );
+RABITQ_ENCODER_CODE_TYPES(RABITQ_ENCODER_DECLARE)
+#undef RABITQ_ENCODER_DECLARE
+// NOLINTEND(bugprone-macro-parentheses)
+
+#undef RABITQ_ENCODER_WORD_TYPES
+#undef RABITQ_ENCODER_CODE_TYPES
+#undef RABITQ_ENCODER_DATA_TYPES
 
 namespace detail {
 template <typename T>

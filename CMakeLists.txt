@@ -89,6 +89,7 @@ set(RABITQ_CORE_SOURCES
     src/core/fast_scale_table.cpp
     src/core/pack_excode.cpp
     src/core/provisional.cpp
+    src/core/query.cpp
     src/core/rabitq_impl.cpp
     src/core/random_matrix.cpp
     src/utils/cpu_features.cpp

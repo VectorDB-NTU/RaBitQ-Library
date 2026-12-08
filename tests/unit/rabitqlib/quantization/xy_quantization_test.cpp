@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -696,6 +697,60 @@ TEST(XyQuantizationTest, CombinedBitsBeyondCapThrows) {
         split_code(data, centroid, kDim, /*base_bits=*/8, /*ex_bits=*/8);
     };
     EXPECT_THROW(call_with_bad_bits(), std::invalid_argument);
+}
+
+// Copies and moves carry the codes, the borrowed query, every correction and the
+// metric that set_g_add uses.
+TEST(XyQuantizationTest, SplitSingleQueryCopiesAndMovesAllState) {
+    constexpr size_t kDim = 64;
+    constexpr size_t kWords = (kDim + 63) / 64 * SplitSingleQuery<float>::kNumBits;
+    std::mt19937 gen(3);
+    std::vector<float> query = random_vec(kDim, gen);
+    std::vector<float> other_query = random_vec(kDim, gen);
+    SplitSingleQuery<float> source(
+        query.data(), kDim, 3, quant::RabitqConfig(), METRIC_IP, /*base_bits=*/2
+    );
+    source.set_g_add(1.5F, 0.25F);
+    const auto expect_same = [&](const SplitSingleQuery<float>& prepared) {
+        EXPECT_EQ(prepared.rotated_query(), source.rotated_query());
+        EXPECT_TRUE(
+            std::equal(
+                prepared.query_bin(), prepared.query_bin() + kWords, source.query_bin()
+            )
+        );
+        EXPECT_EQ(prepared.delta(), source.delta());
+        EXPECT_EQ(prepared.vl(), source.vl());
+        EXPECT_EQ(prepared.g_k1xsumq(), source.g_k1xsumq());
+        EXPECT_EQ(prepared.g_kbase_sumq(), source.g_kbase_sumq());
+        EXPECT_EQ(prepared.g_kbxsumq(), source.g_kbxsumq());
+        EXPECT_EQ(prepared.g_add(), source.g_add());
+        EXPECT_EQ(prepared.g_error(), source.g_error());
+    };
+
+    // The targets start as L2 queries of another vector with base_bits 1.
+    SplitSingleQuery<float> copied(other_query.data(), kDim, 0, quant::RabitqConfig());
+    ASSERT_NE(copied.delta(), source.delta());
+    ASSERT_NE(copied.g_kbase_sumq(), source.g_kbase_sumq());
+    copied = source;
+    expect_same(copied);
+    copied.set_g_add(2.0F, 0.75F);  // IP: g_add is -query_centroid_ip
+    EXPECT_EQ(copied.g_add(), -0.75F);
+    EXPECT_EQ(copied.g_error(), 2.0F);
+
+    SplitSingleQuery<float> move_assigned(
+        other_query.data(), kDim, 0, quant::RabitqConfig()
+    );
+    SplitSingleQuery<float> temporary(source);
+    expect_same(temporary);
+    move_assigned = std::move(temporary);
+    expect_same(move_assigned);
+    SplitSingleQuery<float> moved_from(source);
+    SplitSingleQuery<float> move_constructed(std::move(moved_from));
+    expect_same(move_constructed);
+    for (auto* moved : {&move_assigned, &move_constructed}) {
+        moved->set_g_add(2.0F, 0.75F);  // the metric moved too: IP
+        EXPECT_EQ(moved->g_add(), -0.75F);
+    }
 }
 
 TEST(XyQuantizationTest, SplitSingleQueryRejectsInvalidBitWidths) {

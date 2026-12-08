@@ -2,18 +2,18 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <numeric>
-#include <stdexcept>
 #include <vector>
 
+#include "rabitqlib/core/detail/unsupported_type.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/utils/space.hpp"
-#include "rabitqlib/utils/tools.hpp"
+#include "rabitqlib/core/types.hpp"
 
 namespace rabitqlib {
-// The binary-query preparation path currently supports float inputs.
-// Use SplitSingleQuery<float>; the template spelling does not imply double support.
+// The binary-query preparation path supports float inputs only: the constructor, the
+// copy and move constructors and assignments and set_g_add of SplitSingleQuery<float>
+// are compiled in src/core/query.cpp, and constructing another type fails to compile.
+// The accessors stay inline.
 template <typename T>
 class SplitSingleQuery {
    private:
@@ -31,24 +31,11 @@ class SplitSingleQuery {
    public:
     static constexpr size_t kNumBits = 4;
 
-    SplitSingleQuery(const SplitSingleQuery&) = default;
-    SplitSingleQuery(SplitSingleQuery&&) noexcept = default;
-    SplitSingleQuery& operator=(SplitSingleQuery&&) noexcept = default;
-
-    SplitSingleQuery& operator=(const SplitSingleQuery& other) {
-        // Copy owned codes before changing their borrowed query and corrections.
-        query_bin_ = other.query_bin_;
-        rotated_query_ = other.rotated_query_;
-        G_add_ = other.G_add_;
-        G_k1xSumq_ = other.G_k1xSumq_;
-        G_kbaseSumq_ = other.G_kbaseSumq_;
-        G_kbxSumq_ = other.G_kbxSumq_;
-        G_error_ = other.G_error_;
-        delta_ = other.delta_;
-        vl_ = other.vl_;
-        metric_type_ = other.metric_type_;
-        return *this;
-    }
+    SplitSingleQuery(const SplitSingleQuery&);
+    SplitSingleQuery(SplitSingleQuery&&) noexcept;
+    SplitSingleQuery& operator=(SplitSingleQuery&&) noexcept;
+    // Copies the owned codes before changing the borrowed query and corrections.
+    SplitSingleQuery& operator=(const SplitSingleQuery& other);
 
     explicit SplitSingleQuery(
         const T* rotated_query,
@@ -57,42 +44,7 @@ class SplitSingleQuery {
         quant::RabitqConfig config,
         MetricType metric_type = METRIC_L2,
         size_t base_bits = 1
-    )
-        : rotated_query_(rotated_query)
-        , query_bin_(div_round_up(padded_dim, 64) * kNumBits, 0) {
-        if (base_bits < 1 || base_bits > 8 || ex_bits > 8 || base_bits + ex_bits > 9) {
-            throw std::invalid_argument(
-                "SplitSingleQuery requires base_bits in [1, 8], ex_bits in [0, 8], "
-                "and base_bits + ex_bits <= 9"
-            );
-        }
-        // The query-bit transposition kernels load whole 32-coordinate blocks.
-        if (padded_dim == 0 || padded_dim % 32 != 0) {
-            throw std::invalid_argument(
-                "SplitSingleQuery requires padded_dim to be a positive multiple of 32"
-            );
-        }
-
-        validate_metric_type(metric_type);
-
-        float c_1 = -static_cast<float>((1 << 1) - 1) / 2.0F;
-        float c_base = -static_cast<float>((1U << base_bits) - 1) / 2.0F;
-        float c_b = -static_cast<float>((1U << (base_bits + ex_bits)) - 1) / 2.0F;
-        T sumq =
-            std::accumulate(rotated_query, rotated_query + padded_dim, static_cast<T>(0));
-
-        G_k1xSumq_ = sumq * c_1;
-        G_kbaseSumq_ = sumq * c_base;
-        G_kbxSumq_ = sumq * c_b;
-
-        metric_type_ = metric_type;
-
-        std::vector<uint8_t> quant_query(padded_dim);
-        quant::quantize_scalar<float, uint8_t>(
-            rotated_query, padded_dim, kNumBits, quant_query.data(), delta_, vl_, config
-        );
-        new_transpose_bin_512(quant_query.data(), query_bin_.data(), padded_dim, kNumBits);
-    }
+    );
 
     [[nodiscard]] size_t num_bits() const { return kNumBits; }
 
@@ -117,17 +69,60 @@ class SplitSingleQuery {
 
     // residual_norm is ||query - centroid||, not squared distance. For IP also
     // supply query_centroid_ip = dot(query, centroid). Set before scoring.
-    void set_g_add(T residual_norm, T query_centroid_ip = 0) {
-        if (metric_type_ == METRIC_L2) {
-            G_add_ = residual_norm * residual_norm;
-            G_error_ = residual_norm;
-        } else if (metric_type_ == METRIC_IP) {
-            G_add_ = -query_centroid_ip;
-            G_error_ = residual_norm;
-        }
-    }
+    void set_g_add(T residual_norm, T query_centroid_ip = 0);
 
     void set_g_error(T residual_norm) { G_error_ = residual_norm; }
 };
+
+// The primary definitions only reject: another type, or a float member whose explicit
+// specialization below is missing, fails to compile.
+template <typename T>
+SplitSingleQuery<T>::SplitSingleQuery(
+    const T*, size_t, size_t, quant::RabitqConfig, MetricType, size_t
+) {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+}
+
+template <typename T>
+SplitSingleQuery<T>::SplitSingleQuery(const SplitSingleQuery&) {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+}
+
+template <typename T>
+SplitSingleQuery<T>::SplitSingleQuery(SplitSingleQuery&&) noexcept {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+}
+
+template <typename T>
+SplitSingleQuery<T>& SplitSingleQuery<T>::operator=(SplitSingleQuery&&) noexcept {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+    return *this;
+}
+
+template <typename T>
+SplitSingleQuery<T>& SplitSingleQuery<T>::operator=(const SplitSingleQuery&) {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+    return *this;
+}
+
+template <typename T>
+void SplitSingleQuery<T>::set_g_add(T, T) {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+}
+
+template <>
+SplitSingleQuery<float>::SplitSingleQuery(const SplitSingleQuery&);
+template <>
+SplitSingleQuery<float>::SplitSingleQuery(SplitSingleQuery&&) noexcept;
+template <>
+SplitSingleQuery<float>& SplitSingleQuery<float>::operator=(SplitSingleQuery&&) noexcept;
+template <>
+SplitSingleQuery<float>& SplitSingleQuery<float>::operator=(const SplitSingleQuery&);
+template <>
+SplitSingleQuery<float>::SplitSingleQuery(
+    const float*, size_t, size_t, quant::RabitqConfig, MetricType, size_t
+);
+template <>
+void SplitSingleQuery<float>::set_g_add(float, float);
 
 }  // namespace rabitqlib

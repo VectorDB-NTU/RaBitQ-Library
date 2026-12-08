@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/encoder.hpp"
 
 namespace rabitqlib {
@@ -128,8 +129,8 @@ TEST(DataLayoutTest, UnalignedSingleCodePreservesUint64PackedRepresentation) {
     EXPECT_FLOAT_EQ(stored.f_error(), expected_error);
 }
 
-// Any integer code pointer of a word size packs the same bytes as that size's
-// unsigned word, including char and signed types (0.9 accepted them).
+// Each code word type packs the same bytes as one_bit_compact_code_to_bytes with that
+// word; quantize_compact_one_bit rejects other code pointers at compile time.
 TEST(DataLayoutTest, CompactOneBitCodesDependOnlyOnTheWordSize) {
     static constexpr size_t kDim = 128;  // static: generic lambdas use it without capture
     std::array<float, kDim> data{};
@@ -151,12 +152,21 @@ TEST(DataLayoutTest, CompactOneBitCodesDependOnlyOnTheWordSize) {
         std::memcpy(bytes.data(), code.data(), bytes.size());
         return bytes;
     };
-    EXPECT_EQ(encode(char{}), encode(uint8_t{}));
-    EXPECT_EQ(encode(int8_t{}), encode(uint8_t{}));
-    EXPECT_EQ(encode(int16_t{}), encode(uint16_t{}));
-    EXPECT_EQ(encode(int32_t{}), encode(uint32_t{}));
-    EXPECT_EQ(encode(int64_t{}), encode(uint64_t{}));
-    EXPECT_EQ(encode(static_cast<unsigned long long>(0)), encode(uint64_t{}));
+    const auto reference = [&](auto word) {
+        using Word = decltype(word);
+        std::array<uint8_t, kDim / 8> bytes{};
+        float add = 0;
+        float rescale = 0;
+        float error = 0;
+        quant::rabitq_impl::one_bit::one_bit_compact_code_to_bytes<float, Word>(
+            data.data(), centroid.data(), kDim, bytes.data(), add, rescale, error
+        );
+        return bytes;
+    };
+    EXPECT_EQ(encode(uint8_t{}), reference(uint8_t{}));
+    EXPECT_EQ(encode(uint16_t{}), reference(uint16_t{}));
+    EXPECT_EQ(encode(uint32_t{}), reference(uint32_t{}));
+    EXPECT_EQ(encode(uint64_t{}), reference(uint64_t{}));
     // Word size changes the layout, so the comparisons above are not vacuous.
     EXPECT_NE(encode(uint8_t{}), encode(uint64_t{}));
 }

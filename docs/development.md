@@ -52,7 +52,7 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training, and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, as `LloydKMeans` in `detail/kmeans.hpp`, which also holds the input checks both share; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache in `detail/qg_assigner.hpp`) |
 | `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
-| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp` and the caller-backed v1 workspace in `scratch.hpp` |
+| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp` and the caller-backed v1 workspace in `scratch.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection |
@@ -643,7 +643,7 @@ below and check those paths; broaden the audit if the shared contract changes.
   `src/core/fast_scale_table.cpp`; never regenerate them or change their values;
 - `core/data_layout.hpp` and `core/pack_excode.hpp` (`src/core/pack_excode.cpp`);
 - SIMD pack, inner-product, and FastScan kernels;
-- query-side factors in `core/query.hpp` and `fastscan/query.hpp`;
+- query-side factors in `core/query.hpp` (`src/core/query.cpp`) and `fastscan/query.hpp`;
 - estimators in `core/estimator.hpp` and `fastscan/estimator.hpp`;
 - IVF-RaBitQ, HNSW-RaBitQ, and SymphonyQG consumers;
 - C++ tests for factor finiteness, reconstruction, sign convention, pack/unpack, and estimates.
@@ -1252,7 +1252,9 @@ the float distances in `utils/space.hpp` call their dispatched kernels). Its pri
 template only rejects: `static_assert(detail::kUnsupportedType<T>, "<name> supports only
 ...")`, so another type, or a listed type whose specialization is missing, fails to
 compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix.hpp`,
-`core/detail/rabitq_impl.hpp`; `tests/core_consumer/template_types.cpp` and the
+`core/detail/rabitq_impl.hpp`, `core/encoder.hpp`; `core/query.hpp` declares the compiled
+members of `SplitSingleQuery<float>` as explicit specializations, whose primary
+definitions only reject; `tests/core_consumer/template_types.cpp` and the
 `CoreTemplateTypeSets.*` tests check both).
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
