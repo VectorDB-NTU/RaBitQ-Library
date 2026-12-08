@@ -169,7 +169,11 @@ if(RABITQ_BUILD_FASTSCAN)
         "batch_query|BatchQuery ${rabitq_float_double}"
         "split_batch_query|SplitBatchQuery supports only float"
         "pack_lut|pack_lut ${rabitq_float_double}"
-        "qg_batch_estdist|qg_batch_estdist supports only float or double with int32_t accumulation")
+        "qg_batch_estdist|qg_batch_estdist supports only float or double with int32_t accumulation"
+        "quantize_one_batch|quantize_one_batch ${rabitq_float_double}"
+        "quantize_one_batch_centroid_free|quantize_one_batch ${rabitq_float_double}"
+        "quantize_qg_batch|quantize_qg_batch ${rabitq_float_double}"
+        "quantize_qg_batch_centroid_free|quantize_qg_batch ${rabitq_float_double}")
     foreach(type_case IN LISTS rabitq_fastscan_template_type_cases)
         string(FIND "${type_case}" "|" separator)
         string(SUBSTRING "${type_case}" 0 ${separator} case_name)

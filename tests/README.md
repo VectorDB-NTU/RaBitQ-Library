@@ -268,7 +268,8 @@ that the library compiles for fixed types (`utils/space.hpp`, `utils/input_check
 `CoreTemplateTypeSets.<case>` test builds one rejected type and expects its `static_assert`
 message. `core_consumer/fastscan_template_types.cpp` and the
 `FastScanTemplateTypeSets.<case>` tests do the same for `Lut`, `BatchQuery`,
-`SplitBatchQuery`, `fastscan::pack_lut` and `qg_batch_estdist`.
+`SplitBatchQuery`, `fastscan::pack_lut`, `qg_batch_estdist`, `quant::quantize_one_batch`
+and `quant::quantize_qg_batch`.
 `core_consumer/rotator_subclass.cpp` builds the same way: each
 `CoreRotatorSubclass.<case>` test derives a class from `Rotator` and constructs it, or
 derives from a library rotator, and expects the compiler to reject it.
