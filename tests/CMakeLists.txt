@@ -74,9 +74,9 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
-# The utils and rabitq_impl templates compiled for fixed types: the accepted types
-# compile and link with the tests; each rejected case is built on its own and must
-# fail with its message. The builds go through CMake so that every generator supplies
+# The utils, rabitq_impl, encoder and SplitSingleQuery templates compiled for fixed
+# types: the accepted types compile and link with the tests; each rejected case is
+# built on its own and must fail with its message. The builds go through CMake so that every generator supplies
 # its compiler environment.
 add_library(rabitq_template_types OBJECT core_consumer/template_types.cpp)
 target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)

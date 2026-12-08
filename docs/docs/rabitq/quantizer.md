@@ -32,8 +32,9 @@ Let $B$ be the total bits per dimension. Encoding produces two parts:
 1. A **sign code**: one bit per coordinate.
 2. An **extra-bit code**: the remaining $B-1$ bits when $B>1$.
 
-The encoders are compiled in the library; `core/detail/rabitq_impl.hpp` declares
-the internal ones. Use the public entry points in `core/encoder.hpp` or
+The per-vector encoders of `core/encoder.hpp`, the `core/detail/rabitq_impl.hpp`
+encoders they call and the `SplitSingleQuery<float>` members other than its accessors
+are compiled in the library; the headers only declare them. Use the public entry points in `core/encoder.hpp` or
 `fastscan/encoder.hpp`; implementation headers are not a stable integration surface.
 
 Choose between two extra-code encoding paths:

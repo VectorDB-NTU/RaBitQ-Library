@@ -10,9 +10,10 @@
 #include "rabitqlib/core/types.hpp"
 
 namespace rabitqlib {
-// The binary-query preparation path supports float inputs only: the constructors,
-// assignments and set_g_add of SplitSingleQuery<float> are compiled in
-// src/core/query.cpp, and constructing another type fails to compile.
+// The binary-query preparation path supports float inputs only: the constructor, the
+// copy and move constructors and assignments and set_g_add of SplitSingleQuery<float>
+// are compiled in src/core/query.cpp, and constructing another type fails to compile.
+// The accessors stay inline.
 template <typename T>
 class SplitSingleQuery {
    private:
@@ -30,7 +31,7 @@ class SplitSingleQuery {
    public:
     static constexpr size_t kNumBits = 4;
 
-    SplitSingleQuery(const SplitSingleQuery&) = default;
+    SplitSingleQuery(const SplitSingleQuery&);
     SplitSingleQuery(SplitSingleQuery&&) noexcept;
     SplitSingleQuery& operator=(SplitSingleQuery&&) noexcept;
     // Copies the owned codes before changing the borrowed query and corrections.
@@ -83,6 +84,11 @@ SplitSingleQuery<T>::SplitSingleQuery(
 }
 
 template <typename T>
+SplitSingleQuery<T>::SplitSingleQuery(const SplitSingleQuery&) {
+    static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
+}
+
+template <typename T>
 SplitSingleQuery<T>::SplitSingleQuery(SplitSingleQuery&&) noexcept {
     static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
 }
@@ -104,6 +110,8 @@ void SplitSingleQuery<T>::set_g_add(T, T) {
     static_assert(detail::kUnsupportedType<T>, "SplitSingleQuery supports only float");
 }
 
+template <>
+SplitSingleQuery<float>::SplitSingleQuery(const SplitSingleQuery&);
 template <>
 SplitSingleQuery<float>::SplitSingleQuery(SplitSingleQuery&&) noexcept;
 template <>

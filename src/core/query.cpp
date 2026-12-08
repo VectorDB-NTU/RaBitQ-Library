@@ -15,10 +15,25 @@
 
 namespace rabitqlib {
 
-// Before 0.10 these members were defined in core/query.hpp; the bodies are unchanged.
+// Before 0.10 these members were defined in core/query.hpp; the written bodies are
+// unchanged.
 
-// The moves are the memberwise defaults, written out: MSVC does not emit an explicit
-// specialization that is defaulted outside the class.
+// The copy constructor and the moves are the memberwise defaults, written out: MSVC
+// does not emit an explicit specialization that is defaulted outside the class, and
+// defaulting them in the class would let consumers emit their own copies again.
+template <>
+SplitSingleQuery<float>::SplitSingleQuery(const SplitSingleQuery& other)
+    : rotated_query_(other.rotated_query_)
+    , query_bin_(other.query_bin_)
+    , G_add_(other.G_add_)
+    , G_k1xSumq_(other.G_k1xSumq_)
+    , G_kbaseSumq_(other.G_kbaseSumq_)
+    , G_kbxSumq_(other.G_kbxSumq_)
+    , G_error_(other.G_error_)
+    , delta_(other.delta_)
+    , vl_(other.vl_)
+    , metric_type_(other.metric_type_) {}
+
 template <>
 SplitSingleQuery<float>::SplitSingleQuery(SplitSingleQuery&& other) noexcept
     : rotated_query_(other.rotated_query_)
