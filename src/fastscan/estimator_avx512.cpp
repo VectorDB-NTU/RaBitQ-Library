@@ -2,8 +2,8 @@
 #include <stdexcept>
 
 #include "estimator_kernels.hpp"
+#include "qg_estimator.hpp"
 #include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
-#include "rabitqlib/fastscan/detail/qg_estimator.hpp"
 #include "rabitqlib/fastscan/detail/simd.hpp"
 
 namespace rabitqlib::simd {

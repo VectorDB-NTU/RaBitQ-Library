@@ -595,9 +595,12 @@ failed encoding may leave partial output, so retry or discard that batch.
 `BatchQuery<T>` and QG encoding/scoring support `float` and `double`. LUT preparation
 uses the same scalar type as the query; float uses SIMD dispatch, while double
 uses generic arithmetic without narrowing to float. Byte LUTs still quantize the
-query, so double does not make estimates exact. Split batch scoring and
-`SplitSingleQuery<float>` use float32 query paths; constructing
-`SplitSingleQuery<double>` fails to compile.
+query, so double does not make estimates exact. `Lut<T>` and `fastscan::pack_lut<T>`
+also accept only `float` and `double`; other types fail to compile. Split batch
+scoring, `SplitBatchQuery<float>` and `SplitSingleQuery<float>` use float32 query
+paths: `SplitBatchQuery` with any type other than `float` fails to compile, as does
+constructing `SplitSingleQuery<double>`. For a double-precision LUT, use
+`Lut<double>`.
 
 A default `BatchQuery<T>` must be prepared with `reset` before scoring. Its reset
 scratch needs **`padded_dim * 4` elements of `T`**, not bytes. Reset borrows query,
@@ -612,8 +615,8 @@ keep that vector alive and unchanged. Its `set_g_add` takes the **L2 norm** of
 must use the same rotated, padded domain. The standalone FastScan example demonstrates
 both metrics with a nonzero centroid.
 
-For repeated queries, default-construct `SplitBatchQuery<T>` and use `reset`.
-LUT scratch needs `padded_dim * 4` elements of `T`; HACC also needs that many
+For repeated queries, default-construct `SplitBatchQuery<float>` and use `reset`.
+LUT scratch needs `padded_dim * 4` floats; HACC also needs that many
 `uint16_t` elements (pass `nullptr` in standard mode). Scratch is call-only and
 must not overlap other buffers. The query remains borrowed until the next successful
 reset or destruction. `ex_bits` must be in `[0, 8]`.
