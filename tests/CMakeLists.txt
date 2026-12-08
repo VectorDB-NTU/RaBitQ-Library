@@ -86,6 +86,7 @@ target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)
 target_link_libraries(rabitq_tests PRIVATE rabitq_template_types)
 set(rabitq_float_double "supports only float and double")
 set(rabitq_impl_codes "supports only float or double with uint8_t, uint16_t, uint32_t or int codes")
+set(rabitq_compact_code_words "supports only float or double with uint8_t, uint16_t, uint32_t or uint64_t words")
 set(rabitq_compact_words "supports only float or double with uint8_t\\*, uint16_t\\*, uint32_t\\* or uint64_t\\* codes")
 set(rabitq_template_type_cases
     "euclidean_sqr|euclidean_sqr ${rabitq_float_double}"
@@ -109,7 +110,12 @@ set(rabitq_template_type_cases
     "compact_one_bit_char_word|quantize_compact_one_bit ${rabitq_compact_words}"
     "compact_one_bit_data_type|quantize_compact_one_bit ${rabitq_float_double}"
     "compact_ex_bits|quantize_compact_ex_bits ${rabitq_float_double}"
-    "compact_codes_code_type|one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+    "compact_codes_code_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_signed_word|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_other_u64|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_data_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_code_char_word|one_bit_compact_code ${rabitq_compact_code_words}"
+    "compact_code_other_u64|one_bit_compact_code ${rabitq_compact_code_words}"
     "quantize_full_single|quantize_full_single ${rabitq_impl_codes}"
     "quantize_full_single_centroid|quantize_full_single ${rabitq_impl_codes}"
     "quantize_scalar|quantize_scalar ${rabitq_impl_codes}"

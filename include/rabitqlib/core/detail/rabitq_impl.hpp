@@ -74,18 +74,6 @@ void one_bit_code_with_factor(
 RABITQ_IMPL_DATA_TYPES(RABITQ_IMPL_DECLARE)
 #undef RABITQ_IMPL_DECLARE
 
-// The packed bytes depend only on the code word's size, so an integer code type of
-// 1, 2, 4 or 8 bytes packs as the unsigned word of that size, the types
-// pack_binary_to_bytes accepts.
-template <typename TP>
-using PackedSignWord = std::conditional_t<
-    sizeof(TP) == 1,
-    uint8_t,
-    std::conditional_t<
-        sizeof(TP) == 2,
-        uint16_t,
-        std::conditional_t<sizeof(TP) == 4, uint32_t, uint64_t>>>;
-
 /**
  * Pack the sign code into padded_dim / 8 bytes; padded_dim is a positive
  * multiple of 8. Both inputs contain padded_dim elements. The first coordinate
@@ -93,8 +81,8 @@ using PackedSignWord = std::conditional_t<
  * native byte order. Zero residual coordinates have sign bit 0.
  * Factors have the same meaning as in one_bit_code_with_factor, including
  * the query-independent, probabilistic error factor f_error.
- * TP is uint8_t, uint16_t, uint32_t or uint64_t; one_bit_compact_code maps other
- * integer code types to the word of their size.
+ * TP is uint8_t, uint16_t, uint32_t or uint64_t, as in one_bit_compact_code and
+ * one_bit_compact_codes.
  */
 template <typename T, typename TP>
 void one_bit_compact_code_to_bytes(
@@ -133,11 +121,13 @@ inline void one_bit_compact_code(
     MetricType metric_type = METRIC_L2
 ) {
     static_assert(
-        std::is_integral_v<TP> &&
-            (sizeof(TP) == 1 || sizeof(TP) == 2 || sizeof(TP) == 4 || sizeof(TP) == 8),
-        "one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+        (std::is_same_v<T, float> || std::is_same_v<T, double>) &&
+            (std::is_same_v<TP, uint8_t> || std::is_same_v<TP, uint16_t> ||
+             std::is_same_v<TP, uint32_t> || std::is_same_v<TP, uint64_t>),
+        "one_bit_compact_code supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or uint64_t words"
     );
-    one_bit_compact_code_to_bytes<T, PackedSignWord<TP>>(
+    one_bit_compact_code_to_bytes<T, TP>(
         data,
         centroid,
         padded_dim,
@@ -149,8 +139,7 @@ inline void one_bit_compact_code(
     );
 }
 
-// Requires a positive padded_dim divisible by 8. Code types map to words as in
-// one_bit_compact_code.
+// Requires a positive padded_dim divisible by 8. T and TP are as in one_bit_compact_code.
 template <
     typename T,
     typename TP,
@@ -170,15 +159,17 @@ inline void one_bit_compact_codes(
     MetricType metric_type = METRIC_L2
 ) {
     static_assert(
-        std::is_integral_v<TP> &&
-            (sizeof(TP) == 1 || sizeof(TP) == 2 || sizeof(TP) == 4 || sizeof(TP) == 8),
-        "one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+        (std::is_same_v<T, float> || std::is_same_v<T, double>) &&
+            (std::is_same_v<TP, uint8_t> || std::is_same_v<TP, uint16_t> ||
+             std::is_same_v<TP, uint32_t> || std::is_same_v<TP, uint64_t>),
+        "one_bit_compact_codes supports only float or double with uint8_t, uint16_t, "
+        "uint32_t or uint64_t words"
     );
     const auto encode_one = [&](size_t i) {
         T add;
         T rescale;
         T error;
-        one_bit_compact_code_to_bytes<T, PackedSignWord<TP>>(
+        one_bit_compact_code_to_bytes<T, TP>(
             data + (padded_dim * i),
             centroid,
             padded_dim,

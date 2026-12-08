@@ -222,7 +222,7 @@ void one_bit_code_with_factor_impl(
     );
 }
 
-// TP is one of the unsigned words, so PackedSignWord<TP> is TP.
+// TP is one of the unsigned words uint8_t, uint16_t, uint32_t and uint64_t.
 template <typename T, typename TP>
 void one_bit_compact_code_to_bytes_impl(
     const T* data,
@@ -247,7 +247,7 @@ void one_bit_compact_code_to_bytes_impl(
         metric_type
     );
 
-    pack_binary_to_bytes<PackedSignWord<TP>>(binary_code.data(), compact_code, padded_dim);
+    pack_binary_to_bytes<TP>(binary_code.data(), compact_code, padded_dim);
 }
 
 }  // namespace
