@@ -588,7 +588,10 @@ For larger inputs, iterate in chunks of `fastscan::kBatchSize`, as shown in
 `sample/cpp/fastscan` in the same checkout. Every batch, including a tail, needs
 full `BatchDataMap<T>` or `QGBatchDataMap<T>` storage and 32 score outputs. Read only
 its logical results. Buffers belong to the caller; encoders retain no input pointers.
-`quantize_one_batch<T, true>` uses OpenMP when enabled and otherwise runs serially.
+`quantize_one_batch<T, true>` encodes on OpenMP threads when the library was built with
+`RABITQ_USE_OPENMP` and otherwise runs serially: the parallel path follows the library's
+build setting, not the caller's compiler flags. The batch encoders accept `float` and
+`double` data; other types fail to compile.
 Allocation exceptions propagate to the caller, including from worker threads; a
 failed encoding may leave partial output, so retry or discard that batch.
 

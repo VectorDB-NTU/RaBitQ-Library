@@ -120,8 +120,14 @@ add_test(NAME core_api_v1_consumer COMMAND core_api_v1_consumer)
 add_test(NAME core_consumer COMMAND core_consumer)
 
 if(CMAKE_NM AND NOT MSVC)
+    # The FastScan archive is checked too: it compiles the OpenMP batch encoders.
+    set(rabitq_fastscan_archive "")
+    if(RABITQ_COMPONENT STREQUAL "fastscan")
+        set(rabitq_fastscan_archive "-DFASTSCAN=$<TARGET_FILE:rabitqlib::fastscan>")
+    endif()
     add_test(NAME core_symbols COMMAND "${CMAKE_COMMAND}"
         "-DNM=${CMAKE_NM}" "-DCORE=$<TARGET_FILE:rabitqlib::core>"
+        ${rabitq_fastscan_archive}
         "-DCONSUMER=$<TARGET_FILE:core_consumer>" "-DCOMPONENT=${RABITQ_COMPONENT}"
         "-DUSE_OPENMP=${RABITQ_USE_OPENMP}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_symbols.cmake")

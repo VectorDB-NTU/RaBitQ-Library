@@ -442,30 +442,55 @@ TEST(FastScanApiTest, SingleBatchEncodersRejectOverflowAndPreserveEmptyOutput) {
     }
 }
 
-TEST(FastScanApiTest, PublicSerialAndParallelEncodingMatchIncludingTails) {
+// The serial and parallel batch encoders are separate compiled entry points; they must
+// write the same bytes, with or without OpenMP, for a given and an implicit zero centroid.
+template <typename T>
+void check_serial_and_parallel_batches() {
     constexpr size_t kDim = 96;
-    std::array<float, 32 * kDim> data{};
-    std::array<float, kDim> centroid{};
+    std::vector<T> data(32 * kDim);
+    std::vector<T> zero(kDim);
+    std::vector<T> centroid(kDim);
     for (size_t i = 0; i < data.size(); ++i) {
-        data[i] = std::sin(static_cast<float>(i));
+        data[i] = std::sin(static_cast<T>(i));
+    }
+    for (size_t i = 0; i < kDim; ++i) {
+        centroid[i] = std::cos(static_cast<T>(i)) / 8;
     }
     for (auto metric : {METRIC_L2, METRIC_IP}) {
         for (size_t count : {1U, 17U, 32U}) {
-            std::vector<char> serial(BatchDataMap<float>::data_bytes(kDim));
-            auto parallel = serial, implicit_centroid = serial;
-            quant::quantize_one_batch<float, false>(
+            std::vector<char> serial(BatchDataMap<T>::data_bytes(kDim), 0x5A);
+            auto parallel = serial, serial_zero = serial, parallel_zero = serial;
+            auto serial_implicit = serial, parallel_implicit = serial;
+            quant::quantize_one_batch<T, false>(
                 data.data(), centroid.data(), count, kDim, serial.data(), metric
             );
-            quant::quantize_one_batch<float, true>(
+            quant::quantize_one_batch<T, true>(
                 data.data(), centroid.data(), count, kDim, parallel.data(), metric
             );
-            quant::quantize_one_batch<float, true>(
-                data.data(), count, kDim, implicit_centroid.data(), metric
+            quant::quantize_one_batch<T, false>(
+                data.data(), zero.data(), count, kDim, serial_zero.data(), metric
+            );
+            quant::quantize_one_batch<T, true>(
+                data.data(), zero.data(), count, kDim, parallel_zero.data(), metric
+            );
+            quant::quantize_one_batch<T, false>(
+                data.data(), count, kDim, serial_implicit.data(), metric
+            );
+            quant::quantize_one_batch<T, true>(
+                data.data(), count, kDim, parallel_implicit.data(), metric
             );
             EXPECT_EQ(serial, parallel);
-            EXPECT_EQ(serial, implicit_centroid);
+            EXPECT_NE(serial, serial_zero);
+            EXPECT_EQ(serial_zero, parallel_zero);
+            EXPECT_EQ(serial_zero, serial_implicit);
+            EXPECT_EQ(serial_zero, parallel_implicit);
         }
     }
+}
+
+TEST(FastScanApiTest, PublicSerialAndParallelEncodingMatchIncludingTails) {
+    check_serial_and_parallel_batches<float>();
+    check_serial_and_parallel_batches<double>();
 }
 
 TEST(FastScanApiTest, DoubleEncodingQueryAndScoringWithNonzeroCentroid) {

@@ -55,7 +55,7 @@ factors estimate L2 distance or inner product.
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
-| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>` (`estimator.cpp`), and the QG batch correction the estimators share (`qg_estimator.hpp`) |
+| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>` (`estimator.cpp`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), and the QG batch correction the estimators share (`qg_estimator.hpp`) |
 | `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`) and writing to a temporary file renamed into place on save (`file_replacement.hpp`) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index buffers live in `index/detail/` |
@@ -1007,7 +1007,8 @@ adapters or FastScan declarations/layouts in core.
 
 Two-/three-factor `BatchDataMap`/`QGBatchDataMap` layouts and encoders in
 `fastscan/{data_layout,encoder}.hpp`; 32-vector packing, inverse packing, batch size and
-permutation in `fastscan/pack_codes.hpp`; encoder adapter in `fastscan/detail/encoder.hpp`.
+permutation in `fastscan/pack_codes.hpp`; the batch-encoder adapter is private, in
+`src/fastscan/encoder_internal.hpp`.
 Core retains only per-vector encoding/packing.
 
 **Index helpers**
@@ -1271,8 +1272,8 @@ specializations, whose primary definitions only reject; `core/rotator.hpp` decla
 members of `MatrixRotator<T>`, explicitly instantiated for float and double; `tests/core_consumer/template_types.cpp` and the
 `CoreTemplateTypeSets.*` tests check both). FastScan follows the same rule:
 `Lut<T>` and `BatchQuery<T>` (float and double) and `SplitBatchQuery<float>` are
-explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut` and
-`qg_batch_estdist` declare explicit specializations, and
+explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut`, `qg_batch_estdist`,
+`quant::quantize_one_batch` and `quant::quantize_qg_batch` declare explicit specializations, and
 `tests/core_consumer/fastscan_template_types.cpp` with the `FastScanTemplateTypeSets.*`
 tests check them.
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace

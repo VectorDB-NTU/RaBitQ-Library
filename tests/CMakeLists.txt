@@ -44,6 +44,9 @@ target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
 target_compile_definitions(rabitq_tests PRIVATE
     RABITQ_TEST_LIBRARY_VERSION="${PROJECT_VERSION}"
 )
+if(RABITQ_BUILD_FASTSCAN)
+    target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
+endif()
 if(RABITQ_BUILD_INDEX)
     target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
 endif()
@@ -83,6 +86,7 @@ target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)
 target_link_libraries(rabitq_tests PRIVATE rabitq_template_types)
 set(rabitq_float_double "supports only float and double")
 set(rabitq_impl_codes "supports only float or double with uint8_t, uint16_t, uint32_t or int codes")
+set(rabitq_compact_code_words "supports only float or double with uint8_t, uint16_t, uint32_t or uint64_t words")
 set(rabitq_compact_words "supports only float or double with uint8_t\\*, uint16_t\\*, uint32_t\\* or uint64_t\\* codes")
 set(rabitq_template_type_cases
     "euclidean_sqr|euclidean_sqr ${rabitq_float_double}"
@@ -106,7 +110,12 @@ set(rabitq_template_type_cases
     "compact_one_bit_char_word|quantize_compact_one_bit ${rabitq_compact_words}"
     "compact_one_bit_data_type|quantize_compact_one_bit ${rabitq_float_double}"
     "compact_ex_bits|quantize_compact_ex_bits ${rabitq_float_double}"
-    "compact_codes_code_type|one-bit compact codes need an integer code type of 1, 2, 4 or 8 bytes"
+    "compact_codes_code_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_signed_word|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_other_u64|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_data_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_code_char_word|one_bit_compact_code ${rabitq_compact_code_words}"
+    "compact_code_other_u64|one_bit_compact_code ${rabitq_compact_code_words}"
     "quantize_full_single|quantize_full_single ${rabitq_impl_codes}"
     "quantize_full_single_centroid|quantize_full_single ${rabitq_impl_codes}"
     "quantize_scalar|quantize_scalar ${rabitq_impl_codes}"
@@ -160,7 +169,11 @@ if(RABITQ_BUILD_FASTSCAN)
         "batch_query|BatchQuery ${rabitq_float_double}"
         "split_batch_query|SplitBatchQuery supports only float"
         "pack_lut|pack_lut ${rabitq_float_double}"
-        "qg_batch_estdist|qg_batch_estdist supports only float or double with int32_t accumulation")
+        "qg_batch_estdist|qg_batch_estdist supports only float or double with int32_t accumulation"
+        "quantize_one_batch|quantize_one_batch ${rabitq_float_double}"
+        "quantize_one_batch_centroid_free|quantize_one_batch ${rabitq_float_double}"
+        "quantize_qg_batch|quantize_qg_batch ${rabitq_float_double}"
+        "quantize_qg_batch_centroid_free|quantize_qg_batch ${rabitq_float_double}")
     foreach(type_case IN LISTS rabitq_fastscan_template_type_cases)
         string(FIND "${type_case}" "|" separator)
         string(SUBSTRING "${type_case}" 0 ${separator} case_name)
@@ -323,6 +336,7 @@ add_executable(compact_codes_failure_test failures/compact_codes_failure_test.cp
 target_link_libraries(compact_codes_failure_test PRIVATE GTest::gtest_main)
 if(RABITQ_BUILD_FASTSCAN)
     target_link_libraries(compact_codes_failure_test PRIVATE rabitqlib::fastscan)
+    target_include_directories(compact_codes_failure_test PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
     target_compile_definitions(compact_codes_failure_test PRIVATE RABITQ_TEST_FASTSCAN)
 else()
     target_link_libraries(compact_codes_failure_test PRIVATE rabitqlib::core)

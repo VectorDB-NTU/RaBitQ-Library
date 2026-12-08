@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
@@ -61,6 +62,13 @@ void accepted_word_type() {
     T e = 0;
     quant::quantize_compact_one_bit(v, v, 64, words, a, b, e);
     quant::quantize_compact_one_bit(v, 64, words, a, b, e);
+    quant::rabitq_impl::one_bit::one_bit_compact_code(v, v, 64, words, a, b, e);
+    T add[1] = {};
+    T rescale[1] = {};
+    T error[1] = {};
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<T, Word>(
+        v, v, 1, 64, words, add, rescale, error
+    );
 }
 
 template <typename T, typename TP>
@@ -107,15 +115,6 @@ void accepted_rabitq_impl_types() {
     accepted_word_type<double, uint16_t>();
     accepted_word_type<double, uint32_t>();
     accepted_word_type<double, uint64_t>();
-    // The batch encoder maps code types to words by size, like one_bit_compact_code.
-    float data[64] = {};
-    int codes[2] = {};
-    float add[1] = {};
-    float rescale[1] = {};
-    float error[1] = {};
-    quant::rabitq_impl::one_bit::one_bit_compact_codes<float, int>(
-        data, data, 1, 64, codes, add, rescale, error
-    );
 }
 
 void accepted_split_single_query() {
@@ -329,6 +328,67 @@ void rejected() {
     quant::rabitq_impl::one_bit::one_bit_compact_codes<float, float>(
         data, data, 1, 64, codes, add, rescale, error
     );
+}
+#elif defined(RABITQ_TYPE_CASE_compact_codes_signed_word)
+void rejected() {
+    float data[64] = {};
+    int codes[2] = {};
+    float add[1] = {};
+    float rescale[1] = {};
+    float error[1] = {};
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<float, int>(
+        data, data, 1, 64, codes, add, rescale, error
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_compact_codes_other_u64)
+// Of unsigned long and unsigned long long, the one that is not uint64_t on this platform
+// (8 bytes on LP64, the 4-byte unsigned long on LLP64): an unsigned type outside the set.
+using OtherU64 = std::conditional_t<
+    std::is_same_v<uint64_t, unsigned long>,
+    unsigned long long,
+    unsigned long>;
+void rejected() {
+    float data[64] = {};
+    OtherU64 codes[1] = {};
+    float add[1] = {};
+    float rescale[1] = {};
+    float error[1] = {};
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<float, OtherU64>(
+        data, data, 1, 64, codes, add, rescale, error
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_compact_codes_data_type)
+void rejected() {
+    long double data[64] = {};
+    uint8_t codes[8] = {};
+    long double add[1] = {};
+    long double rescale[1] = {};
+    long double error[1] = {};
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<long double, uint8_t>(
+        data, data, 1, 64, codes, add, rescale, error
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_compact_code_char_word)
+void rejected() {
+    float data[64] = {};
+    char codes[8] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::rabitq_impl::one_bit::one_bit_compact_code(data, data, 64, codes, a, b, e);
+}
+#elif defined(RABITQ_TYPE_CASE_compact_code_other_u64)
+using OtherU64 = std::conditional_t<
+    std::is_same_v<uint64_t, unsigned long>,
+    unsigned long long,
+    unsigned long>;
+void rejected() {
+    float data[64] = {};
+    OtherU64 codes[1] = {};
+    float a = 0;
+    float b = 0;
+    float e = 0;
+    quant::rabitq_impl::one_bit::one_bit_compact_code(data, data, 64, codes, a, b, e);
 }
 #elif defined(RABITQ_TYPE_CASE_quantize_full_single)
 void rejected() {

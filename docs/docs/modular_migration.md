@@ -147,7 +147,7 @@ Internal headers have explicit ownership:
 | Core SIMD declarations | `core/detail/simd/` |
 | FastScan SIMD declarations and the `Lut` class declaration | `fastscan/detail/` |
 | FastScan LUT, query and code-packing implementations (compiled since 0.10) | `src/fastscan/` |
-| FastScan batch-encoder adapter | `fastscan/detail/encoder.hpp` |
+| FastScan batch-encoder adapter (private since 0.10) | `src/fastscan/encoder_internal.hpp` |
 | HNSW-RaBitQ dispatch, search buffers, visited sets and shared scheduling | `index/detail/` |
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |
@@ -158,7 +158,10 @@ The old `simd/*` public paths, `fastscan/{simd,estimator_dispatch,lut}.hpp`,
 paths are removed. Callers using these internals should migrate to supported module
 operations; direct use of `detail/` binds a caller to that implementation revision.
 Some detail headers must be installed because public templates include them. Installation
-does not turn them into a stable extension API.
+does not turn them into a stable extension API. In 0.10, `rabitq_impl::one_bit::one_bit_compact_code`
+and `one_bit_compact_codes` accept only `uint8_t`, `uint16_t`, `uint32_t` and `uint64_t` code
+words with `float` or `double` data; other code types, which 0.9 passed on unchecked, fail to
+compile.
 
 HNSW-RaBitQ and IVF-RaBitQ share `index/detail/parallel_for.hpp`. Callers relying on HNSW-RaBitQ
 to import the IVF-RaBitQ initializer must include it explicitly. Scheduling behavior
