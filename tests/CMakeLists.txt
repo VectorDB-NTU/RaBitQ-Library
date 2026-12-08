@@ -74,7 +74,7 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
-# The utils, rabitq_impl, encoder and SplitSingleQuery templates compiled for fixed
+# The utils, rabitq_impl, encoder, SplitSingleQuery and rotator templates compiled for fixed
 # types: the accepted types compile and link with the tests; each rejected case is
 # built on its own and must fail with its message. The builds go through CMake so that every generator supplies
 # its compiler environment.
@@ -126,7 +126,9 @@ set(rabitq_template_type_cases
     "rabitq_scalar_impl|rabitq_scalar_impl ${rabitq_impl_codes}"
     "rabitq_full_impl|rabitq_full_impl ${rabitq_impl_codes}"
     "code_factors|code_factors ${rabitq_float_double}"
-    "split_code_with_factor|split_code_with_factor ${rabitq_float_double}")
+    "split_code_with_factor|split_code_with_factor ${rabitq_float_double}"
+    "choose_rotator|choose_rotator ${rabitq_float_double}"
+    "matrix_rotator|MatrixRotator ${rabitq_float_double}")
 foreach(type_case IN LISTS rabitq_template_type_cases)
     string(FIND "${type_case}" "|" separator)
     string(SUBSTRING "${type_case}" 0 ${separator} case_name)
@@ -143,6 +145,37 @@ foreach(type_case IN LISTS rabitq_template_type_cases)
         --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
     # A successful build cannot print the message, so matching it implies the failure.
     set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${case_message}"
+        RESOURCE_LOCK rabitq_build_tree)
+endforeach()
+
+# Rotator cannot be implemented outside the library: its constructors are private and
+# the library rotators are final. Each case derives from and constructs a Rotator, or
+# derives from a library rotator, and must fail to compile.
+add_library(rabitq_rotator_subclass OBJECT core_consumer/rotator_subclass.cpp)
+target_link_libraries(rabitq_rotator_subclass PRIVATE rabitqlib::core)
+target_link_libraries(rabitq_tests PRIVATE rabitq_rotator_subclass)
+# GCC quotes 'final' with typographic quotes in UTF-8 locales; Clang and MSVC do not.
+set(rabitq_final_base "cannot derive from|is marked .final|declared as .final")
+set(rabitq_rotator_subclass_cases
+    "float_interface|private[ a-z]*(constructor|member|within)"
+    "double_interface|private[ a-z]*(constructor|member|within)"
+    "matrix|${rabitq_final_base}"
+    "fht_kac|${rabitq_final_base}"
+    "fht_block|${rabitq_final_base}")
+foreach(subclass_case IN LISTS rabitq_rotator_subclass_cases)
+    string(FIND "${subclass_case}" "|" separator)
+    string(SUBSTRING "${subclass_case}" 0 ${separator} case_name)
+    math(EXPR message_start "${separator} + 1")
+    string(SUBSTRING "${subclass_case}" ${message_start} -1 case_message)
+    set(case_target rabitq_rotator_subclass_${case_name})
+    add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/rotator_subclass.cpp)
+    set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    target_link_libraries(${case_target} PRIVATE rabitqlib::core)
+    target_compile_definitions(${case_target} PRIVATE RABITQ_ROTATOR_CASE_${case_name})
+    add_test(NAME CoreRotatorSubclass.${case_name} COMMAND "${CMAKE_COMMAND}"
+        --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
+    set_tests_properties(CoreRotatorSubclass.${case_name} PROPERTIES
         PASS_REGULAR_EXPRESSION "${case_message}"
         RESOURCE_LOCK rabitq_build_tree)
 endforeach()

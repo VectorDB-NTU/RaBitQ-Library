@@ -1058,6 +1058,12 @@ TEST_F(HnswFormat2Test, RoundTripsTheGraphAndRecordsTheSeed) {
     EXPECT_EQ(contents().bytes(514), first);
 }
 
+TEST_F(HnswFormat2Test, RejectsDimensionsBelowTheFhtMinimum) {
+    auto damaged = contents();
+    damaged.header.dim = 63;  // the padded dimension stays 64
+    expect_rejected(damaged, "HNSW index file has an invalid code width or dimension");
+}
+
 TEST_F(HnswFormat2Test, RejectsContentsThatDoNotFitTheGraph) {
     const auto saved = contents();
     auto damaged = saved;

@@ -152,6 +152,45 @@ std::vector<float> vectors() {
     return data;
 }
 
+// A failed copy assignment leaves the rotator as it was: dimensions, saved state and
+// rotation.
+template <typename Rotator>
+void expect_failed_assignment_keeps_rotator(Rotator& target, const Rotator& source) {
+    const size_t dim = target.dim();
+    const size_t padded_dim = target.padded_dim();
+    std::vector<char> before(target.dump_bytes());
+    target.save(before.data());
+    std::vector<float> input(dim, 0.5F), expected(padded_dim), actual(padded_dim);
+    target.rotate(input.data(), expected.data());
+
+    remaining = 0;
+    fail_constructor = true;
+    EXPECT_THROW(target = source, std::bad_alloc);
+    fail_constructor = false;
+
+    EXPECT_EQ(target.dim(), dim);
+    EXPECT_EQ(target.padded_dim(), padded_dim);
+    ASSERT_EQ(target.dump_bytes(), before.size());
+    std::vector<char> after(target.dump_bytes());
+    target.save(after.data());
+    EXPECT_EQ(after, before);
+    target.rotate(input.data(), actual.data());
+    EXPECT_EQ(actual, expected);
+}
+
+TEST(ConstructionFailure, FailedRotatorAssignmentKeepsTheRotator) {
+    using namespace rabitqlib::rotator_impl;
+    FhtKacRotator kac(64, 64, 1);
+    expect_failed_assignment_keeps_rotator(kac, FhtKacRotator(128, 128, 2));
+    FhtBlockRotator block(64, 64, 1);
+    expect_failed_assignment_keeps_rotator(block, FhtBlockRotator(128, 128, 2));
+#if defined(RABITQ_WRAP_CONSTRUCTION_ALLOCATIONS)
+    // The matrix storage comes from aligned_alloc, wrapped only on Linux.
+    MatrixRotator<float> matrix(8, 32, 1);
+    expect_failed_assignment_keeps_rotator(matrix, MatrixRotator<float>(16, 64, 2));
+#endif
+}
+
 TEST(ConstructionFailure, HnswConstructorReleasesEveryAllocation) {
 #if !defined(RABITQ_WRAP_CONSTRUCTION_ALLOCATIONS)
     GTEST_SKIP() << "C allocation ownership tracking requires linker wrapping";

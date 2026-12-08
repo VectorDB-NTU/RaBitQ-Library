@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "rabitqlib/clustering/detail/qg_assigner.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/query.hpp"
@@ -127,6 +128,26 @@ TEST(QGAssignerTest, CallerOwnedQuerySumsMatchUncachedAcrossRebuilds) {
                     }
                 }
             }
+        }
+    }
+}
+
+// The graph settings check also bounds the dimension, for callers that build a graph
+// without the k-means checks (QGAssigner).
+TEST(QGAssignerTest, GraphSettingsRejectDimensionsOutsideTheFhtRange) {
+    const clustering::detail::QGGraphSettings settings{32, 64, 64, 1};
+    EXPECT_NO_THROW(
+        clustering::detail::validate_graph_parameters("QGKMeans", 64, 64, settings)
+    );
+    for (const size_t d : {size_t{63}, size_t{65537}}) {
+        try {
+            clustering::detail::validate_graph_parameters("QGKMeans", d, 64, settings);
+            FAIL() << "dimension " << d << " must be rejected";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_STREQ(
+                error.what(),
+                "QGKMeans currently requires dimensions in the range [64, 65536]"
+            );
         }
     }
 }

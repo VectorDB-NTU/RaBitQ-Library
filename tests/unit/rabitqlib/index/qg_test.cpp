@@ -1057,6 +1057,17 @@ TEST(QgConstructionTest, EncodedSeedSearchMatchesRetainedScores) {
     }
 }
 
+TEST(QgConstructionTest, RejectsAValueThatIsNoRotatorType) {
+    try {
+        QuantizedGraph<float> graph(
+            64, 64, 32, METRIC_L2, static_cast<RotatorType>(3), 0, 1
+        );
+        FAIL() << "an unknown rotator type must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "QuantizedGraph rotator type is invalid");
+    }
+}
+
 TEST(QgConstructionTest, DefaultsToPipnnInitialization) {
     constexpr size_t kCount = 97, kDim = 65, kDegree = 32;
     std::vector<float> data(kCount * kDim);
