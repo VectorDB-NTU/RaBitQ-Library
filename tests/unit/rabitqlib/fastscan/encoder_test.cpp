@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "encoder_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/utils/openmp.hpp"

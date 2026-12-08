@@ -147,7 +147,7 @@ Internal headers have explicit ownership:
 | Core SIMD declarations | `core/detail/simd/` |
 | FastScan SIMD declarations and the `Lut` class declaration | `fastscan/detail/` |
 | FastScan LUT, query and code-packing implementations (compiled since 0.10) | `src/fastscan/` |
-| FastScan batch-encoder adapter | `fastscan/detail/encoder.hpp` |
+| FastScan batch-encoder adapter (private since 0.10) | `src/fastscan/encoder_internal.hpp` |
 | HNSW-RaBitQ dispatch, search buffers, visited sets and shared scheduling | `index/detail/` |
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |

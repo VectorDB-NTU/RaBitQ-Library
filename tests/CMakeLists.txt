@@ -44,6 +44,9 @@ target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
 target_compile_definitions(rabitq_tests PRIVATE
     RABITQ_TEST_LIBRARY_VERSION="${PROJECT_VERSION}"
 )
+if(RABITQ_BUILD_FASTSCAN)
+    target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
+endif()
 if(RABITQ_BUILD_INDEX)
     target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
 endif()
@@ -323,6 +326,7 @@ add_executable(compact_codes_failure_test failures/compact_codes_failure_test.cp
 target_link_libraries(compact_codes_failure_test PRIVATE GTest::gtest_main)
 if(RABITQ_BUILD_FASTSCAN)
     target_link_libraries(compact_codes_failure_test PRIVATE rabitqlib::fastscan)
+    target_include_directories(compact_codes_failure_test PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
     target_compile_definitions(compact_codes_failure_test PRIVATE RABITQ_TEST_FASTSCAN)
 else()
     target_link_libraries(compact_codes_failure_test PRIVATE rabitqlib::core)

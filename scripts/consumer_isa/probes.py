@@ -15,9 +15,10 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 74 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
-whose functions moved to src/core/rabitq_impl_internal.hpp in 0.10, which consumers can
-no longer name. Functions that no probe reaches are seen only through the automatic
+There are 72 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+whose functions moved to src/core/rabitq_impl_internal.hpp and the 2 of
+one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp, in 0.10: consumers
+can no longer name them. Functions that no probe reaches are seen only through the automatic
 coverage described in docs/development.md#consumer-isa-probe. Add a probe for a new
 public inline function or template that the library itself does not instantiate.
 """
@@ -41,7 +42,6 @@ GROUP_HEADERS = {
         "fastscan/query.hpp",
         "fastscan/fastscan.hpp",
         "fastscan/detail/lut.hpp",
-        "fastscan/detail/encoder.hpp",
     ],
     "omp": [
         "clustering/rabitqkmeans.hpp",
@@ -323,14 +323,6 @@ add(
     r"quantize_split_single\(",
     fn="quant::quantize_split_single (zvec-used, extra)",
 )
-for T in ["float", "double"]:
-    add(
-        f"one_bit_batch_code_{T}",
-        f"void probe(const {T}* d,const {T}* c,size_t np,size_t n,char* bd){{ rabitqlib::BatchDataMap<{T}> m(bd,n); {R}one_bit::one_bit_batch_code<{T},false>(d,c,np,n,m.bin_code(),m.f_add(),m.f_rescale(),m.f_error()); }}",
-        "",
-        r"one_bit_batch_code<",
-        fn=f"one_bit::one_bit_batch_code<{T},false,PackedArrayView...>",
-    )
 add(
     "qg_batch_estdist_double",
     "void probe(const char* b,const rabitqlib::BatchQuery<double>& q,size_t n,double* o){ rabitqlib::qg_batch_estdist<double>(b,q,n,o); }",

@@ -1,4 +1,8 @@
-foreach(binary IN ITEMS "${CORE}" "${CONSUMER}")
+set(binaries "${CORE}" "${CONSUMER}")
+if(DEFINED FASTSCAN)
+    list(APPEND binaries "${FASTSCAN}")
+endif()
+foreach(binary IN LISTS binaries)
     execute_process(COMMAND "${NM}" -C "${binary}" RESULT_VARIABLE result
         OUTPUT_VARIABLE symbols ERROR_VARIABLE error)
     if(NOT result EQUAL 0)

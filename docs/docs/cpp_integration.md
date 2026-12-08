@@ -217,7 +217,7 @@ Use canonical module headers in new code:
 | Headers | Owning module |
 | --- | --- |
 | `core/encoder.hpp`, `core/data_layout.hpp`, `core/pack_excode.hpp` | Per-vector encoding and layouts |
-| `fastscan/encoder.hpp`, `fastscan/data_layout.hpp`, `fastscan/pack_codes.hpp` | All 32-vector batch layouts, adapters and packing |
+| `fastscan/encoder.hpp`, `fastscan/data_layout.hpp`, `fastscan/pack_codes.hpp` | All 32-vector batch layouts, encoders and packing |
 | `core/query.hpp`, `core/estimator.hpp`, `core/rotator.hpp` | Core single-vector query, estimation and rotation |
 | `fastscan/query.hpp`, `fastscan/estimator.hpp`, `fastscan/fastscan.hpp` | Batch scoring |
 

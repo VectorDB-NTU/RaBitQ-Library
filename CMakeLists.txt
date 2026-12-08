@@ -241,6 +241,8 @@ endif()
 set(RABITQ_INSTALL_TARGETS rabitq_core rabitq_compile_options)
 if(RABITQ_BUILD_FASTSCAN)
     add_library(rabitq_fastscan STATIC
+        src/fastscan/encoder.cpp
+        src/fastscan/encoder_parallel.cpp
         src/fastscan/estimator.cpp
         src/fastscan/estimator_generic.cpp
         src/fastscan/fastscan_dispatch.cpp

@@ -17,8 +17,8 @@
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/utils/openmp.hpp"
 #ifdef RABITQ_TEST_FASTSCAN
+#include "encoder_internal.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
-#include "rabitqlib/fastscan/detail/encoder.hpp"
 #include "rabitqlib/fastscan/detail/lut.hpp"
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/query.hpp"
