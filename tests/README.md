@@ -266,7 +266,10 @@ that the library compiles for fixed types (`utils/space.hpp`, `utils/input_check
 `core_consumer/template_types.cpp` compiles every accepted type and links into
 `rabitq_tests`, so each needs a definition in the library, and each
 `CoreTemplateTypeSets.<case>` test builds one rejected type and expects its `static_assert`
-message. `core_consumer/rotator_subclass.cpp` builds the same way: each
+message. `core_consumer/fastscan_template_types.cpp` and the
+`FastScanTemplateTypeSets.<case>` tests do the same for `Lut`, `BatchQuery`,
+`SplitBatchQuery`, `fastscan::pack_lut` and `qg_batch_estdist`.
+`core_consumer/rotator_subclass.cpp` builds the same way: each
 `CoreRotatorSubclass.<case>` test derives a class from `Rotator` and constructs it, or
 derives from a library rotator, and expects the compiler to reject it.
 Frozen persistence fixture tooling

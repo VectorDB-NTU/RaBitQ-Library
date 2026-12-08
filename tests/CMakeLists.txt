@@ -149,6 +149,36 @@ foreach(type_case IN LISTS rabitq_template_type_cases)
         RESOURCE_LOCK rabitq_build_tree)
 endforeach()
 
+# The FastScan query classes and templates compiled for fixed types, checked like the
+# core ones above.
+if(RABITQ_BUILD_FASTSCAN)
+    add_library(rabitq_fastscan_template_types OBJECT core_consumer/fastscan_template_types.cpp)
+    target_link_libraries(rabitq_fastscan_template_types PRIVATE rabitqlib::fastscan)
+    target_link_libraries(rabitq_tests PRIVATE rabitq_fastscan_template_types)
+    set(rabitq_fastscan_template_type_cases
+        "lut|Lut ${rabitq_float_double}"
+        "batch_query|BatchQuery ${rabitq_float_double}"
+        "split_batch_query|SplitBatchQuery supports only float"
+        "pack_lut|pack_lut ${rabitq_float_double}"
+        "qg_batch_estdist|qg_batch_estdist supports only float or double with int32_t accumulation")
+    foreach(type_case IN LISTS rabitq_fastscan_template_type_cases)
+        string(FIND "${type_case}" "|" separator)
+        string(SUBSTRING "${type_case}" 0 ${separator} case_name)
+        math(EXPR message_start "${separator} + 1")
+        string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
+        set(case_target rabitq_fastscan_template_type_${case_name})
+        add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/fastscan_template_types.cpp)
+        set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+        target_link_libraries(${case_target} PRIVATE rabitqlib::fastscan)
+        target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
+        add_test(NAME FastScanTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
+            --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
+        set_tests_properties(FastScanTemplateTypeSets.${case_name} PROPERTIES
+            PASS_REGULAR_EXPRESSION "${case_message}"
+            RESOURCE_LOCK rabitq_build_tree)
+    endforeach()
+endif()
+
 # Rotator cannot be implemented outside the library: its constructors are private and
 # the library rotators are final. Each case derives from and constructs a Rotator, or
 # derives from a library rotator, and must fail to compile.
