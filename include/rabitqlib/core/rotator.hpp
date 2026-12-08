@@ -93,12 +93,16 @@ class MatrixRotator final : public Rotator<T> {
     explicit MatrixRotator(
         size_t dim, size_t padded_dim, uint32_t seed = std::random_device{}()
     );
+    // Both this and the seeded constructor throw std::invalid_argument unless
+    // 0 < dim <= padded_dim.
     MatrixRotator(size_t dim, size_t padded_dim, AllocateOnly);
-    MatrixRotator();
+    MatrixRotator() noexcept;
     MatrixRotator(const MatrixRotator& other);
     MatrixRotator& operator=(const MatrixRotator& other);
     // Declared only: rotator.cpp defines the members and instantiates both types, so no
-    // compiler instantiates a virtual member from this header.
+    // compiler instantiates a virtual member from this header. clang-tidy 23 still
+    // reports each one at the extern template declarations below, in every file that
+    // includes this header (not in rotator.cpp, which instantiates them).
     // NOLINTBEGIN(portability-template-virtual-member-function)
     ~MatrixRotator() override;
 
@@ -133,7 +137,7 @@ class FhtKacRotator final : public Rotator<float> {
     );
     // Loading still accepts padded_dim beyond twice the transform window.
     FhtKacRotator(size_t dim, size_t padded_dim, AllocateOnly);
-    FhtKacRotator();
+    FhtKacRotator() noexcept;
     FhtKacRotator(const FhtKacRotator& other);
     FhtKacRotator& operator=(const FhtKacRotator& other);
     ~FhtKacRotator() override;

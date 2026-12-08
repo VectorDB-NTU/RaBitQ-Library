@@ -233,7 +233,8 @@ integration page). Functions defined in installed headers count, including vendo
 and hnswlib where a probe or library source emits them. Functions of the C++ standard
 library (`std::`, `__gnu_cxx::`, also when instantiated over library types or lambdas) and
 of the global namespace do not, nor do functions from private `src/` headers or from
-namespaces only library sources create (the renamed Eigen of the matrix backends), nor
+namespaces only library sources create (the renamed Eigen of the matrix backends and of
+`src/core/rotator.cpp`), nor
 vendored functions that only the generated header units emit.
 
 `--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It

@@ -153,15 +153,20 @@ TEST(CoreBlobTest, EncoderRejectsDimensionsTheFormatDoesNotAllow) {
     EXPECT_THROW(
         detail::encode_rotator_blob(*unpadded, {}, blob.data()), std::invalid_argument
     );
-    // Above the blob limit, which matrix rotators do not have.
+    // A multiple of 32 above the blob limit, which matrix rotators do not have.
     const std::unique_ptr<rabitqlib::Rotator<float>> wide(
         rabitqlib::rotator_impl::make_rotator_for_loading(
-            1, RotatorType::MatrixRotator, 65537
+            1, RotatorType::MatrixRotator, 65568
         )
     );
-    EXPECT_THROW(
-        static_cast<void>(detail::rotator_blob_bytes(*wide)), std::invalid_argument
-    );
+    try {
+        static_cast<void>(detail::rotator_blob_bytes(*wide));
+        FAIL() << "a padded_dim of 65568 must be rejected";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(
+            error.what(), "padded_dim must be a multiple of 32 in [dim, 65536]; got 65568"
+        );
+    }
 }
 
 TEST(CoreBlobTest, RejectsInvalidBlobsWithTheQuantMessages) {

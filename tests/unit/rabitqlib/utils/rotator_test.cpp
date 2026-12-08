@@ -13,6 +13,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
@@ -1230,23 +1231,33 @@ TEST(RotatorTraitsTest, RotatorsReportTheirTypeAndDimensions) {
 
 // Dimensions outside the table's range are rejected with the messages of each rotator.
 TEST(RotatorTraitsTest, ConstructorsRejectUnsupportedDimensions) {
+    struct Case {
+        size_t dim;
+        size_t padded;
+        const char* message;  // nullptr: the rotator's own message
+    };
+    const Case cases[] = {
+        {63, 64, nullptr},
+        {65536, 65568, nullptr},
+        // Rejected by checked_padded_dimension before the constructor.
+        {64, 48, "Padded rotator dimension must not be smaller than input"},
+        {65, 80, "Invalid padded dimension for the rotator type"},
+    };
     for (const RotatorType type :
          {RotatorType::FhtKacRotator, RotatorType::FhtBlockRotator}) {
-        const std::string message = std::string("Unsupported dimension for ") +
-                                    detail::find_rotator_traits(type)->class_name;
-        for (const auto& [dim, padded] : std::vector<std::pair<size_t, size_t>>{
-                 {63, 64}, {64, 48}, {65, 80}, {65536, 65568}}) {
-            SCOPED_TRACE(::testing::Message() << static_cast<int>(type) << " " << dim);
+        const std::string own = std::string("Unsupported dimension for ") +
+                                detail::find_rotator_traits(type)->class_name;
+        for (const Case& c : cases) {
+            SCOPED_TRACE(::testing::Message() << static_cast<int>(type) << " " << c.dim);
             try {
                 static_cast<void>(
-                    rotator_impl::make_rotator_for_loading(dim, type, padded)
+                    rotator_impl::make_rotator_for_loading(c.dim, type, c.padded)
                 );
                 FAIL() << "unsupported dimensions must be rejected";
             } catch (const std::invalid_argument& error) {
-                // Padding the type cannot use fails before the constructor.
-                if (padded % 32 == 0 && padded >= dim) {
-                    EXPECT_EQ(error.what(), message);
-                }
+                EXPECT_EQ(
+                    error.what(), c.message != nullptr ? std::string(c.message) : own
+                );
             }
         }
     }
@@ -1254,8 +1265,10 @@ TEST(RotatorTraitsTest, ConstructorsRejectUnsupportedDimensions) {
 
 // Matrix storage the vector cannot hold raises std::bad_alloc before allocating. (Release
 // builds of the Eigen storage before 0.10 skipped the check and could allocate too
-// little.) The third case fits in size_t bytes but exceeds the vector's max_size(); the
-// last would overflow the seeded constructor's padded_dim x padded_dim QR matrix.
+// little.) The third case fits in size_t bytes but exceeds libstdc++'s max_size()
+// (PTRDIFF_MAX / sizeof(T)); with libc++ and the MSVC STL it is within max_size() and its
+// allocation fails, also with std::bad_alloc, before any memory is touched. The last
+// would overflow the seeded constructor's padded_dim x padded_dim QR matrix.
 TEST(RotatorTraitsTest, UnaddressableMatrixStorageRaisesBadAlloc) {
     const size_t half = std::numeric_limits<size_t>::max() / 2;
     EXPECT_THROW(
@@ -1283,3 +1296,70 @@ TEST(RotatorTraitsTest, UnaddressableMatrixStorageRaisesBadAlloc) {
         std::bad_alloc
     );
 }
+
+// Copy assignment between rotators of different dimensions takes the source's type,
+// dimensions, saved state and rotation.
+TEST(RotatorTraitsTest, AssignmentCopiesTheWholeRotator) {
+    auto expect_same = [](const auto& target, const auto& source) {
+        EXPECT_EQ(target.type(), source.type());
+        EXPECT_EQ(target.dim(), source.dim());
+        EXPECT_EQ(target.padded_dim(), source.padded_dim());
+        EXPECT_EQ(rotator_state(target), rotator_state(source));
+        std::vector<float> input(source.dim());
+        for (size_t i = 0; i < input.size(); ++i) {
+            input[i] = std::sin(static_cast<float>(i));
+        }
+        std::vector<float> expected(source.padded_dim()), actual(source.padded_dim());
+        source.rotate(input.data(), expected.data());
+        target.rotate(input.data(), actual.data());
+        EXPECT_EQ(actual, expected);
+    };
+    rotator_impl::FhtKacRotator kac(64, 64, 1);
+    const rotator_impl::FhtKacRotator wider_kac(128, 160, 2);  // another trunc_dim
+    kac = wider_kac;
+    expect_same(kac, wider_kac);
+    rotator_impl::FhtBlockRotator block(64, 64, 1);
+    const rotator_impl::FhtBlockRotator wider_block(420, 448, 2);
+    block = wider_block;
+    expect_same(block, wider_block);
+    rotator_impl::MatrixRotator<float> matrix(8, 32, 1);
+    const rotator_impl::MatrixRotator<float> wider_matrix(40, 64, 2);
+    matrix = wider_matrix;
+    expect_same(matrix, wider_matrix);
+}
+
+TEST(RotatorTraitsTest, MatrixRotatorRejectsDimensionsItCannotHold) {
+    struct Case {
+        size_t dim;
+        size_t padded;
+        const char* message;
+    };
+    const Case cases[] = {
+        {0, 0, "Rotator dimension must be positive"},
+        {0, 32, "Rotator dimension must be positive"},
+        {4, 3, "Padded rotator dimension must not be smaller than input"},
+        {4, 0, "Padded rotator dimension must not be smaller than input"},
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(::testing::Message() << c.dim << " " << c.padded);
+        for (const bool seeded : {false, true}) {
+            try {
+                if (seeded) {
+                    const rotator_impl::MatrixRotator<double> rotator(c.dim, c.padded, 1);
+                } else {
+                    const rotator_impl::MatrixRotator<float> rotator(
+                        c.dim, c.padded, rotator_impl::AllocateOnly{}
+                    );
+                }
+                FAIL() << "invalid dimensions must be rejected";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_STREQ(error.what(), c.message);
+            }
+        }
+    }
+}
+
+// Default construction stays non-throwing.
+static_assert(std::is_nothrow_default_constructible_v<rotator_impl::FhtKacRotator>);
+static_assert(std::is_nothrow_default_constructible_v<rotator_impl::MatrixRotator<float>>);
+static_assert(std::is_nothrow_default_constructible_v<rotator_impl::MatrixRotator<double>>);

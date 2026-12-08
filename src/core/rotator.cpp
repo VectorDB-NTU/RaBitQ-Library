@@ -218,10 +218,19 @@ MatrixRotator<T>::MatrixRotator(size_t dim, size_t padded_dim, uint32_t seed)
 template <typename T>
 MatrixRotator<T>::MatrixRotator(size_t dim, size_t padded_dim, AllocateOnly)
     : Rotator<T>(dim, padded_dim) {
+    // The seeded constructor copies dim rows of a padded_dim x padded_dim matrix.
+    if (dim == 0) {
+        throw std::invalid_argument("Rotator dimension must be positive");
+    }
+    if (padded_dim < dim) {
+        throw std::invalid_argument(
+            "Padded rotator dimension must not be smaller than input"
+        );
+    }
     // Storage the vector cannot hold raises std::bad_alloc, as an allocation failure
     // does. (In Release builds the Eigen storage this replaced skipped its overflow check
     // and could allocate a wrapped, too small size.)
-    if (dim != 0 && padded_dim > rand_mat_.max_size() / dim) {
+    if (padded_dim > rand_mat_.max_size() / dim) {
         throw std::bad_alloc();
     }
     rand_mat_.resize(dim * padded_dim);  // left uninitialized, as before
@@ -230,7 +239,7 @@ MatrixRotator<T>::MatrixRotator(size_t dim, size_t padded_dim, AllocateOnly)
 // Written out rather than defaulted: MSVC does not emit out-of-class defaulted members
 // for the explicit instantiations below.
 template <typename T>
-MatrixRotator<T>::MatrixRotator() {}
+MatrixRotator<T>::MatrixRotator() noexcept {}
 
 template <typename T>
 MatrixRotator<T>::MatrixRotator(const MatrixRotator& other)
@@ -328,13 +337,16 @@ FhtKacRotator::FhtKacRotator(size_t dim, size_t padded_dim, AllocateOnly)
     scale_factor_ = 1.0F / std::sqrt(static_cast<float>(trunc_dim_));
 }
 
-FhtKacRotator::FhtKacRotator() = default;
+FhtKacRotator::FhtKacRotator() noexcept = default;
 
 FhtKacRotator::FhtKacRotator(const FhtKacRotator& other) = default;
 
 FhtKacRotator& FhtKacRotator::operator=(const FhtKacRotator& other) {
-    // Preserve the old dimensions if copying the sign storage fails.
-    flip_ = other.flip_;
+    // Copy the signs first: a failed copy leaves this rotator unchanged. Not
+    // flip_ = other.flip_, which libc++ and the MSVC STL implement by freeing the old
+    // storage before allocating the new.
+    std::vector<uint8_t> copy(other.flip_);
+    flip_.swap(copy);
     Rotator<float>::operator=(other);
     trunc_dim_ = other.trunc_dim_;
     scale_factor_ = other.scale_factor_;
@@ -387,8 +399,9 @@ FhtBlockRotator::FhtBlockRotator(size_t dim, size_t padded_dim, AllocateOnly)
 FhtBlockRotator::FhtBlockRotator(const FhtBlockRotator& other) = default;
 
 FhtBlockRotator& FhtBlockRotator::operator=(const FhtBlockRotator& other) {
-    // Preserve the old dimensions if copying the sign storage fails.
-    flip_ = other.flip_;
+    // Copy the signs first, as FhtKacRotator does.
+    std::vector<uint8_t> copy(other.flip_);
+    flip_.swap(copy);
     Rotator<float>::operator=(other);
     stride_ = other.stride_;
     return *this;
