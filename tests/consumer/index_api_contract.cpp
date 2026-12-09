@@ -147,7 +147,8 @@ static_assert(std::is_same_v<
 }  // namespace
 
 // The training parameters can be read and changed with only the index headers and
-// clustering/parameters.hpp; the k-means implementation headers are poisoned.
+// clustering/parameters.hpp; the k-means implementation headers are poisoned. This
+// checks that the headers suffice, not what training does with the parameters.
 int index_api_parameters_smoke() {
     constexpr size_t kDim = 64;
     constexpr size_t kNumPoints = 40;

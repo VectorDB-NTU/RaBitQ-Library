@@ -4,7 +4,7 @@ The installed ``rabitqlib`` package loads its compiled ``._rabitqlib`` extension
 and adds the clustering wrappers. Import public classes from ``rabitqlib``.
 """
 
-from typing import Protocol
+from typing import Protocol as _Protocol
 
 from ._rabitqlib import (
     FormatError,
@@ -24,7 +24,7 @@ from ._rabitqlib import (
 )
 
 
-class VectorIndex(Protocol):
+class VectorIndex(_Protocol):
     """The members that IvfIndex, HnswIndex and SymqgIndex share, as a static type.
 
     Annotate code that accepts any of the three index classes with VectorIndex. The

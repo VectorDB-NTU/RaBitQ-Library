@@ -63,8 +63,8 @@ class HnswIndex {
     ~HnswIndex();
 
     // Load an index saved by any release. A file saved before training loads untrained,
-    // with 16 clusters to train; without a recorded seed, it needs train or set_centroids
-    // before add.
+    // with 16 clusters to train; add does not train such an index, so call train or
+    // set_centroids before add.
     static HnswIndex load(const char* filename);
 
     // Requires at least one stored point. Releases up to 0.8 cannot read the file.
@@ -115,8 +115,8 @@ class HnswIndex {
      * existing centroids, which do not move. Capacity grows to fit the points, at least
      * doubling, after the points and cluster IDs are checked. A failure while linking may
      * leave part of the batch in the index, which stays safe to search, save and destroy.
-     * An index loaded from a file saved before training has no seed, so add does not
-     * train it; call train or set_centroids first.
+     * add does not train an index loaded from a file saved before training; call train
+     * or set_centroids first.
      *
      * @param data New points (num_points * dim)
      * @param num_points Number of new points
