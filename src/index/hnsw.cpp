@@ -17,7 +17,6 @@
 #include <numeric>
 #include <optional>
 #include <queue>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -59,6 +58,25 @@ constexpr uint32_t kRecordsSection = 514;
 constexpr uint32_t kLevelsSection = 515;
 constexpr uint32_t kUpperLinksSection = 516;
 constexpr size_t kParamsBytes = 72;
+
+// Seed of the levels of new points in an index loaded from a file that does not record
+// its seed (releases up to 0.8); seed() still returns no value.
+constexpr uint64_t kSeedlessLevelSeed = 100;
+// -log(u) with u in (0, 1] stays below 37, so levels from 1/ln(M) with M >= 2 stay
+// below 54; the bound only keeps a crafted multiplier from overflowing the conversion.
+constexpr double kMaxLevel = 64.0;
+
+// The level of a new point, a pure function of the seed and the point's label, so that
+// levels do not depend on the thread schedule, on save and load, or on failed attempts.
+// u is output label + 1 of SplitMix64 seeded with seed, mapped to (0, 1].
+int point_level(uint64_t seed, double multiplier, PID label) {
+    uint64_t z = seed + ((uint64_t{label} + 1) * 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z ^= z >> 31;
+    const double u = static_cast<double>((z >> 11) + 1) * 0x1.0p-53;
+    return static_cast<int>(std::min(-std::log(u) * multiplier, kMaxLevel));
+}
 }  // namespace
 
 HierarchicalNSW::HierarchicalNSW() = default;
@@ -68,11 +86,6 @@ void HierarchicalNSW::AlignedDeleter::operator()(char* pointer) const noexcept {
 }
 void HierarchicalNSW::LinkDeleter::operator()(char* pointer) const noexcept {
     std::free(pointer);
-}
-int HierarchicalNSW::random_level(double multiplier) {
-    std::uniform_real_distribution<double> distribution(0.0, 1.0);
-    double level = -std::log(distribution(level_generator_)) * multiplier;
-    return static_cast<int>(level);
 }
 
 HierarchicalNSW::HierarchicalNSW(
@@ -134,7 +147,6 @@ HierarchicalNSW::HierarchicalNSW(
         memory::huge_page_allocate<char>(max_elements_ * level0_record_bytes_)
     );
 
-    level_generator_.seed(random_seed);
     seed_ = random_seed;
 
     visited_set_pool_ = std::make_unique<VisitedSetPool>(1, max_elements_);
@@ -962,7 +974,8 @@ maxheap<std::pair<float, PID>> HierarchicalNSW::search_layer(
 void HierarchicalNSW::add_point(
     PID label, PID cluster_id, const quant::RabitqConfig& config
 ) {
-    int node_level = 0;
+    const int node_level =
+        point_level(seed_.value_or(kSeedlessLevelSeed), level_multiplier_, label);
     PID new_node_id = 0;
     {
         // construct passes distinct labels below its validated capacity.
@@ -974,7 +987,6 @@ void HierarchicalNSW::add_point(
         link_lists_.emplace_back();
         ++num_stored_points_;
         label_lookup_[label] = new_node_id;
-        node_level = random_level(level_multiplier_);
     }
 
     // Insertion lock protocol, shared with add_point_quant and documented in
@@ -1740,11 +1752,16 @@ std::vector<PID> HierarchicalNSW::add(
         config = quant::faster_config(padded_dim_, ex_bits_ + 1);
     }
 
-    // Drawn here because the generator is shared: the inserts below run in
-    // parallel and must not touch it.
+    // Point i gets label first + i below; add is not called concurrently, so the count
+    // cannot change in between.
+    const size_t first_label = num_stored_points_;
     std::vector<int> levels(num_points);
     for (size_t i = 0; i < num_points; ++i) {
-        levels[i] = random_level(level_multiplier_);
+        levels[i] = point_level(
+            seed_.value_or(kSeedlessLevelSeed),
+            level_multiplier_,
+            static_cast<PID>(first_label + i)
+        );
     }
 
     // Every link list is allocated before any of them is installed, so running

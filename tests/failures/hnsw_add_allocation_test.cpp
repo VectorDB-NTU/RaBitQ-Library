@@ -9,6 +9,9 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <new>
 #include <optional>
 #include <random>
@@ -19,6 +22,7 @@
 #include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "temp_file.hpp"
 
 namespace {
 std::atomic<bool> fail_enabled{false};
@@ -96,8 +100,26 @@ struct Fixture {
     }
 };
 
+std::vector<char> saved_bytes(const HierarchicalNSW& index, const std::string& path) {
+    index.save(path.c_str());
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
 TEST(HnswConstructionAllocationTest, EveryAllocationFailureLeavesEmptyReusableIndex) {
     Fixture fixture;
+    const rabitq_test::TempFile path_file("rabitq_hnsw_construct_retry.index");
+    // A retry keeps no state from the failed attempt: with one thread it builds the
+    // same graph as a new index.
+    std::vector<char> fresh;
+    {
+        HierarchicalNSW index(kCapacity, kDim, 4, 2, 10, 1);
+        auto clusters = fixture.clusters;
+        index.construct(
+            1, fixture.centroid.data(), kAdded, fixture.data.data(), clusters.data(), 1
+        );
+        fresh = saved_bytes(index, path_file.path());
+    }
     for (const size_t threads : {1U, 4U}) {
         SCOPED_TRACE(threads);
         size_t failures = 0;
@@ -148,6 +170,9 @@ TEST(HnswConstructionAllocationTest, EveryAllocationFailureLeavesEmptyReusableIn
             for (size_t i = 0; i < kAdded; ++i) {
                 ASSERT_EQ(results[i].size(), 1U);
                 EXPECT_EQ(results[i][0].second, i);
+            }
+            if (threads == 1) {
+                EXPECT_TRUE(saved_bytes(index, path_file.path()) == fresh);
             }
         }
         EXPECT_GT(failures, 0U);

@@ -1181,6 +1181,11 @@ Do not replace the per-node mutexes with striped locks: two nodes sharing a mute
 an insertion block on the mutex it already holds. Keep one mutex per capacity slot for the
 life of the index; creating them for each `add` call instead would cost O(capacity) per call.
 
+Insertion must not introduce shared random state. A point's level stays a pure function of
+the seed and its label (`point_level` in `src/index/hnsw.cpp`; 100 for a file without a
+seed), so levels do not depend on thread scheduling, on save and load, or on an earlier
+failed attempt, and a single-threaded build stays deterministic.
+
 ### Dispatch conventions and coverage
 
 #### Backend locations

@@ -79,6 +79,26 @@ def test_seed_reproduces_serial_build_and_search(tmp_path):
         np.testing.assert_array_equal(actual, expected)
 
 
+def test_serial_add_after_load_continues_the_same_graph(tmp_path):
+    # Levels depend only on the seed and the point ID, so with one thread a loaded
+    # index continues exactly as the original does.
+    rng = np.random.default_rng(53)
+    data = rng.standard_normal((300, 65), dtype=np.float32)
+    index = HnswIndex(65, num_clusters=4, M=8, ef_construction=32, nbits=4, seed=7)
+    index.reserve(len(data))
+    index.add(data[:200], num_threads=1)
+    middle = tmp_path / "middle.index"
+    index.save(str(middle))
+    index.add(data[200:], num_threads=1)
+    loaded = HnswIndex.load(str(middle))
+    loaded.add(data[200:], num_threads=1)
+    original_path = tmp_path / "original.index"
+    loaded_path = tmp_path / "loaded.index"
+    index.save(str(original_path))
+    loaded.save(str(loaded_path))
+    assert loaded_path.read_bytes() == original_path.read_bytes()
+
+
 def test_parallel_build_preserves_self_retrieval(base_data, clusters):
     # M equals the point count, so the base layer holds 2M >= N - 1 links and never
     # prunes a reverse link: every point stays reachable under any thread
@@ -510,10 +530,9 @@ def test_remove_excludes_points_and_survives_reload(tmp_path, nbits, metric):
     check(loaded)
     assert loaded.remove(removed) == 0
 
-    # New points link through removed ones, which stay hidden. Compare the two
-    # loaded copies: save/load preserves the graph but not the random generator
-    # state used for future insertion levels. The original can grow a different
-    # graph, with a different set of reachable points.
+    # New points link through removed ones, which stay hidden. Compare the loaded
+    # copy with the copy saved before the removals; with one thread, the original
+    # and the loaded copy grow the same graph.
     plain = HnswIndex.load(str(plain_path))
     for index in (idx, loaded, plain):
         index.reserve(count + len(new))

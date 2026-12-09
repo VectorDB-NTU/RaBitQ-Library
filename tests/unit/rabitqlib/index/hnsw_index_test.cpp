@@ -530,6 +530,26 @@ TEST(HnswIndexTest, SaveAndLoadKeepSettingsSeedAndResults) {
     EXPECT_EQ(actual.distances, expected.distances);
 }
 
+// With one thread, a loaded index continues exactly as the original does.
+TEST(HnswIndexTest, SerialAddAfterLoadMatchesAddWithoutSaving) {
+    constexpr size_t kFirst = 300;
+    const auto data = gaussian(kNumPoints, 15);
+    const auto* second = data.data() + (kFirst * kDim);
+    HnswIndex index(kDim, options(23));
+    index.reserve(kNumPoints);
+    index.add(data.data(), kFirst, single_thread());
+    const rabitq_test::TempFile middle("hnsw_index_serial_middle.index");
+    index.save(middle.path().c_str());
+    index.add(second, kNumPoints - kFirst, single_thread());
+
+    HnswIndex loaded = HnswIndex::load(middle.path().c_str());
+    loaded.add(second, kNumPoints - kFirst, single_thread());
+    EXPECT_TRUE(
+        saved_bytes(loaded, "hnsw_index_serial_loaded.index") ==
+        saved_bytes(index, "hnsw_index_serial_original.index")
+    );
+}
+
 TEST(HnswIndexTest, LoadsAnUntrainedFileSavedBy07) {
     // The C++ API of releases before 0.8 could save an index before training it. The
     // file has no centroids and no seed, so the first add cannot train it.

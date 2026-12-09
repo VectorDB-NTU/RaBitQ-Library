@@ -13,7 +13,6 @@
 #include <mutex>
 #include <optional>
 #include <queue>
-#include <random>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -53,8 +52,9 @@ class HierarchicalNSW {
    public:
     explicit HierarchicalNSW();
     // dim is the original input dimension; total_bits includes the sign bit.
-    // random_seed controls graph levels and (through its low 32 bits) rotation.
-    // Parallel insertion order can still vary with thread scheduling.
+    // random_seed sets the rotation (through its low 32 bits) and, with each point's
+    // label, the point's level in the graph. Links built by several threads can still
+    // vary with thread scheduling.
     explicit HierarchicalNSW(
         size_t max_elements,
         size_t dim,
@@ -170,9 +170,9 @@ class HierarchicalNSW {
      * route each one to its nearest centroid
      * @param fast_quantization Use fixed-scale extra-bit quantization for speed at a
      * possible loss of accuracy; has no effect on one-bit storage
-     * @param num_threads Threads used to route and insert. Labels never depend on it,
-     * but links do with more than one thread, so the default of one keeps the graph
-     * deterministic.
+     * @param num_threads Threads used to route and insert. Labels and levels never
+     * depend on it, but links do with more than one thread, so the default of one keeps
+     * the graph deterministic, also across save and load.
      * @return The label given to each new point
      */
     std::vector<PID> add(
@@ -326,7 +326,6 @@ class HierarchicalNSW {
     std::mutex label_lookup_lock_;
     std::unordered_map<PID, PID> label_lookup_;
 
-    std::default_random_engine level_generator_;
     std::optional<uint64_t> seed_;  // the construction seed, when known
     // Loaded from a file with read-only-compatible features this release does not know:
     // search works, but add, resize, remove and save refuse the index.
@@ -427,8 +426,6 @@ class HierarchicalNSW {
             level0_record_bytes_,
             upper_layer_links_bytes_};
     }
-
-    int random_level(double multiplier);
 
     // Write the index file in format 2 at exactly this path.
     void write_file(const char* filename) const;
