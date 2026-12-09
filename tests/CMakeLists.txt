@@ -57,6 +57,7 @@ set_source_files_properties(unit/rabitqlib/utils/blob_test.cpp
 set_source_files_properties(unit/rabitqlib/index/historical_persistence_test.cpp
     unit/rabitqlib/index/ivf_index_test.cpp
     unit/rabitqlib/index/hnsw_index_test.cpp
+    unit/rabitqlib/index/hnsw_test.cpp
     unit/rabitqlib/index/symqg_index_test.cpp
     PROPERTIES COMPILE_DEFINITIONS
     "RABITQ_TEST_FIXTURE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/fixtures/persistence\"")
@@ -309,6 +310,8 @@ if(RABITQ_BUILD_INDEX)
     # Keep the global allocation-failure override isolated from the main suite.
     add_executable(hnsw_add_allocation_test failures/hnsw_add_allocation_test.cpp)
     target_link_libraries(hnsw_add_allocation_test PRIVATE GTest::gtest_main rabitqlib::index)
+    target_include_directories(hnsw_add_allocation_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/common)
     rabitq_configure_target(hnsw_add_allocation_test)
     gtest_discover_tests(hnsw_add_allocation_test DISCOVERY_MODE PRE_TEST)
 

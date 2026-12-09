@@ -56,9 +56,9 @@ work if you want to run k-means yourself.
   warning. `search` still defaults to one thread.
 - **HNSW-RaBitQ builds are not reproducible by default.** With more than one
   thread, `add` links points in a nondeterministic order. Pass `num_threads=1`
-  to `add`, and since 0.9 a `seed`, for the same graph on every run. With one thread and the same seed,
-  `set_centroids` followed by `add` produces exactly the index that 0.7 `build`
-  produced from the same centroids and cluster IDs.
+  to `add`, and since 0.9 a `seed`, for the same graph on every run. The same seed
+  no longer reproduces the graph of 0.7 `build`: 0.10 changed the rotation and how
+  each point's level is chosen.
 - **IVF-RaBitQ HNSW routing builds are not reproducible by default.** 0.7 `build`
   built the routing graph with its own thread count, one by default. With more
   than one thread, `set_centroids`, `train` and a training `add` build it in a

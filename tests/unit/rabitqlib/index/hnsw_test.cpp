@@ -38,6 +38,7 @@
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "rabitqlib/utils/tools.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib::hnsw {
@@ -82,6 +83,10 @@ struct HnswTestAccess {
 
     static PID internal_id(const HierarchicalNSW& index, PID label) {
         return index.label_lookup_.at(label);
+    }
+
+    static int level(const HierarchicalNSW& index, PID label) {
+        return index.element_levels_.at(index.label_lookup_.at(label));
     }
 
     static void set_raw_cluster_id(HierarchicalNSW& index, PID label, PID value) {
@@ -1058,6 +1063,26 @@ TEST_F(HnswFormat2Test, RoundTripsTheGraphAndRecordsTheSeed) {
     EXPECT_EQ(contents().bytes(514), first);
 }
 
+// A crafted level multiplier cannot overflow the level of a new point.
+TEST_F(HnswFormat2Test, CapsTheLevelsAHugeLevelMultiplierGives) {
+    constexpr size_t kAdded = 4;
+    auto crafted = contents();
+    const double multiplier = std::numeric_limits<double>::max();
+    uint64_t multiplier_bits = 0;
+    std::memcpy(&multiplier_bits, &multiplier, sizeof(multiplier_bits));
+    rabitq_test::format2::put_u64(
+        reinterpret_cast<uint8_t*>(crafted.bytes(512).data()) + 48, multiplier_bits
+    );
+    rabitq_test::write_format2_file(path_, crafted);
+    HierarchicalNSW loaded;
+    loaded.load(path_.c_str());
+    loaded.resize(kCount + kAdded);
+    loaded.add(data_.data(), kAdded, nullptr, false, 1);
+    for (size_t label = kCount; label < kCount + kAdded; ++label) {
+        EXPECT_EQ(HnswTestAccess::level(loaded, static_cast<PID>(label)), 64) << label;
+    }
+}
+
 TEST_F(HnswFormat2Test, RejectsDimensionsBelowTheFhtMinimum) {
     auto damaged = contents();
     damaged.header.dim = 63;  // the padded dimension stays 64
@@ -1963,6 +1988,167 @@ TEST(HnswTrainTest, SetCentroidsAndFirstAddMatchConstructByteForByte) {
                 EXPECT_TRUE(saved_bytes(added, path) == expected);
             }
         }
+    }
+}
+
+// With one thread, a saved and reloaded index continues exactly as the original: the
+// level of each new point depends only on the seed and its label.
+TEST(HnswAddTest, SerialAddAfterLoadMatchesAddWithoutSaving) {
+    constexpr size_t kBuilt = 128;
+    constexpr size_t kFirst = 64;
+    constexpr size_t kSecond = 64;
+    constexpr size_t kTotal = kBuilt + kFirst + kSecond;
+    TrainFixture fixture(kTotal, 59);
+    const rabitq_test::TempFile middle_file("rabitq_hnsw_serial_middle.index");
+    const rabitq_test::TempFile final_file("rabitq_hnsw_serial_final.index");
+    const auto* first = fixture.data.data() + (kBuilt * AddFixture::kDim);
+    const auto* second = first + (kFirst * AddFixture::kDim);
+
+    // Built by construct, or by set_centroids and a first add into the empty graph.
+    for (const bool first_add : {false, true}) {
+        SCOPED_TRACE(first_add ? "first add" : "construct");
+        HierarchicalNSW index(kTotal, AddFixture::kDim, 4, 8, 50, 31);
+        if (first_add) {
+            index.set_centroids(2, fixture.centroids.data());
+            index.add(fixture.data.data(), kBuilt, fixture.cluster_ids.data(), false, 1);
+        } else {
+            auto cluster_ids = fixture.cluster_ids;
+            index.construct(
+                2,
+                fixture.centroids.data(),
+                kBuilt,
+                fixture.data.data(),
+                cluster_ids.data(),
+                1
+            );
+        }
+        index.add(first, kFirst, fixture.cluster_ids.data(), false, 1);
+        index.save(middle_file.path().c_str());
+        index.add(second, kSecond, fixture.cluster_ids.data(), false, 1);
+        const auto expected = saved_bytes(index, final_file.path());
+
+        HierarchicalNSW loaded;
+        loaded.load(middle_file.path().c_str());
+        loaded.add(second, kSecond, fixture.cluster_ids.data(), false, 1);
+        EXPECT_TRUE(saved_bytes(loaded, final_file.path()) == expected);
+    }
+}
+
+// A file from a release that did not record the seed chooses the levels of new points
+// with seed 100, before and after a save that still records no seed.
+TEST(HnswAddTest, SeedlessFilesDrawNewLevelsWithSeed100) {
+    constexpr size_t kAdded = 32;
+    const auto path =
+        std::filesystem::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3" / "hnsw1_l2.index";
+    HierarchicalNSW index;
+    index.load(path.string().c_str());
+    ASSERT_FALSE(index.seed().has_value());
+    const size_t stored = index.num_stored_points();
+    const size_t dim = index.dimension();
+    index.resize(stored + (2 * kAdded));
+
+    std::mt19937 generator(61);
+    std::uniform_real_distribution<float> distribution(-1, 1);
+    std::vector<float> data((stored + (2 * kAdded)) * dim);
+    for (auto& value : data) {
+        value = distribution(generator);
+    }
+    const auto* first = data.data() + (stored * dim);
+    const auto* second = first + (kAdded * dim);
+    const rabitq_test::TempFile middle_file("rabitq_hnsw_seedless_middle.index");
+    const rabitq_test::TempFile final_file("rabitq_hnsw_seedless_final.index");
+    index.add(first, kAdded, nullptr, false, 1);
+    index.save(middle_file.path().c_str());
+    index.add(second, kAdded, nullptr, false, 1);
+    const auto expected = saved_bytes(index, final_file.path());
+
+    HierarchicalNSW loaded;
+    loaded.load(middle_file.path().c_str());
+    EXPECT_FALSE(loaded.seed().has_value());
+    loaded.add(second, kAdded, nullptr, false, 1);
+    EXPECT_TRUE(saved_bytes(loaded, final_file.path()) == expected);
+
+    // A new index with seed 100 and the file's M gives the same labels the same levels.
+    HierarchicalNSW seeded(data.size() / dim, dim, 1, index.M(), 64, 100);
+    std::vector<float> centroid(dim, 0.0F);
+    std::vector<PID> cluster_ids(data.size() / dim, 0);
+    seeded.construct(
+        1, centroid.data(), data.size() / dim, data.data(), cluster_ids.data(), 1
+    );
+    size_t upper = 0;
+    for (size_t label = stored; label < data.size() / dim; ++label) {
+        const auto id = static_cast<PID>(label);
+        EXPECT_EQ(HnswTestAccess::level(loaded, id), HnswTestAccess::level(seeded, id))
+            << label;
+        upper += HnswTestAccess::level(seeded, id) > 0 ? 1 : 0;
+    }
+    EXPECT_GT(upper, 0U);
+}
+
+// An index over every fixture point with M = 8: construct links the first
+// `constructed` points and add the rest.
+std::unique_ptr<HierarchicalNSW> build_levels(
+    const AddFixture& fixture, size_t threads, size_t constructed, size_t seed
+) {
+    const size_t count = fixture.cluster_ids.size();
+    auto index = std::make_unique<HierarchicalNSW>(count, AddFixture::kDim, 1, 8, 32, seed);
+    auto cluster_ids = fixture.cluster_ids;
+    index->construct(
+        1,
+        fixture.centroid.data(),
+        constructed,
+        fixture.data.data(),
+        cluster_ids.data(),
+        threads
+    );
+    if (constructed < count) {
+        index->add(
+            fixture.data.data() + (constructed * AddFixture::kDim),
+            count - constructed,
+            fixture.cluster_ids.data(),
+            false,
+            threads
+        );
+    }
+    return index;
+}
+
+// Construct and a first add take levels on the exact path, later adds on the quantized
+// path; both give a label the same level, which the seed changes.
+TEST(HnswConstructionTest, LevelsDependOnlyOnTheSeedAndLabel) {
+    constexpr size_t kCount = 1024;
+    AddFixture fixture(kCount, 67);
+    const auto exact = build_levels(fixture, 1, kCount, 9);
+    const auto quantized = build_levels(fixture, 1, 1, 9);
+    const auto reseeded = build_levels(fixture, 1, kCount, 10);
+    size_t upper = 0;
+    size_t changed = 0;
+    for (size_t label = 0; label < kCount; ++label) {
+        const auto id = static_cast<PID>(label);
+        const int expected = HnswTestAccess::level(*exact, id);
+        EXPECT_EQ(HnswTestAccess::level(*quantized, id), expected) << label;
+        upper += expected > 0 ? 1 : 0;
+        changed += HnswTestAccess::level(*reseeded, id) != expected ? 1 : 0;
+    }
+    EXPECT_GT(upper, 0U);
+    EXPECT_GT(changed, 0U);
+}
+
+// Threads change the links but not the level of each label, on either path.
+TEST(HnswConstructionTest, LevelsDoNotDependOnThreads) {
+    if (total_threads() < 2) {
+        GTEST_SKIP() << "needs at least two threads";
+    }
+    constexpr size_t kCount = 1024;
+    AddFixture fixture(kCount, 67);
+    const auto serial = build_levels(fixture, 1, kCount, 9);
+    const auto parallel = build_levels(fixture, 4, kCount, 9);
+    const auto quantized = build_levels(fixture, 4, 1, 9);
+    for (size_t label = 0; label < kCount; ++label) {
+        const auto id = static_cast<PID>(label);
+        const int expected = HnswTestAccess::level(*serial, id);
+        EXPECT_EQ(HnswTestAccess::level(*parallel, id), expected) << label;
+        EXPECT_EQ(HnswTestAccess::level(*quantized, id), expected) << label;
     }
 }
 

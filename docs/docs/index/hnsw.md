@@ -80,13 +80,21 @@ For build setup, see [C++ integration](../cpp_integration.md).
 In C++, the construction settings are fields of `HnswOptions`, and `ef_search`
 and `num_threads` fields of `GraphSearchOptions`.
 
-`seed` controls graph levels and the FHT/block rotation (using its low 32 bits).
-With identical inputs and parameters, single-threaded construction is reproducible
-within the same build environment. A seed is drawn unless one is given, and
-`train` and `add` default to every available CPU, so **default builds are not
-reproducible**: pass a seed to the constructor and one thread to `add` when you
-need the same graph again. Different toolchains or SIMD backends can
-still change results. Loading restores the saved rotation.
+`seed` sets the FHT/block rotation (using its low 32 bits) and, together with each
+point's ID, the point's level in the graph. With identical inputs and parameters,
+single-threaded construction is reproducible within the same build environment,
+also across save and load: single-threaded adds to a loaded copy build the same
+graph as the same adds to the original. With more than one thread, only the level of
+each ID is reproducible. The links vary between runs, and a first `add` that trains
+also trains with that many threads, so the centroids, codes and routing may vary too
+(see [clustering](../clustering.md#parameters-and-input)). A seed is drawn unless one
+is given, and `train` and `add` default to every available CPU, so **default builds
+are not reproducible**: pass a seed to the constructor and one thread to `add` when
+you need the same graph again. Different toolchains or SIMD backends can
+still change results. Loading restores the saved rotation. A file from a release up
+to 0.8 records no seed: points added to it get the levels seed 100 gives, and `seed`
+still reports none. Since 0.10 a seed builds a different graph than it did in 0.9;
+files saved by earlier releases load and search as before.
 
 Results use squared L2 or `1 - dot` estimates, ordered from smallest to largest.
 IDs are `int64` (C++ `rabitqlib::Id`), and missing results hold ID `-1` and distance
@@ -398,7 +406,7 @@ approach quantized SymphonyQG construction takes.
 
 Graph quality therefore depends on how a point arrived.
 
-Save/load preserves the existing graph and rotation, but not the random generator
-state used to choose levels for future insertions. Adding the same vectors to an
-original index and a loaded copy can therefore produce different graphs and
-search results.
+Save/load preserves the existing graph, the rotation and the seed, from which later
+insertions take their levels. With one thread, adding the same vectors to an
+original index and to a loaded copy builds the same graph; before 0.10 the copy
+could choose different levels and so build a different graph.
