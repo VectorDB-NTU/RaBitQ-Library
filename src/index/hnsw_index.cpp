@@ -218,6 +218,24 @@ void HnswIndex::reserve(size_t num_points) {
     }
 }
 
+void HnswIndex::shrink_to_fit() {
+    // resize rejects a capacity of zero, and refuses even an unchanged capacity on a
+    // read-only index, so a fitted index skips it.
+    const size_t target = std::max<size_t>(index_->num_stored_points(), 1);
+    if (target < index_->max_elements()) {
+        index_->resize(target);
+    }
+}
+
+PID HnswIndex::cluster_id_of(Id id) const {
+    check_trained("cluster_id_of");
+    if (id < 0 || static_cast<uint64_t>(id) >= index_->num_stored_points()) {
+        throw std::invalid_argument("id must be in [0, num_stored_points)");
+    }
+    // IDs are labels, which need not equal internal slots.
+    return index_->cluster_id_of(static_cast<PID>(id));
+}
+
 void HnswIndex::search(
     const float* queries,
     size_t num_queries,

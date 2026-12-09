@@ -74,7 +74,7 @@ For build setup, see [C++ integration](../cpp_integration.md).
 | `num_clusters` | Default 16: centroids `train` or the first `add` learns, or `set_centroids` supplies; the first `add` caps it at its row count. |
 | `M`, `ef_construction` | Graph connectivity and construction search budget; defaults are 16 and 200, and the index reports both. `M` must be at least 2 and is capped at 10,000; `ef_construction` is raised to at least `M`. The base layer keeps up to `2 * M` edges per node. |
 | `metric`, `seed` | `metric` defaults to L2 (Python `"l2"`); inner product and [cosine](usage.md#the-cosine-metric) are also supported. `seed` is the graph and rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random (it was 100 before 0.9); `seed` reports it. C++ `seed()` returns `std::optional<uint64_t>`: a file written by the C++ `hnsw::HierarchicalNSW` class may hold a seed above 32 bits, which does not fit back into `HnswOptions::seed` (see [seeds](usage.md#shared-index-class-contract)). |
-| `capacity` | The current capacity, which `add` grows geometrically (at least doubling) and `reserve` can preallocate; in Python they replace `max_elements` and `resize`, which 0.9 removed. |
+| `capacity` | The current capacity, which `add` grows geometrically (at least doubling), `reserve` can preallocate and `shrink_to_fit` reduces to the stored points; in Python they replace `max_elements` and `resize`, which 0.9 removed. |
 | `k`, `ef_search` | Result count, from 1 to 2^31, and search window. `k` may exceed the stored point count; missing results are padded with ID `-1` (C++ `kNoId`) and `+inf`. An omitted `ef_search` (Python `None`) uses `max(k, 64)`, an explicit 0 raises `ValueError` (C++ `std::invalid_argument`), a smaller value is raised to at least `k`, and a value above the stored point count is clamped to it. It replaces `ef`, which 0.9 removed. |
 
 In C++, the construction settings are fields of `HnswOptions`, and `ef_search`
@@ -191,15 +191,16 @@ See the shared [concurrency contract](usage.md#threading-and-file-paths).
 
 ## Updating an index
 
-A trained index supports `add()`, `reserve()` and `remove()` without the original
-data. Every loaded index is trained, except one loaded from a file saved before
-training (see below). `save` always writes index format 2; see
+A trained index supports `add()`, `reserve()`, `shrink_to_fit()` and `remove()`
+without the original data. Every loaded index is trained, except one loaded from a
+file saved before training (see below). `save` always writes index format 2; see
 [persistence](#persistence).
 
 ```c++
 Id HnswIndex::add(const float* data, size_t num_points, const AddOptions& options = {});
 
 void HnswIndex::reserve(size_t num_points);
+void HnswIndex::shrink_to_fit();
 ```
 
 - **data**, **num_points**: `num_points` new vectors in the original coordinates. Vector `i` receives
@@ -212,6 +213,8 @@ void HnswIndex::reserve(size_t num_points);
   deterministic. A point keeps the ID `num_stored_points() + i` whatever order the
   threads finish in, because the slots are reserved as one block before the inserts start.
 - **num_points** of `reserve`: The capacity to preallocate; a smaller value changes nothing.
+- `shrink_to_fit` reduces the capacity to `num_stored_points()`, or to 1 for an empty
+  index; see [capacity](#capacity).
 
 In Python, with `vectors` a float32 array of new vectors of shape `(n, index.dim)`:
 
@@ -238,7 +241,7 @@ records still occupy capacity.
 
 `add` grows the capacity first when the batch does not fit, to at least
 double it, and `reserve(num_points)` preallocates it; `reserve` never shrinks the
-capacity. Reserving capacity avoids reallocating and copying the whole base-layer record storage during `add`.
+capacity, but `shrink_to_fit()` does. Reserving capacity avoids reallocating and copying the whole base-layer record storage during `add`.
 It does not make insertion allocation-free: batch scratch, upper-layer link lists,
 and label-map entries still require allocations, and the label map may rehash.
 
@@ -246,6 +249,16 @@ Growing the capacity rebuilds the base-layer storage and copies it, so it needs 
 both copies while it runs and costs time proportional to the whole index. It
 invalidates every pointer into the index. The per-node upper-layer link lists are
 not copied, only their pointer table.
+
+`shrink_to_fit()` rebuilds the storage the same way, down to `num_stored_points()`
+(1 for an empty index). It is allowed before training and changes nothing when the
+capacity already fits. It cannot reclaim removed points, which keep their slots. If it
+throws, the index is unchanged. The capacity is saved with the index and `load`
+allocates all of it, so shrinking before `save` reduces the memory of the loaded
+index, though not the file size. The next `add` that needs room at least doubles the
+capacity again, so shrink an index once it is complete, before saving it or
+serving searches. In Python, `shrink_to_fit` always needs exclusive access, while
+`reserve` within the current capacity counts as a read.
 
 ### Recall after `add`
 
@@ -295,6 +308,24 @@ max(ef_search, k) * num_stored_points() / (num_stored_points() - removed points)
 ```
 
 Callers that track how many points they removed can apply this directly.
+
+### Cluster of a point
+
+```c++
+PID HnswIndex::cluster_id_of(Id id) const;
+```
+
+`cluster_id_of` returns the cluster a point was quantized against, in
+`[0, num_clusters())`: the one given by `options.cluster_ids` or chosen by routing
+when it was added. `id` is an ID that `add` returned or `search` reported, in
+`[0, num_stored_points())`; another value throws `std::invalid_argument` (Python
+`ValueError`), and an untrained index throws `std::logic_error` (Python
+`RuntimeError`). A removed point keeps its cluster. It is a read, so it may run
+alongside searches.
+
+```python
+cluster = index.cluster_id_of(new_ids[0])
+```
 
 ## Persistence
 

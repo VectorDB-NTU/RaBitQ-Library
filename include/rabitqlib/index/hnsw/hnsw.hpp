@@ -86,20 +86,10 @@ class HierarchicalNSW {
     // Centroids are set, by train, set_centroids or construct, or the index was loaded
     // with clusters.
     [[nodiscard]] bool is_trained() const { return num_clusters_ != 0; }
-    // Cluster of a stored record by internal ID (0 through num_stored_points() - 1;
-    // these coincide with labels only for points added in order). Removed points
-    // keep their cluster.
-    [[nodiscard]] PID cluster_id_of(PID internal_id) const {
-        if (data_level0_memory_ == nullptr) {
-            throw std::logic_error(
-                "HNSW index must be constructed or loaded before cluster lookup"
-            );
-        }
-        if (internal_id >= num_stored_points_.load()) {
-            throw std::invalid_argument("HNSW internal ID is out of range");
-        }
-        return stored_cluster_id(internal_id);
-    }
+    // Cluster of a stored point by label, as returned by add and search. Removed points
+    // keep their cluster. Requires a constructed or loaded index; throws
+    // std::invalid_argument for a label not in the index.
+    [[nodiscard]] PID cluster_id_of(PID label) const;
 
     // Requires at least one stored point; a trained index must add points first.
     void save(const char* filename) const;
@@ -386,7 +376,7 @@ class HierarchicalNSW {
                ex_data_offset_;
     }
 
-    // The stored cluster ID with the removal mark, as save and load see it.
+    // The stored cluster ID without the removal mark.
     [[nodiscard]] PID stored_cluster_id(PID internal_id) const {
         return raw_cluster_id(internal_id) & ~kRemovedMask;
     }

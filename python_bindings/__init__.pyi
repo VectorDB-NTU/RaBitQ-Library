@@ -420,7 +420,8 @@ class HnswIndex:
     on a sample, or set_centroids, first to choose the training data or the
     centroids. Loaded indexes are trained, except one loaded from a file saved
     before training. Capacity grows automatically
-    on add; reserve can preallocate it. Concurrent reads are supported; an
+    on add; reserve can preallocate it and shrink_to_fit release the unused
+    part. Concurrent reads are supported; an
     overlapping mutation raises RuntimeError.
     Data, centroids and queries must be finite float32 values within the index
     coordinate range; other values raise ValueError.
@@ -480,7 +481,8 @@ class HnswIndex:
         on a sample, or set_centroids, first to choose the training data or the
         centroids. Loaded indexes are trained, except one loaded from a file saved
         before training. Capacity grows automatically
-        on add; reserve can preallocate it. Concurrent reads are supported; an
+        on add; reserve can preallocate it and shrink_to_fit release the unused
+        part. Concurrent reads are supported; an
         overlapping mutation raises RuntimeError.
         Data, centroids and queries must be finite float32 values within the index
         coordinate range; other values raise ValueError.
@@ -646,6 +648,24 @@ class HnswIndex:
         Removal does not reclaim storage and cannot be undone.
         """
 
+    def cluster_id_of(self, id: SupportsIndex) -> int:
+        """Return the cluster a point was quantized against.
+
+        Parameters
+        ----------
+        id : int
+            An ID that add returned or search reported, in [0, num_stored_points).
+
+        Returns
+        -------
+        cluster_id : int
+            Index of the point's centroid, in [0, num_clusters).
+
+        Notes
+        -----
+        A removed point keeps its cluster.
+        """
+
     def search(
         self,
         queries: npt.ArrayLike,
@@ -729,8 +749,24 @@ class HnswIndex:
 
         Notes
         -----
-        Capacity only grows: a value at or below capacity changes nothing. add also
-        grows the capacity when needed, so reserve is an optimization.
+        A value at or below capacity changes nothing; shrink_to_fit reduces the
+        capacity. add also grows the capacity when needed, so reserve is an
+        optimization.
+        """
+
+    def shrink_to_fit(self) -> None:
+        """Reduce the capacity to the stored points, or to one for an empty index.
+
+        Notes
+        -----
+        Allowed before training. Changes nothing when the capacity already fits.
+        Removed points still occupy their slots, so they are not reclaimed. The
+        index is unchanged if this raises; while it runs, it needs memory for both
+        the old and the new storage. The capacity is saved with the index and load
+        allocates it, so shrinking before save reduces the memory a loaded index
+        uses, but not the file size. The next add that needs room grows the
+        capacity again, at least doubling it. Unlike reserve, it always needs
+        exclusive access, even when it changes nothing.
         """
 
 class SymqgIndex:

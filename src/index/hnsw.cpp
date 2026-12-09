@@ -1456,6 +1456,22 @@ size_t HierarchicalNSW::remove(const PID* labels, size_t num_points) {
     return removed;
 }
 
+// Labels can differ from slots (a parallel first add takes slots in thread order), so
+// the lookup goes through label_lookup_. Const calls may run concurrently and changes
+// need exclusive access, so the read takes no lock.
+PID HierarchicalNSW::cluster_id_of(PID label) const {
+    if (data_level0_memory_ == nullptr) {
+        throw std::logic_error(
+            "HNSW index must be constructed or loaded before cluster lookup"
+        );
+    }
+    const auto found = label_lookup_.find(label);
+    if (found == label_lookup_.end()) {
+        throw std::invalid_argument("HNSW label is not in the index");
+    }
+    return stored_cluster_id(found->second);
+}
+
 // Code per dimension is (sign << ex_bits) + ex, up to nine bits, scaled by
 // f_rescale_ex.
 void HierarchicalNSW::reconstruct_rotated(PID internal_id, float* rotated) const {
@@ -1661,8 +1677,8 @@ void HierarchicalNSW::resize(size_t new_max_elements) {
     std::vector<LinkStorage> links;
     links.reserve(new_max_elements);
 
-    std::vector<int> levels(element_levels_);
-    levels.resize(new_max_elements);
+    std::vector<int> levels(new_max_elements);
+    std::copy_n(element_levels_.begin(), num_stored_points_.load(), levels.begin());
     std::vector<std::mutex> locks(new_max_elements);
     auto pool = std::make_unique<VisitedSetPool>(1, new_max_elements);
 

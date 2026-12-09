@@ -626,6 +626,96 @@ TEST(HistoricalPersistenceTest, RejectsMalformedEarlierHnswFilesWithoutChangingT
     fs::remove(path);
 }
 
+// Labels can differ from internal slots in files of every release: a multi-threaded
+// first add, or construct, takes slots in thread order. No frozen fixture has such
+// labels, so this reverses them in a copy of a v0.8.3 file, whose header gives the
+// record layout.
+TEST(HistoricalPersistenceTest, HnswIndexLooksClustersUpByLabelInEarlierLayouts) {
+    namespace fs = std::filesystem;
+    const fs::path directory = fs::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3";
+    const fs::path path = fs::temp_directory_path() /
+                          rabitq_test::process_unique("historical_hnsw_reversed_labels");
+    fs::copy_file(directory / "hnsw1_l2.index", path, fs::copy_options::overwrite_existing);
+    std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+    const auto read_at = [&](size_t offset, auto& value) {
+        file.seekg(static_cast<std::streamoff>(offset));
+        file.read(reinterpret_cast<char*>(&value), sizeof(value));
+    };
+    // Header offsets of the layout before format 2 (see read_legacy).
+    uint64_t count = 0, padded_dim = 0, num_clusters = 0, links_bytes = 0, record_bytes = 0;
+    uint32_t label_offset = 0;
+    read_at(8, count);
+    read_at(24, padded_dim);
+    read_at(32, num_clusters);
+    read_at(65, links_bytes);  // the cluster ID follows the level-0 links
+    read_at(89, label_offset);
+    read_at(93, record_bytes);
+    const uint64_t records = 157 + (num_clusters * padded_dim * sizeof(float));
+    ASSERT_EQ(count, 130U);
+    std::vector<PID> clusters(count);  // by slot, with the removal mark
+    for (uint64_t slot = 0; slot < count; ++slot) {
+        PID label = 0;
+        read_at(records + (slot * record_bytes) + label_offset, label);
+        ASSERT_EQ(label, slot);
+        read_at(records + (slot * record_bytes) + links_bytes, clusters[slot]);
+        const auto reversed = static_cast<PID>(count - 1 - slot);
+        file.seekp(
+            static_cast<std::streamoff>(records + (slot * record_bytes) + label_offset)
+        );
+        file.write(reinterpret_cast<const char*>(&reversed), sizeof(reversed));
+    }
+    ASSERT_TRUE(file.good());
+    file.close();
+    // The file's clusters by slot: slot 0 (removed) is in 1, 1..32 in 2, 33..129 in 3.
+    constexpr PID kRemovedMask = 0x80000000U;
+    EXPECT_EQ(clusters[0], 1U | kRemovedMask);
+    EXPECT_EQ(clusters[1], 2U);
+    EXPECT_EQ(clusters[32], 2U);
+    EXPECT_EQ(clusters[33], 3U);
+    EXPECT_EQ(clusters[129], 3U);
+
+    HnswIndex index = HnswIndex::load(path.string().c_str());
+    for (uint64_t label = 0; label < count; ++label) {
+        EXPECT_EQ(
+            index.cluster_id_of(static_cast<Id>(label)),
+            clusters[count - 1 - label] & ~kRemovedMask
+        ) << label;
+    }
+    EXPECT_EQ(index.cluster_id_of(129), 1U);  // removed, on slot 0
+
+    // The recorded queries find the same points under their new labels. The top 5
+    // distances of these queries have no ties, so the order cannot change with the
+    // labels, which break ties.
+    std::ifstream expected(directory / "hnsw1_l2.expected");
+    size_t expected_count = 0, dim = 0, num_queries = 0, k = 0;
+    expected >> expected_count >> dim >> num_queries >> k;
+    ASSERT_EQ(expected_count, count);
+    std::vector<float> queries(num_queries * dim);
+    for (auto& value : queries) {
+        expected >> value;
+    }
+    std::vector<Id> reference_ids(num_queries * k), ids(num_queries * k);
+    std::vector<float> reference_distances(num_queries * k), distances(num_queries * k);
+    for (size_t i = 0; i < reference_ids.size(); ++i) {
+        expected >> reference_ids[i] >> reference_distances[i];
+    }
+    ASSERT_TRUE(expected.good());
+    const HnswIndex original =
+        HnswIndex::load((directory / "hnsw1_l2.index").string().c_str());
+    original.search(queries.data(), num_queries, k, ids.data(), distances.data());
+    ASSERT_EQ(ids, reference_ids);
+    const auto unchanged_distances = distances;
+    index.search(queries.data(), num_queries, k, ids.data(), distances.data());
+    for (size_t i = 0; i < ids.size(); ++i) {
+        EXPECT_EQ(ids[i], static_cast<Id>(count) - 1 - reference_ids[i]);
+    }
+    EXPECT_EQ(distances, unchanged_distances);
+
+    const Id removed[] = {129};
+    EXPECT_EQ(index.remove(removed, 1), 0U);
+    fs::remove(path);
+}
+
 // Files before format 2 keep the HNSW routing graph in <index>.hnsw; loading reads it
 // from there, through the same path conversion as the index file.
 TEST(HistoricalPersistenceTest, LoadsTheHnswSidecarOfEarlierLayouts) {

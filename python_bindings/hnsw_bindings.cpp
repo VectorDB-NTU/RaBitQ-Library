@@ -97,8 +97,8 @@ class HnswIndex {
             throw std::invalid_argument("num_points must be non-negative");
         }
         {
-            // Capacity only grows, and a request within it changes nothing, so it
-            // may run alongside searches.
+            // A request within the capacity changes nothing, so it may run alongside
+            // searches; shrink_to_fit takes the write guard, which excludes this one.
             const auto reading = access_.read();
             if (static_cast<uint64_t>(num_points) <= index_.capacity()) {
                 return;
@@ -111,11 +111,23 @@ class HnswIndex {
         index_.reserve(static_cast<size_t>(num_points));
     }
 
+    // Always exclusive, even when the capacity already fits, unlike reserve.
+    void shrink_to_fit() {
+        const auto operation = access_.write();
+        py::gil_scoped_release release;
+        index_.shrink_to_fit();
+    }
+
     size_t remove(py::handle ids) {
         const auto operation = access_.write();
         const auto to_remove = copied_ids(ensure_1d_integer_array(ids, "ids"));
         py::gil_scoped_release release;
         return index_.remove(to_remove.data(), to_remove.size());
+    }
+
+    [[nodiscard]] PID cluster_id_of(int64_t id) const {
+        const auto operation = access_.read();
+        return index_.cluster_id_of(id);
     }
 
     [[nodiscard]] size_t num_points() const {
@@ -300,7 +312,8 @@ The first add trains an untrained index on the added vectors. Call train
 on a sample, or set_centroids, first to choose the training data or the
 centroids. Loaded indexes are trained, except one loaded from a file saved
 before training. Capacity grows automatically
-on add; reserve can preallocate it. Concurrent reads are supported; an
+on add; reserve can preallocate it and shrink_to_fit release the unused
+part. Concurrent reads are supported; an
 overlapping mutation raises RuntimeError.
 Data, centroids and queries must be finite float32 values within the index
 coordinate range; other values raise ValueError.
@@ -488,8 +501,25 @@ num_points : int
 
 Notes
 -----
-Capacity only grows: a value at or below capacity changes nothing. add also
-grows the capacity when needed, so reserve is an optimization.)doc"
+A value at or below capacity changes nothing; shrink_to_fit reduces the
+capacity. add also grows the capacity when needed, so reserve is an
+optimization.)doc"
+        )
+        .def(
+            "shrink_to_fit",
+            &HnswIndex::shrink_to_fit,
+            R"doc(Reduce the capacity to the stored points, or to one for an empty index.
+
+Notes
+-----
+Allowed before training. Changes nothing when the capacity already fits.
+Removed points still occupy their slots, so they are not reclaimed. The
+index is unchanged if this raises; while it runs, it needs memory for both
+the old and the new storage. The capacity is saved with the index and load
+allocates it, so shrinking before save reduces the memory a loaded index
+uses, but not the file size. The next add that needs room grows the
+capacity again, at least doubling it. Unlike reserve, it always needs
+exclusive access, even when it changes nothing.)doc"
         )
         .def(
             "remove",
@@ -511,6 +541,26 @@ count : int
 Notes
 -----
 Removal does not reclaim storage and cannot be undone.)doc"
+        )
+        .def(
+            "cluster_id_of",
+            &HnswIndex::cluster_id_of,
+            py::arg("id").noconvert(),
+            R"doc(Return the cluster a point was quantized against.
+
+Parameters
+----------
+id : int
+    An ID that add returned or search reported, in [0, num_stored_points).
+
+Returns
+-------
+cluster_id : int
+    Index of the point's centroid, in [0, num_clusters).
+
+Notes
+-----
+A removed point keeps its cluster.)doc"
         )
         .def(
             "save",

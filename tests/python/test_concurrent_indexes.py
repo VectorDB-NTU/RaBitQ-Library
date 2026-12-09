@@ -133,7 +133,11 @@ def test_active_search_allows_reads_and_rejects_mutations(kind, tmp_path):
                 for within in (0, capacity):
                     index.reserve(within)
                 assert index.capacity == capacity
+                assert index.cluster_id_of(7) == 2
                 mutations.append(lambda: index.reserve(256))
+                # Unlike reserve, shrink_to_fit is exclusive even when the capacity
+                # already fits, as it does here.
+                mutations.append(index.shrink_to_fit)
             for mutate in mutations:
                 with pytest.raises(RuntimeError, match=f"^{BUSY}$"):
                     mutate()
@@ -177,7 +181,11 @@ def test_active_mutation_rejects_reads_and_other_mutations(kind, tmp_path):
                     lambda: index.set_centroids(data[:5]),
                 ]
             if kind == "hnsw":
-                calls.append(lambda: index.reserve(256))
+                calls += [
+                    lambda: index.reserve(256),
+                    index.shrink_to_fit,
+                    lambda: index.cluster_id_of(0),
+                ]
             for call in calls:
                 with pytest.raises(RuntimeError, match=f"^{BUSY}$"):
                     call()
