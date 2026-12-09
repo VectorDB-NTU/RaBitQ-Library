@@ -30,6 +30,21 @@ option(
     "Optimize generic code for the build machine"
     ${rabitq_native_default}
 )
+# Local race checks of the C++ tests; see tests/README.md. Not run in CI.
+option(RABITQ_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+
+if(RABITQ_ENABLE_TSAN AND RABITQ_ENABLE_SANITIZERS)
+    message(FATAL_ERROR "RABITQ_ENABLE_TSAN cannot be combined with RABITQ_ENABLE_SANITIZERS")
+endif()
+
+if(RABITQ_ENABLE_TSAN AND RABITQ_BUILD_PYTHON_BINDINGS)
+    message(FATAL_ERROR "RABITQ_ENABLE_TSAN supports C++ test builds only; disable RABITQ_BUILD_PYTHON_BINDINGS")
+endif()
+
+# The instrumentation flags below apply only to Clang and GCC; others would build untested.
+if(RABITQ_ENABLE_TSAN AND NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|GNU)$")
+    message(FATAL_ERROR "RABITQ_ENABLE_TSAN requires Clang or GCC, not ${CMAKE_CXX_COMPILER_ID}")
+endif()
 
 if(RABITQ_BUILD_INDEX AND NOT RABITQ_BUILD_FASTSCAN)
     message(FATAL_ERROR "RABITQ_BUILD_INDEX requires RABITQ_BUILD_FASTSCAN=ON")
@@ -76,6 +91,15 @@ if(RABITQ_ENABLE_SANITIZERS)
     )
     target_link_options(rabitq_compile_options INTERFACE
         $<$<CXX_COMPILER_ID:Clang,GNU>:-fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero>
+    )
+endif()
+if(RABITQ_ENABLE_TSAN)
+    # Like the sanitizers above, instrument public inline code and compiled components.
+    target_compile_options(rabitq_compile_options INTERFACE
+        "$<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:-fsanitize=thread;-fno-omit-frame-pointer>"
+    )
+    target_link_options(rabitq_compile_options INTERFACE
+        $<$<CXX_COMPILER_ID:Clang,GNU>:-fsanitize=thread>
     )
 endif()
 
