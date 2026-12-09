@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "rabitqlib/clustering/parameters.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/detail/parallel_exception.hpp"
@@ -28,11 +29,6 @@
 #include "rabitqlib/utils/tools.hpp"
 
 namespace rabitqlib::clustering {
-
-enum class FinalAssignmentMode : uint8_t {
-    Approximate = 0,
-    Exact = 1,
-};
 
 struct KMeansIterationStats {
     size_t iteration = 0;
