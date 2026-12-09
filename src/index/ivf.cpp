@@ -915,7 +915,7 @@ size_t IVF::remove(const PID* ids_to_remove, size_t num_points) {
     // A point whose f_add is +inf has +inf estimated and lower-bound distances in every
     // scan path, so it never enters the result buffer or triggers reranking.
     size_t removed = 0;
-    for (const auto& cluster : clusters_) {
+    for (auto& cluster : clusters_) {
         const PID* cluster_ids = cluster.ids();
         for (size_t pos = 0; pos < cluster.num(); ++pos) {
             if (!marked[cluster_ids[pos]]) {

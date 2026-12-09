@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <random>
@@ -204,24 +203,15 @@ void HnswIndex::search(
     }
     index_facade::check_outputs("HnswIndex", num_queries, k, ids);
     // Concurrent searches are safe; the graph search only reads the index.
-    const auto results = index_->search(
+    index_->search(
         queries,
         num_queries,
         k,
         options.ef_search.value_or(std::max<size_t>(k, 64)),
-        options.num_threads
+        options.num_threads,
+        ids,
+        distances
     );
-    for (size_t i = 0; i < num_queries; ++i) {
-        const auto& found = results[i];
-        for (size_t j = 0; j < k; ++j) {
-            const bool filled = j < found.size();
-            ids[(i * k) + j] = filled ? static_cast<Id>(found[j].second) : kNoId;
-            if (distances != nullptr) {
-                distances[(i * k) + j] =
-                    filled ? found[j].first : std::numeric_limits<float>::infinity();
-            }
-        }
-    }
 }
 
 size_t HnswIndex::dim() const { return index_->dimension(); }

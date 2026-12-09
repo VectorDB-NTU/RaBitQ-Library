@@ -11,7 +11,7 @@
 
 namespace rabitqlib::hnsw::detail {
 std::vector<std::pair<float, PID>> search_knn_sorted(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
 ) {
 #if defined(__x86_64__) || defined(_M_X64)
     // The core variant uses AVX2 warmup; the popcount variant has its own stricter tier.
@@ -33,7 +33,7 @@ std::vector<std::pair<float, PID>> search_knn_sorted(
 }
 
 std::vector<std::pair<float, PID>> search_knn_sorted_generic(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
 ) {
     return HnswSearchAccess::search(
         index, search_layers_generic, rotated_query, k, ef_search
@@ -42,13 +42,13 @@ std::vector<std::pair<float, PID>> search_knn_sorted_generic(
 
 #if defined(__x86_64__) || defined(_M_X64)
 std::vector<std::pair<float, PID>> search_knn_sorted_avx2(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
 ) {
     return HnswSearchAccess::search(index, search_layers_avx2, rotated_query, k, ef_search);
 }
 
 std::vector<std::pair<float, PID>> search_knn_sorted_avx512_core(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
 ) {
     return HnswSearchAccess::search(
         index, search_layers_avx512_core, rotated_query, k, ef_search
@@ -56,7 +56,7 @@ std::vector<std::pair<float, PID>> search_knn_sorted_avx512_core(
 }
 
 std::vector<std::pair<float, PID>> search_knn_sorted_avx512_popcnt(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
 ) {
     return HnswSearchAccess::search(
         index, search_layers_avx512_popcnt, rotated_query, k, ef_search
@@ -64,7 +64,7 @@ std::vector<std::pair<float, PID>> search_knn_sorted_avx512_popcnt(
 }
 #else
 std::vector<std::pair<float, PID>> search_knn_sorted_neon(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search
 ) {
     return HnswSearchAccess::search(index, search_layers_neon, rotated_query, k, ef_search);
 }

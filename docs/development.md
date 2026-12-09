@@ -901,8 +901,8 @@ of 32. These settings are not interchangeable.
 
 Public names and Python keywords are compatibility contracts. For example,
 `Cluster::num()`, the protected `Initializer::num_cluster_`, QG's `degree_bound()` and its
-`set_ef()`, which the installed `QGAssigner` calls, retain their existing spellings, as do the
-Python vocabulary `seed`, `train`, `obj`, `nsplit`, `final_obj` and `niter`. Since 0.9, Python
+`set_ef()` retain their existing spellings, as do the Python vocabulary `seed`, `train`,
+`obj`, `nsplit`, `final_obj` and `niter`. Since 0.9, Python
 spells each concept one way on the index and k-means classes: `ef_search`,
 `ef_construction`, `max_degree`, `nbits` (32 for raw storage), `routing` and `capacity`
 (#232, #233). The C++ index classes and `QGKMeansParameters` use the same names; the index

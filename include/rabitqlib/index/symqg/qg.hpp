@@ -58,7 +58,7 @@ namespace detail {
 struct SearchScratchView;
 
 void search_with_workspace(
-    QuantizedGraph<float>& graph,
+    const QuantizedGraph<float>& graph,
     const float* query,
     uint32_t k,
     uint32_t* result_ids,
@@ -73,7 +73,7 @@ template <>
 class QuantizedGraph<float> {
     friend class QGBuilder;
     friend void detail::search_with_workspace(
-        QuantizedGraph<float>& graph,
+        const QuantizedGraph<float>& graph,
         const float* query,
         uint32_t k,
         uint32_t* result_ids,
@@ -180,14 +180,17 @@ class QuantizedGraph<float> {
         size_t ef_search
     ) const;
 
+    // Searches one query that validate_search accepted with this ef_search.
     void search_impl(
         const float* query,
         uint32_t k,
         uint32_t* result_ids,
         float* distances,
         size_t ef_search
-    );
+    ) const;
 
+    // The search every path ends in. The beam keeps scratch.search_pool.capacity()
+    // candidates, so the caller sizes that pool for its ef_search.
     void search_with_scratch_impl(
         const float* query,
         uint32_t k,
@@ -196,7 +199,7 @@ class QuantizedGraph<float> {
         detail::SearchScratchView scratch,
         PID hint,
         const float* g_k1xsumq
-    );
+    ) const;
 
     float point_distance(
         const float* raw_query, const QuantizedQuery* quantized_query, PID internal_id
@@ -243,7 +246,7 @@ class QuantizedGraph<float> {
         VisitedSet& visited,
         const float* query,
         const QuantizedQuery* quantized_query
-    );
+    ) const;
 
     void scan_neighbors(
         const BatchQuery<float>& query_wrapper,
@@ -311,12 +314,13 @@ class QuantizedGraph<float> {
 
     void set_ef(size_t ef_search);
 
+    // search_batch for one query.
     void search(
         const float* __restrict__ query,
         uint32_t k,
         uint32_t* __restrict__ result_ids,
         float* __restrict__ distances
-    );
+    ) const;
 
     /**
      * Search contiguous row-major queries, using the window set by set_ef().
@@ -325,8 +329,9 @@ class QuantizedGraph<float> {
      * reaches fewer than k points, the remaining slots get kPidMax and +inf.
      * Scratch is reused within each worker. num_threads defaults to one;
      * zero selects the available logical CPU count, capped by the batch.
-     * Input and output buffers must not overlap. Concurrent searches require
-     * separate outputs and no index mutation, including set_ef().
+     * Input and output buffers must not overlap. Searches only read the graph, so
+     * concurrent searches need only separate outputs and no index mutation,
+     * including set_ef().
      */
     void search_batch(
         const float* queries,
@@ -335,7 +340,7 @@ class QuantizedGraph<float> {
         uint32_t* result_ids,
         float* distances,
         size_t num_threads = 1
-    );
+    ) const;
 
     // Like search_batch, but ef_search belongs to this call and never reads or changes
     // the default set by set_ef(). Concurrent calls may use different windows.
@@ -347,22 +352,22 @@ class QuantizedGraph<float> {
         float* distances,
         size_t ef_search,
         size_t num_threads = 1
-    );
+    ) const;
 
     /**
      * Search using caller-owned scratch buffers.
      *
      * Reuses scratch and can use a previous result as a warm-start hint.
      * BatchQuery may allocate LUT storage on its first use or when its shape changes;
-     * this is not the stable core v1 zero-allocation interface. Search and result
-     * buffers must be sized for ef_search and k respectively; a result pool whose
-     * capacity differs from k raises std::invalid_argument. rotated_query and
-     * lookup_table need D and 4 * D floats, where D is the graph's stored padded
-     * dimension; this advanced caller must already know D. dimension() is the original
-     * input dimension. estimated_distances needs degree_bound() floats. The visited set
-     * must be initialized before the first search; an uninitialized set raises
-     * std::invalid_argument. Concurrent searches require separate scratch
-     * buffers, including visited sets.
+     * this is not the stable core v1 zero-allocation interface. The search pool's
+     * capacity is this call's ef_search, independent of set_ef(); a capacity below k,
+     * or a result pool whose capacity differs from k, raises std::invalid_argument.
+     * rotated_query and lookup_table need D and 4 * D floats, where D is the graph's
+     * stored padded dimension; this advanced caller must already know D. dimension()
+     * is the original input dimension. estimated_distances needs degree_bound()
+     * floats. The visited set must be initialized before the first search; an
+     * uninitialized set raises std::invalid_argument. Concurrent searches require
+     * separate scratch buffers, including visited sets.
      *
      * An optional g_k1xsumq must come from BatchQuery::g_k1xsumq() for the same
      * query and this graph's rotation; with the cosine metric, for the query scaled to
@@ -382,7 +387,7 @@ class QuantizedGraph<float> {
         VisitedSet& visited,
         PID hint = kPidMax,
         const float* g_k1xsumq = nullptr
-    );
+    ) const;
 
     [[nodiscard]] size_t padded_dim() const { return padded_dim_; }
 };

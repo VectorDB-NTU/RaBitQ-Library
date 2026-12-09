@@ -34,12 +34,18 @@ class Cluster {
     Cluster& operator=(Cluster&&) = delete;
     ~Cluster() = default;
 
-    [[nodiscard]] char* batch_data() const { return batch_data_; }
+    // Writing requires a non-const view; IVF::search and other readers get const data.
+    [[nodiscard]] char* batch_data() { return batch_data_; }
+    [[nodiscard]] const char* batch_data() const { return batch_data_; }
 
-    [[nodiscard]] char* ex_data() const { return ex_data_; }
+    [[nodiscard]] char* ex_data() { return ex_data_; }
+    [[nodiscard]] const char* ex_data() const { return ex_data_; }
 
-    [[nodiscard]] PID* ids() const { return ids_; }
+    [[nodiscard]] PID* ids() { return ids_; }
+    [[nodiscard]] const PID* ids() const { return ids_; }
 
+    // IVF::add updates the count only when a batch commits, so until then it is the
+    // old size, which a failed add shrinks storage back to.
     [[nodiscard]] size_t num() const { return num_stored_points_; }
 };
 

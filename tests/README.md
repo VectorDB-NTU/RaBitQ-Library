@@ -144,6 +144,33 @@ APIs. Repaired-wheel jobs run the full core Python suite. Large-dimension Python
 cases check representative binding/persistence paths; C++ covers each clustering
 dimension and storage layout.
 
+## ThreadSanitizer (local)
+
+CI does not run ThreadSanitizer. To check that concurrent const searches of one
+HNSW index or SymphonyQG graph do not race, build the tests with
+`RABITQ_ENABLE_TSAN=ON` and run only the `ConcurrentSearchTest` cases:
+
+```bash
+cmake -S . -B build-tsan -G Ninja -DCMAKE_CXX_COMPILER=clang++-23 \
+  -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS_DEBUG=-O1 -g" \
+  -DRABITQ_ENABLE_TSAN=ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF \
+  -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=OFF
+cmake --build build-tsan --parallel --target rabitq_tests
+TSAN_OPTIONS=detect_deadlocks=0 ctest --no-tests=error --test-dir build-tsan \
+  -R '^ConcurrentSearchTest\.' --output-on-failure
+```
+
+These tests search from several `std::thread`s with one search thread each, so
+no OpenMP region runs; the OpenMP runtime is not instrumented, and other tests
+would report races inside it. `detect_deadlocks=0` turns off lock-order reports:
+HNSW insertion takes node mutexes in orders that TSan flags, although the
+[insertion-lock protocol](../docs/development.md#hnsw-insertion-locks) prevents
+cycles. Data races are still reported. The option supports only Clang and GCC
+and cannot be combined with `RABITQ_ENABLE_SANITIZERS` or the Python bindings.
+Concurrent `QGKMeans` assignment also shares one centroid graph between threads,
+but it always runs OpenMP regions and is not covered here; checking it would need
+an OpenMP runtime TSan understands, such as LLVM's libomp with its Archer tool.
+
 ## Python tests
 
 Use an activated [project environment](../.github/CONTRIBUTING.md#python-environment).

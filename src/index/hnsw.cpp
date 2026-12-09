@@ -1227,43 +1227,99 @@ PID HierarchicalNSW::mutually_connect_new_element(
     );
 }
 
-std::vector<std::vector<std::pair<float, PID>>> HierarchicalNSW::search(
-    const float* queries, size_t num_queries, size_t k, size_t ef_search, size_t num_threads
-) {
+void HierarchicalNSW::check_searchable(size_t k) const {
     if (level0_record_bytes_ == 0) {
         throw std::logic_error("HNSW index must be initialized before search");
     }
     if (k == 0) {
         throw std::invalid_argument("HNSW k must be greater than zero");
     }
+}
+
+void HierarchicalNSW::check_queries(const float* queries, size_t num_queries) const {
     if (num_queries != 0) {
         if (queries == nullptr) {
             throw std::invalid_argument("HNSW search queries must not be null");
         }
         check_coordinates(queries, num_queries * dim_, dim_, "HNSW search queries");
     }
+}
+
+std::vector<std::pair<float, PID>> HierarchicalNSW::search_one(
+    const float* query, size_t k, size_t ef_search
+) const {
+    std::vector<float> rotated_query(padded_dim_);
+    std::vector<float> normalized_query;
+    if (cosine_) {
+        normalized_query.resize(dim_);
+        index_detail::normalize_vector(query, normalized_query.data(), dim_);
+        query = normalized_query.data();
+    }
+    rotator_->rotate(query, rotated_query.data());
+    return detail::search_knn_sorted(
+        *this, rotated_query.data(), k, std::max(ef_search, k)
+    );
+}
+
+std::vector<std::vector<std::pair<float, PID>>> HierarchicalNSW::search(
+    const float* queries, size_t num_queries, size_t k, size_t ef_search, size_t num_threads
+) const {
+    check_searchable(k);
+    check_queries(queries, num_queries);
     std::vector<std::vector<std::pair<float, PID>>> results(num_queries);
     index_detail::parallel_for(
         0,
         num_queries,
         num_threads,
         [&](size_t index, size_t /*thread*/) {
-            std::vector<float> rotated_query(padded_dim_);
-            const float* query = queries + (index * dim_);
-            std::vector<float> normalized_query;
-            if (cosine_) {
-                normalized_query.resize(dim_);
-                index_detail::normalize_vector(query, normalized_query.data(), dim_);
-                query = normalized_query.data();
-            }
-            rotator_->rotate(query, rotated_query.data());
-            results[index] = detail::search_knn_sorted(
-                *this, rotated_query.data(), k, std::max(ef_search, k)
-            );
+            results[index] = search_one(queries + (index * dim_), k, ef_search);
         },
         /*reuse_workers=*/true
     );
     return results;
+}
+
+void HierarchicalNSW::search(
+    const float* queries,
+    size_t num_queries,
+    size_t k,
+    size_t ef_search,
+    size_t num_threads,
+    Id* ids,
+    float* distances
+) const {
+    check_searchable(k);
+    if (num_queries == 0) {
+        return;
+    }
+    if (ids == nullptr) {
+        throw std::invalid_argument("HNSW search ids must not be null");
+    }
+    if (num_queries > std::numeric_limits<size_t>::max() / sizeof(Id) / k) {
+        throw std::length_error("HNSW query batch is too large");
+    }
+    check_queries(queries, num_queries);
+    index_detail::parallel_for(
+        0,
+        num_queries,
+        num_threads,
+        [&](size_t index, size_t /*thread*/) {
+            const auto found = search_one(queries + (index * dim_), k, ef_search);
+            Id* query_ids = ids + (index * k);
+            for (size_t j = 0; j < k; ++j) {
+                query_ids[j] = j < found.size() ? static_cast<Id>(found[j].second) : kNoId;
+            }
+            if (distances != nullptr) {
+                float* query_distances = distances + (index * k);
+                for (size_t j = 0; j < k; ++j) {
+                    query_distances[j] = j < found.size()
+                                             ? found[j].first
+                                             : std::numeric_limits<float>::infinity();
+                }
+            }
+        },
+        /*reuse_workers=*/true
+    );
 }
 
 std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(

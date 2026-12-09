@@ -2207,6 +2207,92 @@ TEST(HnswSearchTest, ConcurrentCallsKeepIndependentSearchWindows) {
     }
 }
 
+TEST(HnswSearchTest, BufferSearchMatchesNestedResultsAndPads) {
+    using namespace rabitqlib;
+    // k exceeds the point count, so every query leaves slots to pad.
+    constexpr size_t kCount = 40, kDim = 64, kNumQueries = 3, kTopK = 50;
+    std::mt19937 random(5);
+    std::normal_distribution<float> value;
+    std::vector<float> queries(kNumQueries * kDim), centroid(kDim, 0.0F);
+    for (auto& x : queries) {
+        x = value(random);
+    }
+    // Identical points tie on distance; ties are ordered by label.
+    for (const bool tied : {false, true}) {
+        SCOPED_TRACE(tied);
+        std::vector<float> data(kCount * kDim, 0.5F);
+        if (!tied) {
+            for (auto& x : data) {
+                x = value(random);
+            }
+        }
+        std::vector<PID> clusters(kCount, 0);
+        hnsw::HierarchicalNSW index(kCount, kDim, 4, 8, 64, 42);
+        index.construct(1, centroid.data(), kCount, data.data(), clusters.data(), 1);
+
+        const auto nested = index.search(queries.data(), kNumQueries, kTopK, 0, 1);
+        std::vector<Id> ids(kNumQueries * kTopK, 7);
+        std::vector<float> distances(ids.size(), -1.0F);
+        index.search(
+            queries.data(), kNumQueries, kTopK, 0, 2, ids.data(), distances.data()
+        );
+        for (size_t i = 0; i < kNumQueries; ++i) {
+            SCOPED_TRACE(i);
+            const auto& found = nested[i];
+            ASSERT_FALSE(found.empty());
+            ASSERT_LT(found.size(), kTopK);
+            for (size_t j = 0; j < kTopK; ++j) {
+                const size_t slot = (i * kTopK) + j;
+                if (j < found.size()) {
+                    EXPECT_EQ(ids[slot], static_cast<Id>(found[j].second));
+                    EXPECT_EQ(distances[slot], found[j].first);
+                } else {
+                    EXPECT_EQ(ids[slot], kNoId);
+                    EXPECT_EQ(distances[slot], std::numeric_limits<float>::infinity());
+                }
+                if (j + 1 < found.size()) {
+                    EXPECT_TRUE(
+                        distances[slot] < distances[slot + 1] ||
+                        (distances[slot] == distances[slot + 1] &&
+                         ids[slot] < ids[slot + 1])
+                    );
+                }
+            }
+        }
+
+        std::vector<Id> ids_only(ids.size(), 7);
+        index.search(queries.data(), kNumQueries, kTopK, 0, 1, ids_only.data(), nullptr);
+        EXPECT_EQ(ids_only, ids);
+    }
+
+    std::vector<float> data(kCount * kDim, 0.5F);
+    std::vector<PID> clusters(kCount, 0);
+    hnsw::HierarchicalNSW index(kCount, kDim, 4, 8, 64, 42);
+    index.construct(1, centroid.data(), kCount, data.data(), clusters.data(), 1);
+    EXPECT_NO_THROW(index.search(queries.data(), 0, kTopK, 0, 1, nullptr, nullptr));
+    try {
+        index.search(queries.data(), 1, kTopK, 0, 1, nullptr, nullptr);
+        FAIL() << "null ids accepted";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "HNSW search ids must not be null");
+    }
+    Id id = 0;
+    try {
+        index.search(
+            queries.data(),
+            std::numeric_limits<size_t>::max() / sizeof(Id),
+            2,
+            0,
+            1,
+            &id,
+            nullptr
+        );
+        FAIL() << "oversized batch accepted";
+    } catch (const std::length_error& error) {
+        EXPECT_STREQ(error.what(), "HNSW query batch is too large");
+    }
+}
+
 TEST(HnswSearchValidationTest, RejectsZeroKBeforeParallelSearch) {
     using namespace rabitqlib;
     std::vector<float> data(128, 0.5F), center(64, 0.0F);
