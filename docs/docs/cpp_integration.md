@@ -54,7 +54,8 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-CMake enables native CPU tuning by default where supported by the compiler.
+When RaBitQ-Library is the top-level CMake project, as here, CMake enables native CPU
+tuning by default where supported by the compiler.
 For portable binaries within a supported OS and architecture, configure with
 `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`; runtime kernel selection remains active.
 See the [platform-specific build commands](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/tests/README.md#quick-start)
@@ -96,10 +97,14 @@ add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
 
-Configure the library with `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` (or
+The pinned v0.9.0 enables native CPU tuning by default here too, so configure it with
+`-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` (or
 `set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)` before
 `add_subdirectory`) when the program runs on other machines; the library still selects
-AVX2, AVX-512 or NEON kernels at run time.
+AVX2, AVX-512 or NEON kernels at run time. From 0.10, native tuning is off by default
+under `add_subdirectory` and FetchContent; set the option to `ON` to tune for the build
+machine. A build directory configured with an earlier version keeps its cached value
+until you set the option or configure a new build directory.
 
 Update the pinned revision deliberately when adopting upstream changes:
 
@@ -112,8 +117,9 @@ git add third_party/rabitqlib
 ## Install the C++ library
 
 Installation is useful for package managers, container images, and shared server
-environments. Configure from the library source directory with native optimization
-disabled for use on other CPUs.
+environments. This is a top-level build, where native tuning is on by default, so package
+and distribution builds must pass `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` for the
+binaries to run on other CPUs.
 
 === "Default"
 

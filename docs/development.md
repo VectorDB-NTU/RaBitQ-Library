@@ -1211,8 +1211,9 @@ MSVC's `/arch:AVX512` additionally requires AVX512VL and AVX512CD; keep these ch
 synchronized with the compiler flags. This optional target follows the compiler-group
 approach documented in [NumPy's MSVC compatibility rules](https://numpy.org/doc/1.26/reference/simd/build-options.html#on-x86-microsoft-visual-c-c).
 Missing group features select the AVX2 fallback; they do not raise the library's minimum
-CPU requirements. Native tuning defaults to on for local builds and must be explicitly
-disabled for distributed builds; release wheels already set it to off.
+CPU requirements. Native tuning defaults to on only for top-level builds (off under
+`add_subdirectory` or FetchContent) and must be explicitly disabled for distributed
+builds; release wheels already set it to off.
 
 #### Paired LUT production and consumption
 
