@@ -231,7 +231,8 @@ Use canonical module headers in new code:
 Paths are relative to `rabitqlib/`. Old forwarding headers and the full-library alias
 are removed in 0.7.0; follow the [migration guide](modular_migration.md).
 Installations contain only enabled module headers and their dependencies. In particular,
-core-only installations do not carry FastScan, ANN, clustering or vendored hnswlib headers.
+core-only installations do not carry FastScan, ANN or clustering headers. No installation
+carries the vendored hnswlib headers since 0.10.
 
 ### Link core
 

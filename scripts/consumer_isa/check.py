@@ -22,7 +22,7 @@ EVEX-encoded instruction or a VEX-encoded ymm instruction while the generic one 
 none. A copy includes the local functions it reaches through code (clones, OpenMP
 bodies, static helpers), and copies from different units are compared, as the linker
 may pair them. Only functions defined in installed RaBitQ-Library headers count,
-including the vendored Eigen and hnswlib; functions of the C++ standard library (also
+including the vendored Eigen; functions of the C++ standard library (also
 when instantiated over library types), of private src/ headers and of namespaces
 that only library sources create do not.
 The result must equal isa_allowlist.txt: a new divergence fails, and so does an
