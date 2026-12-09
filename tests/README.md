@@ -283,9 +283,11 @@ CI runs this workflow on Linux x86-64, Linux ARM64, macOS ARM64 and Windows x86-
 
 Core and FastScan consumption must also work from a full installation; the standalone
 `sample/cpp/core` and `sample/cpp/fastscan` projects test their respective targets. The original
-`tests/consumer` exercises `rabitqlib::index` and checks that HNSW-RaBitQ headers compile with
-the IVF-RaBitQ initializer header deliberately unavailable and index value types compile with
-Eigen deliberately unavailable. Numerical consumers forbid the removed `defines.hpp`.
+`tests/consumer` exercises `rabitqlib::index` and checks that the public index headers compile
+with implementation and vendored headers (including hnswlib) deliberately unavailable and index
+value types compile with Eigen deliberately unavailable. Against an installation, it also fails
+when a header that is private since 0.10 or the vendored hnswlib is installed, or the hnswlib
+license is not. Numerical consumers forbid the removed `defines.hpp`.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
 index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/`.
 `CoreModuleBoundary` also rejects format-specific declarations/constants in core and

@@ -14,8 +14,9 @@ if(RABITQ_SOURCE_DIR)
 else()
     find_package(rabitqlib CONFIG REQUIRED)
     set(rabitq_options_target rabitqlib::compile_options)
-    find_path(rabitq_include rabitqlib/index/ivf/ivf.hpp
-        PATHS "${CMAKE_PREFIX_PATH}/include" NO_DEFAULT_PATH REQUIRED)
+    # Check the installation the package was found in, however it was located.
+    get_target_property(rabitq_include rabitqlib::index INTERFACE_INCLUDE_DIRECTORIES)
+    list(GET rabitq_include 0 rabitq_include)
     # Private since 0.10: the library compiles these, and no installed header needs them.
     foreach(path IN ITEMS third/hnswlib index/ivf/initializer.hpp index/ivf/detail
             index/detail/candidate.hpp index/detail/exact_nn.hpp
@@ -26,6 +27,11 @@ else()
             message(FATAL_ERROR "Private header installed: ${path}")
         endif()
     endforeach()
+    # The compiled hnswlib keeps its license; this assumes the default install layout.
+    get_filename_component(rabitq_prefix "${rabitq_include}" DIRECTORY)
+    if(NOT EXISTS "${rabitq_prefix}/share/doc/rabitqlib/hnswlib-LICENSE")
+        message(FATAL_ERROR "hnswlib license not installed")
+    endif()
 endif()
 
 # Check the raw public interface as well as evaluated consumer options below.
