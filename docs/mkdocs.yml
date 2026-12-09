@@ -34,6 +34,7 @@ nav:
       - Rotation: rabitq/rotator.md
       - Quantization: rabitq/quantizer.md
       - Stable core API: rabitq/core_api.md
+      - Provisional advanced API: rabitq/advanced_api.md
       - Python building blocks: rabitq/quant_python.md
       - Modular migration: modular_migration.md
       - Estimation: rabitq/estimator.md

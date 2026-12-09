@@ -318,7 +318,9 @@ QueryCorrections query_corrections(
 
 // <query, code> for unpacked codes, summed in order: the reference inner product of
 // quant::v1::compute. code_at(i) returns the i-th code value. Returns dim, or the index
-// of the first code above maximum, in which case ip is incomplete.
+// of the first code above maximum, in which case ip is incomplete. A detail helper, not
+// an API; it stays inline in this header because python_bindings/quant_bindings.cpp
+// compiles its own copy with -ffp-contract=off, so it must not move out of line.
 template <typename CodeAt>
 inline size_t unpacked_ip(
     const float* query, size_t dim, uint32_t maximum, CodeAt code_at, float& ip

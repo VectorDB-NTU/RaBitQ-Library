@@ -10,7 +10,8 @@ For a stable, storage-neutral interface, start with [core API v1](rabitq/core_ap
 and the `sample/cpp/stable_core` example. It accepts caller-owned code buffers and
 workspace and keeps factors separate from codes. It does not rotate inputs;
 callers provide data, centroids and queries in a shared working coordinate system.
-Advanced templates have separate contracts; the v1 guarantees do not cover them.
+Advanced templates have separate contracts; the v1 guarantees do not cover them. The
+[provisional advanced API](rabitq/advanced_api.md) lists the ones integrations use.
 
 Use `rabitqlib::core` for encoding, single-vector estimation and rotation, or
 `rabitqlib::fastscan` for batch scoring, without ANN implementations. Eigen remains bundled;

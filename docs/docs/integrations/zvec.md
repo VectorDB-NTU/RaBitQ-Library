@@ -50,7 +50,9 @@ Other platforms use stub implementations. RaBitQ-Library's own ARM64 support
 does not make these zvec integrations available on ARM64 or macOS.
 
 The code uses the advanced encoder, query, estimator, and record-layout headers.
-It does not use the stable `rabitqlib::quant::v1` API. The recommendation below is
+It does not use the stable `rabitqlib::quant::v1` API. The interfaces zvec uses now
+are listed, with their compatibility terms, in the
+[provisional advanced API](../rabitq/advanced_api.md). The recommendation below is
 an entry point for new integrations, not a description of zvec's API usage.
 
 ## Use this pattern in your own engine
