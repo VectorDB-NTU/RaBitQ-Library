@@ -27,10 +27,17 @@
 #include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::ivf {
+// IVF cluster-count thresholds. IVF::train's switch from RaBitQKMeans to QGKMeans is
+// the public kMaxRaBitQKMeansClusters in rabitqlib/index/training.hpp.
+
+// Auto routes through the cheapest initializer that stays fast at this cluster count.
+inline constexpr size_t kFlatMaxClusters = 5000;
+inline constexpr size_t kFlatRaBitQMaxClusters = 60000;
+// A format rule, not a tuning knob: files without routing metadata used HNSW routing
+// from this many clusters, so loading them must keep this value.
+inline constexpr size_t kHistoricalHnswMinClusters = 20000;
+
 inline InitializerType resolve_initializer_type(InitializerType type, size_t num_clusters) {
-    // Auto routes through the cheapest initializer that stays fast at this cluster count.
-    constexpr size_t kFlatMaxClusters = 5000;
-    constexpr size_t kFlatRaBitQMaxClusters = 60000;
     switch (type) {
         case InitializerType::Auto:
             if (num_clusters < kFlatMaxClusters) {

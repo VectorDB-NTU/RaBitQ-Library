@@ -62,8 +62,6 @@ using index_detail::format2::put_u64;
 
 // remove() marks a point by this f_add; save and load keep the marker.
 constexpr float kRemovedFAdd = std::numeric_limits<float>::infinity();
-// Files without routing metadata used HNSW routing from this many clusters.
-constexpr size_t kHistoricalHnswMinClusters = 20000;
 // An index from the point-count constructor is built by construct, never trained.
 constexpr const char* kPointCountConstructOnly =
     "IVF index created with a point count must be built by construct";
