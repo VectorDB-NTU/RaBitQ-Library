@@ -126,6 +126,33 @@ def test_golden_blocks():
     assert out.tobytes() == golden
 
 
+def test_strided_bitsets_and_out_rows():
+    """Rows with a free stride, in either direction, pack like contiguous ones."""
+    c, bitsets, factors, q = setup("ip", 70)
+    expected = reference_blocks(bitsets, factors)
+    wide = np.zeros((70, 20), np.uint8)
+    wide[:, :12] = bitsets
+    reversed_rows = np.ascontiguousarray(bitsets[::-1])[::-1]
+    for rows in (wide[:, :12], reversed_rows):
+        assert rows.strides[0] != 12
+        for threads in (1, 3):
+            assert (
+                quant.pack_fastscan_blocks(rows, factors, num_threads=threads).tobytes()
+                == expected
+            )
+    for threads in (1, 3):
+        spaced = np.zeros((6, 768), np.uint8)
+        out = spaced[::2]
+        assert (
+            quant.pack_fastscan_blocks(bitsets, factors, num_threads=threads, out=out)
+            is out
+        )
+        assert out.tobytes() == expected and not spaced[1::2].any()
+        backwards = np.zeros((3, 768), np.uint8)[::-1]
+        quant.pack_fastscan_blocks(bitsets, factors, num_threads=threads, out=backwards)
+        assert backwards.tobytes() == expected
+
+
 def test_rejected_arguments():
     c, bitsets, factors, q = setup("l2", 40)
     blocks = quant.pack_fastscan_blocks(bitsets, factors)

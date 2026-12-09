@@ -279,6 +279,7 @@ if(RABITQ_BUILD_FASTSCAN)
         src/fastscan/fastscan_generic.cpp
         src/fastscan/lut.cpp
         src/fastscan/pack_codes.cpp
+        src/fastscan/provisional.cpp
         src/fastscan/query.cpp
         ${RABITQ_FASTSCAN_ARCH_SOURCES}
     )
