@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "bindings_common.hpp"
-#include "rabitqlib/clustering/rabitqkmeans.hpp"
+#include "rabitqlib/clustering/parameters.hpp"
 #include "rabitqlib/index/ivf/types.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -88,7 +88,7 @@ class IvfIndex {
         check_centroid_shape(centroids_array, index_.num_clusters(), index_.dim());
         const auto* centroids_ptr = centroids_array.data();
         py::gil_scoped_release release;
-        index_.set_centroids(centroids_ptr, num_threads.value_or(0));
+        index_.set_centroids(centroids_ptr, num_threads);
     }
 
     py::array_t<int64_t> add(
@@ -233,7 +233,7 @@ class IvfIndex {
         const auto operation = access_.read();
         return index_.is_trained();
     }
-    [[nodiscard]] std::optional<uint32_t> seed() const {
+    [[nodiscard]] std::optional<uint64_t> seed() const {
         const auto operation = access_.read();
         return index_.seed();
     }

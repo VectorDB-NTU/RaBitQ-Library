@@ -73,7 +73,7 @@ For build setup, see [C++ integration](../cpp_integration.md).
 | `nbits` | 1–9 total bits including the sign bit; defaults to 7. Raw-vector storage is not supported. |
 | `num_clusters` | Default 16: centroids `train` or the first `add` learns, or `set_centroids` supplies; the first `add` caps it at its row count. |
 | `M`, `ef_construction` | Graph connectivity and construction search budget; defaults are 16 and 200, and the index reports both. `M` must be at least 2 and is capped at 10,000; `ef_construction` is raised to at least `M`. The base layer keeps up to `2 * M` edges per node. |
-| `metric`, `seed` | `metric` defaults to L2 (Python `"l2"`); inner product and [cosine](usage.md#the-cosine-metric) are also supported. `seed` is the graph and rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random (it was 100 before 0.9); `seed` reports it. |
+| `metric`, `seed` | `metric` defaults to L2 (Python `"l2"`); inner product and [cosine](usage.md#the-cosine-metric) are also supported. `seed` is the graph and rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random (it was 100 before 0.9); `seed` reports it. C++ `seed()` returns `std::optional<uint64_t>`: a file written by the C++ `hnsw::HierarchicalNSW` class may hold a seed above 32 bits, which does not fit back into `HnswOptions::seed` (see [seeds](usage.md#shared-index-class-contract)). |
 | `capacity` | The current capacity, which `add` grows geometrically (at least doubling) and `reserve` can preallocate; in Python they replace `max_elements` and `resize`, which 0.9 removed. |
 | `k`, `ef_search` | Result count, from 1 to 2^31, and search window. `k` may exceed the stored point count; missing results are padded with ID `-1` (C++ `kNoId`) and `+inf`. An omitted `ef_search` (Python `None`) uses `max(k, 64)`, an explicit 0 raises `ValueError` (C++ `std::invalid_argument`), a smaller value is raised to at least `k`, and a value above the stored point count is clamped to it. It replaces `ef`, which 0.9 removed. |
 
@@ -126,10 +126,10 @@ index.add(data.data(), num_points, add_options);
 ### Training centroids in C++
 
 `HnswIndex` trains as the Python class does. `cp()` returns the training
-settings; include `rabitqlib/clustering/rabitqkmeans.hpp` to change them:
+settings, a `RaBitQKMeansParameters` declared in
+`rabitqlib/clustering/parameters.hpp`, which `hnsw_index.hpp` includes:
 
 ```cpp
-#include <rabitqlib/clustering/rabitqkmeans.hpp>
 #include <rabitqlib/index/hnsw_index.hpp>
 
 rabitqlib::HnswIndex index(dim);
@@ -154,8 +154,8 @@ index.add(data.data(), num_points);
 - `is_trained()` reports whether centroids are set. A trained index without
   points pads every `search` result slot with `kNoId` and `+inf`; `save` throws
   `std::logic_error` until the index stores at least one point. Earlier
-  releases saved an untrained empty index; such files still load, and without a
-  recorded seed they need `train` or `set_centroids` before `add`.
+  releases saved an untrained empty index; such files still load, and need
+  `train` or `set_centroids` before `add`, which does not train them.
 
 ## Querying
 
@@ -307,8 +307,8 @@ IDs, so do not open such a file with them.
 `seed` survives a reload. Releases up to 0.8 cannot read these files; every earlier
 file still loads, without a recorded seed, and saving it writes format 2.
 The C++ API of earlier releases could also save an index before training it. Such a
-file loads untrained, with `num_clusters` 16; without a recorded seed its first `add`
-cannot train it, so call `train` or `set_centroids` before `add`.
+file loads untrained, with `num_clusters` 16; its first `add` does not train it, so
+call `train` or `set_centroids` before `add`.
 
 New HNSW-RaBitQ indexes pad dimensions to multiples of 32 for all supported bit widths.
 Loading preserves the saved padded dimension and rotation, so older indexes

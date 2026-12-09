@@ -132,7 +132,7 @@ TEST(SymqgIndexTest, DefaultsFollowThePythonClass) {
     EXPECT_EQ(cosine.max_degree(), 64U);
     EXPECT_EQ(cosine.ef_construction(), std::optional<size_t>(50));
     EXPECT_EQ(cosine.init(), std::optional(QGInitialization::Random));
-    EXPECT_EQ(cosine.seed(), std::optional<uint32_t>(9));
+    EXPECT_EQ(cosine.seed(), std::optional<uint64_t>(9));
 }
 
 TEST(SymqgIndexTest, ConstructorRejectsInvalidSettings) {
@@ -190,13 +190,23 @@ TEST(SymqgIndexTest, ConstructorRejectsInvalidSettings) {
 
 TEST(SymqgIndexTest, UnsetSeedsAreDrawn) {
     // Four equal draws of 32 bits would be a coincidence of probability 2^-96.
-    std::set<uint32_t> seeds;
+    std::set<uint64_t> seeds;
     for (int i = 0; i < 4; ++i) {
         const SymqgIndex index(kDim);
         ASSERT_TRUE(index.seed().has_value());
         seeds.insert(*index.seed());
     }
     EXPECT_GT(seeds.size(), 1U);
+}
+
+TEST(SymqgIndexTest, AddWithoutAThreadCountBuildsTheGraph) {
+    const auto data = gaussian(kNumPoints, 3);
+    SymqgOptions settings;
+    settings.init = QGInitialization::Random;
+    settings.seed = 6;
+    SymqgIndex index(kDim, settings);
+    EXPECT_EQ(index.add(data.data(), kNumPoints, std::nullopt), 0);
+    EXPECT_EQ(index.num_points(), kNumPoints);
 }
 
 TEST(SymqgIndexTest, AddBuildsTheGraphWithTheConstructorSettings) {
@@ -427,7 +437,7 @@ TEST(SymqgIndexTest, SaveAndLoadKeepSettingsSeedAndResults) {
     EXPECT_EQ(loaded.metric(), METRIC_COSINE);
     EXPECT_EQ(loaded.ef_construction(), std::optional<size_t>(50));
     EXPECT_EQ(loaded.init(), std::optional(QGInitialization::Random));
-    EXPECT_EQ(loaded.seed(), std::optional<uint32_t>(21));
+    EXPECT_EQ(loaded.seed(), std::optional<uint64_t>(21));
     EXPECT_EQ(loaded.num_points(), kNumPoints);
     EXPECT_EQ(loaded.num_stored_points(), kNumPoints);
 
@@ -480,7 +490,7 @@ TEST(SymqgIndexTest, MovedIndexKeepsItsState) {
     EXPECT_EQ(search(moved, data.data(), 2, 5).ids, expected.ids);
     SymqgIndex assigned(kDim, options(1));
     assigned = std::move(moved);
-    EXPECT_EQ(assigned.seed(), std::optional<uint32_t>(4));
+    EXPECT_EQ(assigned.seed(), std::optional<uint64_t>(4));
     EXPECT_EQ(assigned.num_points(), kNumPoints);
     EXPECT_EQ(search(assigned, data.data(), 2, 5).ids, expected.ids);
 }

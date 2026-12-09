@@ -78,11 +78,15 @@ class SymqgIndex {
      *
      * @param data num_points * dim values
      * @param num_points More than max_degree()
-     * @param num_threads Worker count; 0 selects every available CPU, capped by
-     * OMP_NUM_THREADS
+     * @param num_threads Worker count; no value or 0 selects every available CPU, capped
+     * by OMP_NUM_THREADS
      * @return ID of the first point, 0; the points have consecutive IDs
      */
-    Id add(const float* data, size_t num_points, size_t num_threads = 0);
+    Id add(
+        const float* data,
+        size_t num_points,
+        std::optional<size_t> num_threads = std::nullopt
+    );
 
     /**
      * @brief Search a batch of queries.
@@ -113,7 +117,9 @@ class SymqgIndex {
     // No value for an index loaded from a file of a release up to 0.8.
     [[nodiscard]] std::optional<size_t> ef_construction() const;
     [[nodiscard]] std::optional<symqg::QGInitialization> init() const;
-    [[nodiscard]] std::optional<uint32_t> seed() const;
+    // No value for an index loaded from a file of a release up to 0.8. Always below 2^32,
+    // so it can be passed back as SymqgOptions::seed.
+    [[nodiscard]] std::optional<uint64_t> seed() const;
     // Searchable points: 0 until add.
     [[nodiscard]] size_t num_points() const;
     // Stored points, equal to num_points(); SymphonyQG has no removal.

@@ -204,6 +204,66 @@ bits, but not its owner or other hard links. Symbolic links and other non-regula
 destinations are written in place. IVF-RaBitQ writes one file that includes its HNSW
 routing graph.
 
+## Shared index class contract
+
+`IvfIndex`, `HnswIndex` and `SymqgIndex` follow these rules in C++
+(`rabitqlib/index/*_index.hpp`) and in Python. A compile-time test checks the C++
+types against the installed headers. In Python, the `rabitqlib.VectorIndex`
+protocol types the members all three share: `len`, `dim`, `num_points`,
+`num_stored_points`, `is_trained`, `metric`, `nbits`, `seed`, `train`, `add`,
+`search` without its breadth argument, and `save`. It is a static type only;
+`isinstance` does not accept it.
+
+**Thread counts.** Every `num_threads` argument has the same meaning:
+
+| Value | Effect |
+| --- | --- |
+| None (C++ `std::nullopt`, or the field left unset) | The operation's default, below |
+| 0 | Every available logical CPU, capped by `OMP_NUM_THREADS` |
+| Positive | An upper limit; small workloads may use fewer workers |
+
+Building operations take `std::optional<size_t>` in C++: `train`, IVF-RaBitQ
+`set_centroids`, `AddOptions::num_threads` for IVF-RaBitQ and HNSW-RaBitQ `add`,
+and the third argument of `SymqgIndex::add`. They default to every available CPU,
+except that `train`, and the training in a first `add`, default to
+`cp().num_threads`, which is 0 unless changed. Search defaults to one thread:
+`IvfSearchOptions::num_threads` and `GraphSearchOptions::num_threads` are `size_t`
+with default 1, and Python's `None` means 1. HNSW-RaBitQ `set_centroids` takes no
+thread count, because it rotates the centroids serially; C++ `SymqgIndex::train`
+takes none either, and the Python method accepts one and ignores it.
+
+**Seeds.** The option structs take `std::optional<uint32_t> seed`; `seed()` returns
+`std::optional<uint64_t>` on all three classes (Python `int | None`), with no value
+for a file from a release up to 0.8. IVF-RaBitQ and SymphonyQG seeds always fit in
+32 bits, so `options.seed = index.seed()` recreates the settings. An HNSW-RaBitQ
+file written by the C++ `hnsw::HierarchicalNSW` class may hold a larger seed. The
+same assignment still compiles, through `std::optional`'s converting assignment,
+and silently keeps only the low 32 bits; check
+`index.seed() && *index.seed() <= UINT32_MAX` before passing an HNSW-RaBitQ seed back.
+
+**Errors.** An argument outside its documented range throws `std::invalid_argument`
+(Python `ValueError`), a call in the wrong state `std::logic_error` (Python
+`RuntimeError`), a damaged or unsupported file `rabitqlib::FormatError` (Python
+`rabitqlib.FormatError`), and an allocation failure `std::bad_alloc` (Python
+`MemoryError`). A C++ search batch whose output size overflows `size_t` throws
+`std::length_error`. Messages are the Python ones, except where those name Python
+values such as `None`. C++ data, centroid, query and ID pointers may be null only
+when their count is 0; `distances` may always be null, and a null
+`AddOptions::cluster_ids` routes the points. `add` and `remove` reject a null input with
+a nonzero count, and a nonempty `search` a null `ids`, with `std::invalid_argument`
+naming the class; `add` checks its data before the row count of a first `add`.
+
+**Kept on purpose.** These differences and defaults are deliberate:
+
+- A first IVF-RaBitQ `add` with fewer rows than `num_clusters` throws; a first
+  HNSW-RaBitQ `add` trains `min(num_clusters, rows)` centroids.
+- A first `add` without a thread count trains with `cp().num_threads` and then
+  adds with every available CPU.
+- SymphonyQG has no `cp`, `set_centroids`, `remove` or incremental `add`, and
+  nothing to train.
+- `load` returns the class itself, and the search breadth is `nprobe` for
+  IVF-RaBitQ and `ef_search` for the graphs, so `VectorIndex` leaves both out.
+
 ## Index file compatibility
 
 The compatibility suite loads frozen files written by v0.5.2, v0.8.3 and v0.9.0, compares

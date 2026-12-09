@@ -205,6 +205,31 @@ TEST(HnswIndexTest, FirstAddTrainsLikeTrainThenAdd) {
     EXPECT_EQ(implicit.num_stored_points(), kNumPoints + 5);
 }
 
+TEST(HnswIndexTest, FirstAddKeepsNonDefaultSettings) {
+    const auto data = gaussian(kNumPoints, 17);
+    HnswOptions settings = options(18);
+    settings.metric = METRIC_IP;
+    settings.nbits = 4;
+    settings.M = 8;
+    settings.ef_construction = 50;
+    HnswIndex implicit(kDim, settings);
+    HnswIndex explicit_train(kDim, settings);
+
+    implicit.add(data.data(), kNumPoints, single_thread());
+    explicit_train.train(data.data(), kNumPoints, 1);
+    explicit_train.add(data.data(), kNumPoints, single_thread());
+
+    EXPECT_EQ(implicit.metric(), METRIC_IP);
+    EXPECT_EQ(implicit.nbits(), 4U);
+    EXPECT_EQ(implicit.M(), 8U);
+    EXPECT_EQ(implicit.ef_construction(), 50U);
+    EXPECT_EQ(implicit.seed(), std::optional<uint64_t>(18));
+    EXPECT_EQ(
+        saved_bytes(implicit, "hnsw_index_settings_implicit.index"),
+        saved_bytes(explicit_train, "hnsw_index_settings_explicit.index")
+    );
+}
+
 TEST(HnswIndexTest, FirstAddRejectsNullDataAndAppliesFastQuantization) {
     const auto data = gaussian(kNumPoints, 16);
     HnswIndex untrained(kDim, options(8));

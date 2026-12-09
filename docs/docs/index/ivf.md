@@ -53,7 +53,7 @@ centroids and cluster IDs.
 | `dim` | Original input dimension, 64–65,536; the index pads internally. |
 | `num_clusters` | Number of centroids `train` or the first `add` learns, or `set_centroids` supplies; every cluster ID must be in `[0, num_clusters)`. |
 | `nbits` | 1–9 total bits including the sign bit, or 32 for owned raw-vector reranking. Defaults to 7. |
-| `seed` | Rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random; `seed` reports it, and passing it back reproduces the index. |
+| `seed` | Rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random; `seed` reports it (C++ `std::optional<uint64_t>`, always below 2^32), and passing it back reproduces the index. |
 | `metric` | Python `"l2"`, `"ip"` or `"cosine"` (C++ `METRIC_L2`, `METRIC_IP` or `METRIC_COSINE`); defaults to L2. See [the cosine metric](usage.md#the-cosine-metric). |
 | `routing` | Defaults to `"auto"` (C++ `ivf::Routing::Auto`); see [centroid routing](#centroid-routing). It replaces `initializer`, which 0.9 removed. |
 | `k`, `nprobe` | Result count, from 1 to 2^31, and positive cluster probe count. `k` may exceed the stored point count; missing results are padded with ID `-1` (C++ `kNoId`) and `+inf`. `nprobe` defaults to `num_clusters / 16`, rounded and at least 1, when omitted (Python `None`); an explicit 0 raises `ValueError` (C++ `std::invalid_argument`). |
@@ -216,7 +216,7 @@ new-format file.
 Finally, set the centroids and add the vectors with their cluster IDs:
 
 ```c++
-ivf.set_centroids(centroids.values.data());
+ivf.set_centroids(centroids.values.data());  // optional thread count
 rabitqlib::AddOptions add_options;
 add_options.cluster_ids = cluster_ids.values.data();
 add_options.fast_quantization = true;
@@ -226,7 +226,8 @@ ivf.add(data.values.data(), num_points, add_options);
 - **centroids**: One centroid per configured cluster, in the original input coordinates.
 - **cluster_ids**: One ID per input vector, in `[0, num_clusters())`.
 - **fast_quantization**: Use a calibrated scaling factor instead of per-vector scale search; defaults to `false`. See [encoding paths](../rabitq/quantizer.md#implementations).
-- **num_threads**: Worker count; no value, the default, uses every available CPU.
+- **num_threads**: Worker count for `add` and, as a second argument, for
+  `set_centroids`; no value, the default, and `0` use every available CPU.
 
 ### Training centroids in Python
 
@@ -273,10 +274,10 @@ ip_index.add(vectors)
 ### Training centroids in C++
 
 `IvfIndex` trains as the Python class does. `cp()` returns the training
-settings; include `rabitqlib/clustering/rabitqkmeans.hpp` to change them:
+settings, a `RaBitQKMeansParameters` declared in
+`rabitqlib/clustering/parameters.hpp`, which `ivf_index.hpp` includes:
 
 ```c++
-#include <rabitqlib/clustering/rabitqkmeans.hpp>
 #include <rabitqlib/index/ivf_index.hpp>
 
 rabitqlib::IvfOptions options;
@@ -294,7 +295,7 @@ index.add(data.values.data(), num_points);
 - Arguments outside their range throw `std::invalid_argument` (Python
   `ValueError`), and a call in the wrong state throws `std::logic_error` (Python
   `RuntimeError`), with the Python messages except where those name Python values
-  such as `None`.
+  such as `None`. See the [shared contract](usage.md#shared-index-class-contract).
 - `is_trained()` reports whether centroids are set. A trained index without
   points pads every `search` result slot with `kNoId` and `+inf`; `save` throws
   `std::logic_error` until the index stores at least one point.
