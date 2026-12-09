@@ -98,8 +98,13 @@ struct BaseDataMap {
           ) {}
 
     static size_t data_bytes(size_t padded_dim, size_t base_bits) {
-        return detail::SingleCodeOffsets<T>::error_offset(padded_dim, base_bits) +
-               sizeof(T);
+        const size_t max_size = std::numeric_limits<size_t>::max();
+        if (base_bits != 0 && padded_dim > max_size / base_bits) {
+            throw std::length_error("BaseDataMap storage size exceeds size_t");
+        }
+        // The code then takes at most max_size / 8 bytes, so the factors cannot wrap.
+        return detail::SingleCodeOffsets<T>::add_offset(padded_dim, base_bits) +
+               sizeof(T) * 3;
     }
 
     [[nodiscard]] uint8_t* base_code() { return base_code_; }

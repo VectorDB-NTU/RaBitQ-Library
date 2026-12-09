@@ -29,6 +29,22 @@ TEST(DataLayoutTest, ExtraCodeSizeRejectsOverflow) {
     EXPECT_EQ(ExDataMap<float>::data_bytes(max_size / 8, 8), max_size / 8 + 8);
 }
 
+TEST(DataLayoutTest, BaseCodeSizeRejectsOverflow) {
+    const size_t max_size = std::numeric_limits<size_t>::max();
+    for (size_t bits : {3U, 8U}) {
+        try {
+            (void)BaseDataMap<float>::data_bytes(max_size / bits + 1, bits);
+            ADD_FAILURE() << "Expected std::length_error";
+        } catch (const std::length_error& error) {
+            EXPECT_STREQ(error.what(), "BaseDataMap storage size exceeds size_t");
+        }
+    }
+    EXPECT_EQ(BaseDataMap<float>::data_bytes(max_size / 8, 8), max_size / 8 + 12);
+    EXPECT_EQ(BaseDataMap<double>::data_bytes(max_size / 3, 3), max_size / 3 * 3 / 8 + 24);
+    EXPECT_EQ(BaseDataMap<float>::data_bytes(max_size, 1), max_size / 8 + 12);
+    EXPECT_EQ(BaseDataMap<float>::data_bytes(64, 0), 12);
+}
+
 TEST(DataLayoutTest, SingleCodeFactorsKeepPackedOffsetsOnUnalignedStorage) {
     constexpr size_t kDim = 64;
     constexpr size_t kBits = 3;
