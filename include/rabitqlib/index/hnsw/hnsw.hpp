@@ -229,7 +229,8 @@ class HierarchicalNSW {
 
     // Like the search above, but writes num_queries * k labels to ids and, unless
     // distances is null, as many distances, in ascending distance order per query.
-    // Slots a query does not fill get kNoId and +inf.
+    // Slots a query does not fill get kNoId and +inf. Input and output buffers must not
+    // overlap; a search that throws may leave the outputs partly written.
     void search(
         const float* queries,
         size_t num_queries,
