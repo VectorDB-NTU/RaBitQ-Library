@@ -18,11 +18,17 @@ option(RABITQ_BUILD_BENCHMARKS "Build component quantization and hot-path benchm
 option(RABITQ_BUILD_PYTHON_BINDINGS "Build Python bindings" OFF)
 option(RABITQ_USE_OPENMP "Use OpenMP for parallel helpers (required by ANN indexes)" ON)
 option(RABITQ_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-# Enable native tuning for local builds; release wheels explicitly set this OFF.
+# Native tuning defaults to ON only when this project is the top-level build; add_subdirectory
+# and FetchContent consumers get portable code unless they opt in. Distributed packages must
+# set it OFF explicitly. PROJECT_IS_TOP_LEVEL would need CMake 3.21.
+set(rabitq_native_default OFF)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(rabitq_native_default ON)
+endif()
 option(
     RABITQ_ENABLE_NATIVE_OPTIMIZATION
     "Optimize generic code for the build machine"
-    ON
+    ${rabitq_native_default}
 )
 
 if(RABITQ_BUILD_INDEX AND NOT RABITQ_BUILD_FASTSCAN)

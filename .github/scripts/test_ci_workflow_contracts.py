@@ -54,6 +54,17 @@ class WorkflowContractsTest(unittest.TestCase):
             wheels["windows"]["repair-wheel-command"],
         )
         self.assertIn("scripts/build-macos-openmp.sh", wheels["macos"]["before-all"])
+        # Wheels are top-level builds, where native tuning defaults to ON. A platform
+        # environment table replaces the global one, so each must repeat the OFF.
+        environments = [wheels["environment"]] + [
+            wheels[platform]["environment"]
+            for platform in ("linux", "macos", "windows")
+            if "environment" in wheels.get(platform, {})
+        ]
+        for environment in environments:
+            self.assertIn(
+                "-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF", environment["CMAKE_ARGS"]
+            )
         patterns = [
             entry["with"]["pattern"]
             for job_data in workflow["jobs"].values()

@@ -94,5 +94,6 @@ python -m pip install . -Ccmake.define.OpenMP_ROOT="$(brew --prefix libomp)"
 ```
 
 On Windows, install the build tools listed above, then run `python -m pip install .`
-from the repository root. For a portable source build on any supported platform,
-also pass `-Ccmake.define.RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`.
+from the repository root. A source build tunes for the build machine by default. Package
+and distribution builds, and any other build that must run on other CPUs, must also pass
+`-Ccmake.define.RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`.

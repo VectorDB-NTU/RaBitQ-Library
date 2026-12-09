@@ -77,6 +77,19 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
+# Configures (never builds) the project top-level and under add_subdirectory with this
+# build's toolchain. Three Visual Studio configures can exceed run.cmake's 120 s --timeout.
+add_test(NAME NativeOptimizationDefault COMMAND "${CMAKE_COMMAND}"
+    "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/native-default"
+    "-DGENERATOR=${CMAKE_GENERATOR}"
+    "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+    "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+    "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+    "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_native_default.cmake")
+set_tests_properties(NativeOptimizationDefault PROPERTIES TIMEOUT 300)
+
 # The utils, rabitq_impl, encoder, SplitSingleQuery and rotator templates compiled for fixed
 # types: the accepted types compile and link with the tests; each rejected case is
 # built on its own and must fail with its message. The builds go through CMake so that every generator supplies
