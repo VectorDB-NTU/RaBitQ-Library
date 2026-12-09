@@ -18,6 +18,7 @@ from rabitqlib import (
     RaBitQKMeans,
     RaBitQKMeansParameters,
     SymqgIndex,
+    VectorIndex,
     quant,
 )
 
@@ -100,6 +101,40 @@ def check(x: npt.NDArray[np.float32], labels: npt.NDArray[np.uint32]) -> None:
     QGEMeans(64, 40, epochs=2)  # type: ignore[call-arg]
     emeans.cp.niter = "two"  # type: ignore[assignment]
     emeans.cp.final_assignment = "Exact"  # type: ignore[assignment]
+
+
+def fill(index: VectorIndex, x: npt.NDArray[np.float32]) -> int:
+    index.train(x, num_threads=1)
+    assert_type(index.add(x, num_threads=1), npt.NDArray[np.int64])
+    assert_type(
+        index.search(x, 5, num_threads=1),
+        tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]],
+    )
+    assert_type(index.dim, int)
+    assert_type(index.nbits, int)
+    assert_type(index.num_points, int)
+    assert_type(index.num_stored_points, int)
+    assert_type(index.is_trained, bool)
+    assert_type(index.metric, Literal["l2", "ip", "cosine"])
+    assert_type(index.seed, int | None)
+    index.save("index.bin")
+    return len(index)
+
+
+def check_vector_index(
+    ivf: IvfIndex,
+    hnsw: HnswIndex,
+    graph: SymqgIndex,
+    flat: RaBitQKMeans,
+    x: npt.NDArray[np.float32],
+) -> None:
+    # Each index class matches the shared protocol; k-means classes do not.
+    indexes: list[VectorIndex] = [ivf, hnsw, graph]
+    for index in indexes:
+        fill(index, x)
+    fill(flat, x)  # type: ignore[arg-type]
+    # Search breadth differs between the classes and is not part of the protocol.
+    indexes[0].search(x, 5, 2)  # type: ignore[call-arg]
 
 
 def reject_removed_forms(

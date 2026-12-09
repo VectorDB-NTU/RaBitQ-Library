@@ -4,6 +4,8 @@ The installed ``rabitqlib`` package loads its compiled ``._rabitqlib`` extension
 and adds the clustering wrappers. Import public classes from ``rabitqlib``.
 """
 
+from typing import Protocol
+
 from ._rabitqlib import (
     FormatError,
     HnswIndex,
@@ -20,6 +22,58 @@ from ._rabitqlib import (
 from ._rabitqlib import (
     __version__ as __version__,
 )
+
+
+class VectorIndex(Protocol):
+    """The members that IvfIndex, HnswIndex and SymqgIndex share, as a static type.
+
+    Annotate code that accepts any of the three index classes with VectorIndex. The
+    classes match it by their members; they do not inherit from it, and isinstance
+    does not accept it. Search breadth (nprobe or ef_search), training parameters and
+    load differ between the classes and are not part of it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from rabitqlib import IvfIndex, VectorIndex
+    >>> def fill(index: VectorIndex, data: np.ndarray) -> int:
+    ...     index.add(data, num_threads=1)
+    ...     return len(index)
+    >>> data = np.random.default_rng(42).normal(size=(64, 64)).astype(np.float32)
+    >>> fill(IvfIndex(64, 2), data)
+    64
+    """
+
+    def __len__(self) -> int: ...
+
+    @property
+    def dim(self) -> int: ...
+
+    @property
+    def num_points(self) -> int: ...
+
+    @property
+    def num_stored_points(self) -> int: ...
+
+    @property
+    def is_trained(self) -> bool: ...
+
+    @property
+    def metric(self) -> str: ...
+
+    @property
+    def nbits(self) -> int: ...
+
+    @property
+    def seed(self) -> int | None: ...
+
+    def train(self, x, *, num_threads=None) -> None: ...
+
+    def add(self, data, *, num_threads=None): ...
+
+    def search(self, queries, k, *, num_threads=None): ...
+
+    def save(self, path) -> None: ...
 
 
 class _KMeans:
@@ -410,4 +464,5 @@ __all__ = [
     "RaBitQKMeans",
     "RaBitQKMeansParameters",
     "SymqgIndex",
+    "VectorIndex",
 ]

@@ -5,7 +5,7 @@ Array shapes and numeric ranges are documented runtime constraints.
 
 from collections.abc import Sequence
 from os import PathLike
-from typing import Any, Literal, SupportsIndex, TypeAlias
+from typing import Any, Literal, Protocol, SupportsIndex, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
@@ -24,6 +24,7 @@ __all__ = [
     "RaBitQKMeans",
     "RaBitQKMeansParameters",
     "SymqgIndex",
+    "VectorIndex",
 ]
 
 _Path: TypeAlias = str | bytes | bytearray | PathLike[str] | PathLike[bytes]
@@ -989,6 +990,56 @@ class SymqgIndex:
         index : SymqgIndex
             An index ready for search; add raises because it already has a graph.
         """
+
+class VectorIndex(Protocol):
+    """The members that IvfIndex, HnswIndex and SymqgIndex share, as a static type.
+
+    Annotate code that accepts any of the three index classes with VectorIndex. The
+    classes match it by their members; they do not inherit from it, and isinstance
+    does not accept it. Search breadth (nprobe or ef_search), training parameters and
+    load differ between the classes and are not part of it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from rabitqlib import IvfIndex, VectorIndex
+    >>> def fill(index: VectorIndex, data: np.ndarray) -> int:
+    ...     index.add(data, num_threads=1)
+    ...     return len(index)
+    >>> data = np.random.default_rng(42).normal(size=(64, 64)).astype(np.float32)
+    >>> fill(IvfIndex(64, 2), data)
+    64
+    """
+
+    def __len__(self) -> int: ...
+    @property
+    def dim(self) -> int: ...
+    @property
+    def num_points(self) -> int: ...
+    @property
+    def num_stored_points(self) -> int: ...
+    @property
+    def is_trained(self) -> bool: ...
+    @property
+    def metric(self) -> _Metric: ...
+    @property
+    def nbits(self) -> int: ...
+    @property
+    def seed(self) -> int | None: ...
+    def train(
+        self, x: npt.ArrayLike, *, num_threads: SupportsIndex | None = None
+    ) -> None: ...
+    def add(
+        self, data: npt.ArrayLike, *, num_threads: SupportsIndex | None = None
+    ) -> npt.NDArray[np.int64]: ...
+    def search(
+        self,
+        queries: npt.ArrayLike,
+        k: SupportsIndex,
+        *,
+        num_threads: SupportsIndex | None = None,
+    ) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]]: ...
+    def save(self, path: _Path) -> None: ...
 
 class QGEMeans:
     """Cluster vectors with mini-batch e-means and SymphonyQG graph assignment.
