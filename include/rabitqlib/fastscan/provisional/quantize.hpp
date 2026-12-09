@@ -25,7 +25,7 @@ namespace rabitqlib::quant::provisional {
  * rows, factors num_points records and blocks ceil(num_points / 32) *
  * BatchDataMap<float>::data_bytes(dim) bytes that overlap neither input. Throws before
  * writing anything: std::invalid_argument for another dim, std::length_error when a
- * block's size exceeds size_t. Allocates one block of temporary storage.
+ * block's size exceeds size_t. Allocates temporary storage for one block's sign codes.
  */
 void pack_fastscan_blocks(
     const uint8_t* bitsets,

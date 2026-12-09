@@ -153,6 +153,17 @@ def test_strided_bitsets_and_out_rows():
         assert backwards.tobytes() == expected
 
 
+def test_blocks_split_across_threads():
+    """More than one thread's share of blocks: ranges and the tail block stay exact."""
+    c, bitsets, factors, q = setup("l2", 2100, d=32)
+    expected = reference_blocks(bitsets, factors)
+    for threads in (1, 3):
+        assert (
+            quant.pack_fastscan_blocks(bitsets, factors, num_threads=threads).tobytes()
+            == expected
+        )
+
+
 def test_rejected_arguments():
     c, bitsets, factors, q = setup("l2", 40)
     blocks = quant.pack_fastscan_blocks(bitsets, factors)

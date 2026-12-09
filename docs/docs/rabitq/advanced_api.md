@@ -59,6 +59,18 @@ tests.
 
 ## Changes in 0.10
 
+Changes to listed members:
+
+- `RotatorType` has a third value, `FhtBlockRotator` (2). A `switch` over `RotatorType`
+  without a `default` may warn about it.
+- `choose_rotator`'s default `type` is now `FhtBlockRotator` instead of `FhtKacRotator`.
+  Callers that pass the type, as zvec does, are unaffected.
+- `quant::faster_config`, `quant::quantize_split_single`, `quant::quantize_split_batch`,
+  `rotator_impl::make_rotator_for_loading`, the `SplitSingleQuery<float>` constructor and
+  the `SplitBatchQuery<float>` constructors, `reset` and `set_g_add` were inline and are
+  now compiled in the library. Calls compile unchanged; programs link the library through
+  the CMake targets as before.
+
 Additions:
 
 - `split_batch_estdist(batch_data, query_wrapper, estimated_distances, lower_bounds,
