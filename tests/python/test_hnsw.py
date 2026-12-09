@@ -530,10 +530,9 @@ def test_remove_excludes_points_and_survives_reload(tmp_path, nbits, metric):
     check(loaded)
     assert loaded.remove(removed) == 0
 
-    # New points link through removed ones, which stay hidden. Compare the two
-    # loaded copies: save/load preserves the graph but not the random generator
-    # state used for future insertion levels. The original can grow a different
-    # graph, with a different set of reachable points.
+    # New points link through removed ones, which stay hidden. Compare the loaded
+    # copy with the copy saved before the removals; with one thread, the original
+    # and the loaded copy grow the same graph.
     plain = HnswIndex.load(str(plain_path))
     for index in (idx, loaded, plain):
         index.reserve(count + len(new))
