@@ -115,3 +115,40 @@ assert saved[0] == saved[1]
         timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def symqg_add_thread_growth(add_args):
+    """Threads a SymqgIndex.add with OMP_NUM_THREADS=1 leaves behind, on Linux."""
+    code = f"""
+import os
+import numpy as np
+from rabitqlib import SymqgIndex
+data = np.random.default_rng(42).standard_normal((256, 64)).astype(np.float32)
+before = len(os.listdir("/proc/self/task"))
+SymqgIndex(64, max_degree=32, ef_construction=64, seed=1).add(data{add_args})
+print(len(os.listdir("/proc/self/task")) - before)
+"""
+    env = os.environ.copy()
+    env["OMP_NUM_THREADS"] = "1"
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return int(result.stdout.split()[-1])
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux") or len(os.sched_getaffinity(0)) < 2,
+    reason="counts threads in /proc and needs at least two CPUs",
+)
+def test_default_symqg_add_respects_omp_num_threads():
+    # SymqgIndex.add resolves no thread count to 0, which OMP_NUM_THREADS caps, and
+    # not to the graph builder's own default, which uses every CPU. Its graph does
+    # not depend on the thread count, so count the threads the build starts instead.
+    assert symqg_add_thread_growth("") == 0
+    # The probe sees the worker an explicit second thread starts.
+    assert symqg_add_thread_growth(", num_threads=2") > 0
