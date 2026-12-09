@@ -146,7 +146,8 @@ class HnswIndex {
      * @brief Search a batch of queries.
      *
      * Slots without a result get kNoId and +inf. Distances estimate squared L2, 1 - dot
-     * or 1 - cos according to the metric; lower is better.
+     * or 1 - cos according to the metric; lower is better. Input and output buffers must
+     * not overlap; a search that throws may leave the outputs partly written.
      *
      * @param queries num_queries * dim values
      * @param k Results per query, from 1 to 2^31; may exceed the number of points
