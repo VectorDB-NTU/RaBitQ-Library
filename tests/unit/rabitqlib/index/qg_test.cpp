@@ -2399,6 +2399,88 @@ TEST(QgSearchTest, SearchPadsIncompleteResults) {
         expect_padded(batch_ids.data() + 66, batch_distances.data() + 66);
     }
 }
+
+TEST(QgSearchTest, ScratchSearchTakesEfFromTheSearchPool) {
+    constexpr size_t kCount = 129, kDim = 65, kTopK = 5;
+    std::mt19937 random(27);
+    std::normal_distribution<float> value;
+    std::vector<float> data(kCount * kDim);
+    for (auto& x : data) {
+        x = value(random);
+    }
+    QuantizedGraph<float> graph(
+        kCount, kDim, 32, METRIC_L2, RotatorType::FhtKacRotator, 4, 42
+    );
+    QGBuilder builder(graph, 64, data.data(), 1, 42);
+    builder.build();
+    // No set_ef: the window is the search pool's capacity.
+    std::vector<float> rotated(graph.padded_dim()), estimates(graph.degree_bound());
+    std::vector<float> lut(graph.padded_dim() * 4);
+    BatchQuery<float> query;
+    buffer::SearchBuffer<float> result(kTopK);
+    VisitedSet visited(kCount, kCount / 10);
+    const auto scratch_search = [&](buffer::SearchBuffer<float>& search_pool,
+                                    const float* point,
+                                    PID* ids,
+                                    float* distances,
+                                    PID hint = kPidMax) {
+        graph.search_with_scratch(
+            point,
+            kTopK,
+            ids,
+            distances,
+            rotated.data(),
+            estimates.data(),
+            lut.data(),
+            query,
+            search_pool,
+            result,
+            visited,
+            hint
+        );
+    };
+    for (size_t ef : {kTopK, size_t{32}, kCount}) {
+        SCOPED_TRACE(ef);
+        buffer::SearchBuffer<float> search_pool(ef);
+        for (size_t i = 0; i < 8; ++i) {
+            std::array<PID, kTopK> expected{}, actual{};
+            std::array<float, kTopK> expected_distances{}, distances{};
+            graph.search_batch_with_ef(
+                data.data() + i * 7 * kDim,
+                1,
+                kTopK,
+                expected.data(),
+                expected_distances.data(),
+                ef
+            );
+            scratch_search(
+                search_pool, data.data() + i * 7 * kDim, actual.data(), distances.data()
+            );
+            EXPECT_EQ(actual, expected);
+            EXPECT_EQ(distances, expected_distances);
+        }
+    }
+
+    graph.set_ef(64);
+    std::array<PID, kTopK> ids{};
+    std::array<float, kTopK> distances{};
+    buffer::SearchBuffer<float> small_pool(kTopK - 1);
+    try {
+        scratch_search(small_pool, data.data(), ids.data(), distances.data());
+        FAIL() << "a search pool smaller than k was accepted";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "QuantizedGraph ef must be at least k");
+    }
+    buffer::SearchBuffer<float> search_pool(kTopK);
+    try {
+        scratch_search(
+            search_pool, data.data(), ids.data(), distances.data(), static_cast<PID>(kCount)
+        );
+        FAIL() << "a hint outside the graph was accepted";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "QuantizedGraph search hint is outside the graph");
+    }
+}
 }  // namespace rabitqlib::symqg
 
 namespace rabitqlib::symqg {

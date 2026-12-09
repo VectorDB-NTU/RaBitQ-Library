@@ -217,16 +217,38 @@ class HierarchicalNSW {
     // where distance estimates squared L2, 1 - dot or 1 - cos according to the index
     // metric.
     // ef_search is raised to k and clamped to the stored point count. An empty index,
-    // trained or not, returns no results.
+    // trained or not, returns no results. Searches only read the index, so several
+    // threads may search one index at once, but not while it is changed.
     std::vector<std::vector<std::pair<float, PID>>> search(
         const float* queries,
         size_t num_queries,
         size_t k,
         size_t ef_search,
         size_t num_threads
-    );
+    ) const;
+
+    // Like the search above, but writes num_queries * k labels to ids and, unless
+    // distances is null, as many distances, in ascending distance order per query.
+    // Slots a query does not fill get kNoId and +inf.
+    void search(
+        const float* queries,
+        size_t num_queries,
+        size_t k,
+        size_t ef_search,
+        size_t num_threads,
+        Id* ids,
+        float* distances
+    ) const;
 
    private:
+    void check_searchable(size_t k) const;
+    void check_queries(const float* queries, size_t num_queries) const;
+
+    // Normalizes (cosine) and rotates one query, then searches it.
+    std::vector<std::pair<float, PID>> search_one(
+        const float* query, size_t k, size_t ef_search
+    ) const;
+
     // Borrows construct() input only while its workers run; cleared on success or failure.
     const float* construction_data_{nullptr};
 
@@ -309,6 +331,7 @@ class HierarchicalNSW {
     // search works, but add, resize, remove and save refuse the index.
     bool read_only_ = false;
 
+    // Const searches acquire visited sets from the pool, which locks internally.
     std::unique_ptr<VisitedSetPool> visited_set_pool_{nullptr};
 
     float (*ip_func_)(const float*, const uint8_t*, size_t){nullptr};

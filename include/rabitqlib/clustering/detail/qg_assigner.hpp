@@ -87,7 +87,8 @@ inline void validate_graph_parameters(
             std::string(component) + " ef_construction and ef_search must be positive"
         );
     }
-    // A search pool smaller than its result count is rejected by the graph.
+    // ef_search sizes every search pool, and the graph rejects a pool smaller than
+    // its result count.
     if (settings.ef_search < settings.results) {
         throw std::invalid_argument(
             std::string(component) + " ef_search must be at least " +
@@ -186,7 +187,6 @@ class QGAssigner {
             settings.quantization_bits,
             settings.seed
         );
-        graph_->set_ef(settings.ef_search);
         scratch_ = make_scratch();
     }
 

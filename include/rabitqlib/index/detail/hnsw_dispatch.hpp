@@ -21,22 +21,22 @@ class HierarchicalNSW;
 namespace detail {
 // Ordered results used by batch search and backend parity tests.
 std::vector<std::pair<float, PID>> search_knn_sorted(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
 );
 std::vector<std::pair<float, PID>> search_knn_sorted_generic(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
 );
 std::vector<std::pair<float, PID>> search_knn_sorted_neon(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
 );
 std::vector<std::pair<float, PID>> search_knn_sorted_avx2(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
 );
 std::vector<std::pair<float, PID>> search_knn_sorted_avx512_core(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
 );
 std::vector<std::pair<float, PID>> search_knn_sorted_avx512_popcnt(
-    HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
+    const HierarchicalNSW& index, const float* rotated_query, size_t k, size_t ef_search = 0
 );
 
 // Graph traversal for one prepared query, compiled once per ISA. Query preparation,
