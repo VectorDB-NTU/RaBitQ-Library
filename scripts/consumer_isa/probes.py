@@ -20,7 +20,9 @@ whose functions moved to src/core/rabitq_impl_internal.hpp and the 2 of
 one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp, in 0.10: consumers
 can no longer name them. Functions that no probe reaches are seen only through the automatic
 coverage described in docs/development.md#consumer-isa-probe. Add a probe for a new
-public inline function or template that the library itself does not instantiate.
+public inline function or template that the library itself does not instantiate. A small
+inline function with no vectorizable code, whose copies were checked not to diverge, may go
+without one: BatchDataMap, ConstBatchDataMap and the QG maps' data_bytes are examples.
 """
 
 R = "rabitqlib::quant::rabitq_impl::"

@@ -35,6 +35,7 @@ tests.
 | `fastscan/encoder.hpp` | `quant::quantize_split_batch` |
 | `fastscan/data_layout.hpp` | `BatchDataMap<float>::data_bytes` |
 | `fastscan/pack_codes.hpp` | `fastscan::kBatchSize` |
+| `fastscan/fastscan.hpp` | Included directly; no member of its own is used |
 | `utils/space.hpp` | `euclidean_sqr<float>`, `dot_product<float>`, `select_excode_ipfunc`, `ex_ipfunc` |
 | `utils/tools.hpp` | `floor_log2` *(tests)* |
 | `utils/cpu_features.hpp` | `cpu::has_avx2`, `cpu::has_avx512_core`, `cpu::has_neon` *(tests)* |
@@ -65,13 +66,20 @@ Changes to listed members:
   without a `default` may warn about it.
 - `choose_rotator`'s default `type` is now `FhtBlockRotator` instead of `FhtKacRotator`.
   Callers that pass the type, as zvec does, are unaffected.
-- `quant::faster_config`, `quant::quantize_split_single`, `quant::quantize_split_batch`,
-  `rotator_impl::make_rotator_for_loading`, the `SplitSingleQuery<float>` constructor and
-  the `SplitBatchQuery<float>` constructors, `reset` and `set_g_add` were inline and are
-  now compiled in the library. Calls compile unchanged; programs link the library through
-  the CMake targets as before.
+- `choose_rotator` with `RotatorType::FhtKacRotator` throws `std::invalid_argument` when
+  `padded_dim` is more than twice the largest power of two not above `dim`, a shape 0.9
+  accepted. Rotators of that shape saved by older versions still load through
+  `rotator_impl::make_rotator_for_loading`.
+- `Rotator` can no longer be subclassed by users: its constructors are private, and only
+  the library's rotators implement it.
+- `choose_rotator<float>`, `quant::faster_config`, `quant::quantize_split_single`,
+  `quant::quantize_split_batch`, `rotator_impl::make_rotator_for_loading`, the
+  `SplitSingleQuery<float>` constructor and the `SplitBatchQuery<float>` constructors,
+  `reset` and `set_g_add` were inline and are now compiled in the library. Calls compile
+  unchanged; programs link the library through the CMake targets as before.
 
-Additions:
+Additions, which are not members of the list above because zvec does not use them, but
+have the same provisional terms:
 
 - `split_batch_estdist(batch_data, query_wrapper, estimated_distances, lower_bounds,
   ip_x0_qr)` takes the dimension and the high-accuracy mode from the prepared query, so
