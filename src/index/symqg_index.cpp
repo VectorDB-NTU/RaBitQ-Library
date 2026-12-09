@@ -89,7 +89,9 @@ void SymqgIndex::train(const float* data, size_t num_points) const {
     check_coordinates(data, num_points * dim_, dim_, "SymqgIndex train data");
 }
 
-Id SymqgIndex::add(const float* data, size_t num_points, size_t num_threads) {
+Id SymqgIndex::add(
+    const float* data, size_t num_points, std::optional<size_t> num_threads
+) {
     if (graph_ != nullptr) {
         throw std::logic_error(
             "SymqgIndex does not support incremental addition; create a new index and "
@@ -115,7 +117,7 @@ Id SymqgIndex::add(const float* data, size_t num_points, size_t num_threads) {
         *graph,
         static_cast<uint32_t>(ef_construction_.value()),
         data,
-        num_threads,
+        num_threads.value_or(0),  // not the builder default, which ignores OMP_NUM_THREADS
         init_.value(),
         seed
     );
@@ -170,7 +172,7 @@ std::optional<size_t> SymqgIndex::ef_construction() const { return ef_constructi
 
 std::optional<symqg::QGInitialization> SymqgIndex::init() const { return init_; }
 
-std::optional<uint32_t> SymqgIndex::seed() const { return seed_; }
+std::optional<uint64_t> SymqgIndex::seed() const { return seed_; }
 
 size_t SymqgIndex::num_points() const {
     return graph_ != nullptr ? graph_->num_points() : 0;

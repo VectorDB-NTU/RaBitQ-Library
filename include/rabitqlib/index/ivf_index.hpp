@@ -5,16 +5,17 @@
 #include <memory>
 #include <optional>
 
-#include "rabitqlib/core/metric.hpp"      // IWYU pragma: export
-#include "rabitqlib/index/ivf/types.hpp"  // IWYU pragma: export
-#include "rabitqlib/index/types.hpp"      // IWYU pragma: export
+#include "rabitqlib/clustering/parameters.hpp"  // IWYU pragma: export
+#include "rabitqlib/core/metric.hpp"            // IWYU pragma: export
+#include "rabitqlib/index/ivf/types.hpp"        // IWYU pragma: export
+#include "rabitqlib/index/types.hpp"            // IWYU pragma: export
 
 namespace rabitqlib {
 namespace ivf {
 class IVF;
 }
-namespace rabitqkmeans {
-struct RaBitQKMeansParameters;
+namespace index_facade {
+struct IvfConfig;
 }
 
 // Settings of a new IvfIndex; set the fields by name. The metric comes first, so a lone
@@ -79,8 +80,7 @@ class IvfIndex {
      *
      * Defaults: niter 10, max_points_per_centroid 256, spherical for inner product and
      * cosine, and seed equal to the index seed, or the k-means default for a file
-     * without one. Include rabitqlib/clustering/rabitqkmeans.hpp to read or change the
-     * fields.
+     * without one.
      */
     rabitqkmeans::RaBitQKMeansParameters& cp();
     [[nodiscard]] const rabitqkmeans::RaBitQKMeansParameters& cp() const;
@@ -108,9 +108,12 @@ class IvfIndex {
      * A cosine index scales the centroids to unit length, as it does data.
      *
      * @param centroids num_clusters() * dim values
-     * @param num_threads Worker count for building the centroid routing
+     * @param num_threads Worker count for building the centroid routing; no value or 0
+     * selects every available CPU, capped by OMP_NUM_THREADS
      */
-    void set_centroids(const float* centroids, size_t num_threads = 0);
+    void set_centroids(
+        const float* centroids, std::optional<size_t> num_threads = std::nullopt
+    );
 
     /**
      * @brief Add points, training an untrained index on them first.
@@ -168,8 +171,9 @@ class IvfIndex {
     [[nodiscard]] MetricType metric() const;
     // Never Auto: the routing Auto resolved to.
     [[nodiscard]] ivf::Routing routing() const;
-    // No value for an index loaded from a file of a release up to 0.8.
-    [[nodiscard]] std::optional<uint32_t> seed() const;
+    // No value for an index loaded from a file of a release up to 0.8. Always below
+    // 2^32, so it can be passed back as IvfOptions::seed.
+    [[nodiscard]] std::optional<uint64_t> seed() const;
     // Live, searchable points.
     [[nodiscard]] size_t num_points() const;
     // Stored points, including removed ones.
@@ -180,7 +184,8 @@ class IvfIndex {
    private:
     IvfIndex(
         std::unique_ptr<ivf::IVF> index,
-        std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp
+        std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp,
+        std::unique_ptr<index_facade::IvfConfig> config
     );
 
     void check_trained(const char* operation) const;
@@ -191,6 +196,8 @@ class IvfIndex {
 
     std::unique_ptr<ivf::IVF> index_;
     std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp_;
+    // Creation settings that the first add trains a new index with; null when loaded.
+    std::unique_ptr<index_facade::IvfConfig> config_;
 };
 
 }  // namespace rabitqlib

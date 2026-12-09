@@ -19,35 +19,62 @@
 
 namespace rabitqlib {
 
+namespace index_facade {
+// The settings of a new IvfIndex. The constructor and the first add create their
+// internal index from them, so that both use the same settings.
+struct IvfConfig {
+    size_t dim;
+    size_t num_clusters;
+    size_t nbits;
+    MetricType metric;
+    uint32_t seed;
+    ivf::Routing routing;  // as given; Auto resolves from num_clusters alone
+};
+}  // namespace index_facade
+
 namespace {
+using index_facade::IvfConfig;
 using rabitqkmeans::RaBitQKMeansParameters;
 
 // num_clusters / 16, rounded, and at least 1.
 size_t default_nprobe(size_t num_clusters) {
     return std::max<size_t>(1, (num_clusters + 8) / 16);
 }
+
+std::unique_ptr<ivf::IVF> make_index(const IvfConfig& config) {
+    return std::make_unique<ivf::IVF>(
+        config.dim,
+        config.num_clusters,
+        config.nbits,
+        config.metric,
+        config.seed,
+        RotatorType::FhtBlockRotator,
+        config.routing
+    );
+}
 }  // namespace
 
 IvfIndex::IvfIndex(size_t dim, size_t num_clusters, const IvfOptions& options) {
-    const uint32_t seed = options.seed.has_value() ? *options.seed : std::random_device{}();
-    index_ = std::make_unique<ivf::IVF>(
+    config_ = std::make_unique<IvfConfig>(IvfConfig{
         dim,
         num_clusters,
         options.nbits,
         options.metric,
-        seed,
-        RotatorType::FhtBlockRotator,
-        options.routing
-    );
+        options.seed.has_value() ? *options.seed : std::random_device{}(),
+        options.routing,
+    });
+    index_ = make_index(*config_);
     cp_ = std::make_unique<RaBitQKMeansParameters>(
-        default_training_parameters(options.metric, seed)
+        default_training_parameters(config_->metric, config_->seed)
     );
 }
 
 IvfIndex::IvfIndex(
-    std::unique_ptr<ivf::IVF> index, std::unique_ptr<RaBitQKMeansParameters> cp
+    std::unique_ptr<ivf::IVF> index,
+    std::unique_ptr<RaBitQKMeansParameters> cp,
+    std::unique_ptr<IvfConfig> config
 )
-    : index_(std::move(index)), cp_(std::move(cp)) {}
+    : index_(std::move(index)), cp_(std::move(cp)), config_(std::move(config)) {}
 
 IvfIndex::IvfIndex(IvfIndex&& other) noexcept = default;
 IvfIndex& IvfIndex::operator=(IvfIndex&& other) noexcept = default;
@@ -61,7 +88,7 @@ IvfIndex IvfIndex::load(const char* filename) {
     auto cp = std::make_unique<RaBitQKMeansParameters>(
         default_training_parameters(index->metric_type(), seed)
     );
-    return IvfIndex(std::move(index), std::move(cp));
+    return IvfIndex(std::move(index), std::move(cp), nullptr);
 }
 
 void IvfIndex::save(const char* filename) const {
@@ -83,9 +110,10 @@ void IvfIndex::train(
     index_->train(num_points, data, training_parameters(num_threads));
 }
 
-void IvfIndex::set_centroids(const float* centroids, size_t num_threads) {
+void IvfIndex::set_centroids(const float* centroids, std::optional<size_t> num_threads) {
     check_trainable();
-    index_->set_centroids(centroids, num_threads);
+    // Not the IVF default, which ignores OMP_NUM_THREADS.
+    index_->set_centroids(centroids, num_threads.value_or(0));
 }
 
 Id IvfIndex::add(const float* data, size_t num_points, const AddOptions& options) {
@@ -93,6 +121,9 @@ Id IvfIndex::add(const float* data, size_t num_points, const AddOptions& options
         !index_->is_trained() && options.cluster_ids == nullptr && num_points > 0;
     if (!trains) {
         check_trained("add");
+    }
+    if (num_points != 0 && data == nullptr) {
+        throw std::invalid_argument("IvfIndex add data must not be null");
     }
     const auto first = static_cast<Id>(index_->num_stored_points());
     const size_t num_threads = options.num_threads.value_or(0);
@@ -110,18 +141,10 @@ Id IvfIndex::add(const float* data, size_t num_points, const AddOptions& options
             std::to_string(num_points) + ", " + std::to_string(index_->dimension()) + ")"
         );
     }
-    // Train and fill a new index with the same settings and rotation seed, then move it
-    // in, so that a failure leaves this index untrained and empty. Only a loaded index
-    // lacks a seed, and it is trained.
-    auto staged = std::make_unique<ivf::IVF>(
-        index_->dimension(),
-        index_->num_clusters(),
-        index_->nbits(),
-        index_->metric_type(),
-        index_->seed().value(),
-        index_->rotator_type(),
-        index_->initializer_type()
-    );
+    // Train and fill a new index with the creation settings, then move it in, so that a
+    // failure leaves this index untrained and empty. Only a loaded index lacks the
+    // settings, and it is trained.
+    auto staged = make_index(*config_);
     staged->train(num_points, data, training_parameters(options.num_threads));
     staged->add(data, num_points, nullptr, options.fast_quantization, num_threads);
     index_ = std::move(staged);
@@ -194,7 +217,7 @@ MetricType IvfIndex::metric() const { return index_->metric_type(); }
 
 ivf::Routing IvfIndex::routing() const { return index_->initializer_type(); }
 
-std::optional<uint32_t> IvfIndex::seed() const { return index_->seed(); }
+std::optional<uint64_t> IvfIndex::seed() const { return index_->seed(); }
 
 size_t IvfIndex::num_points() const { return index_->num_points(); }
 

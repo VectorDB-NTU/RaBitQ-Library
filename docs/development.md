@@ -708,6 +708,19 @@ possible; add a forwarding overload when evolving an API compatibly. Index const
 and buffer changes must also preserve the [ID marker](#search-buffer-id-marker) and
 [borrowed-input lifetimes](#ownership-during-construction).
 
+The three classes share the [index class contract](docs/index/usage.md#shared-index-class-contract):
+thread counts, seed types, errors and null pointers. `tests/consumer/index_api_contract.cpp`
+checks its C++ types at compile time against the installed headers, and the
+`rabitqlib.VectorIndex` protocol (`python_bindings/__init__.py` and `__init__.pyi`, with
+conformance checks in `tests/python/typing/public_api.py`) types the shared Python
+members; change a shared member in all three classes and in both checks. A building
+operation takes `std::optional<size_t> num_threads` and resolves no value in the class, to
+0 or, for training, to `cp().num_threads`, never to the internal classes' default, which
+ignores `OMP_NUM_THREADS`. The constructor
+and the staged first `add` of `IvfIndex` and `HnswIndex` create the internal index from one
+`IvfConfig` or `HnswConfig` (in their `src/index/*_index.cpp`); add a new creation setting
+there, not as another getter read.
+
 ### Filesystem paths
 
 Filesystem path strings are UTF-8 on Windows and native path bytes on POSIX. Use
@@ -1024,7 +1037,8 @@ index records.
 
 IVF/HNSW/SymphonyQG public index headers contain declarations and small accessors;
 they must not import encoding, scoring, rotator implementation, search scratch, Eigen
-or hnswlib. Operations compile in `src/index/{ivf,hnsw,qg}.cpp` and the supported classes in
+or hnswlib. The `cp()` type comes from `clustering/parameters.hpp`, which includes only
+standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf,hnsw,qg}.cpp` and the supported classes in
 `src/index/{ivf,hnsw,symqg}_index.cpp`, whose shared argument checks live in
 `src/index/index_facade.hpp`; HNSW's per-ISA graph traversal
 templates live in `src/index/hnsw_search_impl.hpp`. Preserve the advanced `hnsw_quant.hpp`

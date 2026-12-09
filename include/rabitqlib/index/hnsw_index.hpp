@@ -5,15 +5,16 @@
 #include <memory>
 #include <optional>
 
-#include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
-#include "rabitqlib/index/types.hpp"  // IWYU pragma: export
+#include "rabitqlib/clustering/parameters.hpp"  // IWYU pragma: export
+#include "rabitqlib/core/metric.hpp"            // IWYU pragma: export
+#include "rabitqlib/index/types.hpp"            // IWYU pragma: export
 
 namespace rabitqlib {
 namespace hnsw {
 class HierarchicalNSW;
 }
-namespace rabitqkmeans {
-struct RaBitQKMeansParameters;
+namespace index_facade {
+struct HnswConfig;
 }
 
 // Settings of a new HnswIndex; set the fields by name. The metric comes first, so a lone
@@ -74,8 +75,7 @@ class HnswIndex {
      *
      * Defaults: niter 10, max_points_per_centroid 256, spherical for inner product and
      * cosine, and seed equal to the low 32 bits of the index seed, or the k-means default
-     * for a file without one. Include rabitqlib/clustering/rabitqkmeans.hpp to read or
-     * change the fields.
+     * for a file without one.
      */
     rabitqkmeans::RaBitQKMeansParameters& cp();
     [[nodiscard]] const rabitqkmeans::RaBitQKMeansParameters& cp() const;
@@ -185,6 +185,7 @@ class HnswIndex {
     HnswIndex(
         std::unique_ptr<hnsw::HierarchicalNSW> index,
         std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp,
+        std::unique_ptr<index_facade::HnswConfig> config,
         size_t num_clusters
     );
 
@@ -193,6 +194,8 @@ class HnswIndex {
 
     std::unique_ptr<hnsw::HierarchicalNSW> index_;
     std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp_;
+    // Creation settings that the first add trains a new index with; null when loaded.
+    std::unique_ptr<index_facade::HnswConfig> config_;
     size_t num_clusters_;  // centroid count train and set_centroids expect when untrained
 };
 
