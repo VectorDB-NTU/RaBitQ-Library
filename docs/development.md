@@ -41,7 +41,7 @@ factors estimate L2 distance or inner product.
 | Path | Responsibility |
 | --- | --- |
 | `include/rabitqlib/core/api.hpp` | Stable float32 v1 API; code/factors separate, caller workspace, source compatibility |
-| `include/rabitqlib/core/provisional/` | Provisional quantization API (`quant::provisional`) behind `rabitqlib.quant`; may change in any minor release and is not part of v1 |
+| `include/rabitqlib/core/provisional/`, `fastscan/provisional/` | Provisional quantization API (`quant::provisional`) behind `rabitqlib.quant`, the FastScan part in the FastScan module; may change in any minor release and is not part of v1 |
 | `include/rabitqlib/core/` | Per-vector encoding, query/estimation, rotation and per-vector byte layouts |
 | `include/rabitqlib/fastscan/` | All 32-vector batch layouts, encoding adapters, packing, LUT/estimation and FastScan/HACC |
 | `include/rabitqlib/core/types.hpp`, `core/detail/eigen.hpp` | Numerical configuration/types and internal Eigen aliases, respectively |
@@ -55,7 +55,7 @@ factors estimate L2 distance or inner product.
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, and the private shared resolver |
-| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>` (`estimator.cpp`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), and the QG batch correction the estimators share (`qg_estimator.hpp`) |
+| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), and the QG batch correction the estimators share (`qg_estimator.hpp`) |
 | `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`) and writing to a temporary file renamed into place on save (`file_replacement.hpp`) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index buffers live in `index/detail/` |
@@ -1276,7 +1276,9 @@ members of `MatrixRotator<T>`, explicitly instantiated for float and double; `te
 explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut`, `qg_batch_estdist`,
 `quant::quantize_one_batch` and `quant::quantize_qg_batch` declare explicit specializations, and
 `tests/core_consumer/fastscan_template_types.cpp` with the `FastScanTemplateTypeSets.*`
-tests check them.
+tests check them. The float-only FastScan entry points that only check and forward, the
+five-argument `split_batch_estdist` and `qg_batch_estdist_mask`, are plain functions
+compiled in `src/fastscan/estimator.cpp`, so they need no consumer ISA probe.
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
 no assembler is required. Keep the FFHT attribution comment in the intrinsics
@@ -1421,7 +1423,7 @@ These checks are currently manual and are not enforced by release CI.
 | Downstream | Minimum checks |
 | --- | --- |
 | [txtai](docs/integrations/txtai.md) | Through its `rabitq` adapter (0.9 needs txtai 9.15.0 or later): IVF/HNSW build, query and save/load; IVF append/delete. |
-| [zvec](docs/integrations/zvec.md) | Build its RaBitQ components with candidate core/FastScan; exercise IVF/HNSW build, query and save/load. |
+| [zvec](docs/integrations/zvec.md) | Build its RaBitQ components with candidate core/FastScan; exercise IVF/HNSW build, query and save/load. Recheck the interfaces it uses against the [provisional advanced API](docs/rabitq/advanced_api.md) and note changes in the release notes. |
 
 Use small, fixed inputs to check IDs, score conventions, recall against exact
 search, and save/load consistency. Set quality thresholds and numerical tolerances

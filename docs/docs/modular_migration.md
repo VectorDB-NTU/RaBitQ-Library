@@ -99,7 +99,8 @@ The new `core/api.hpp` exposes the stable v1 interface; it was not present in 0.
 
 Only `core/api.hpp`'s documented v1 surface has the new source-stability guarantee.
 Other core/fastscan/index module interfaces remain available as advanced interfaces;
-they are not implicitly frozen by that promise.
+they are not implicitly frozen by that promise. The
+[provisional advanced API](rabitq/advanced_api.md) lists the ones integrations use.
 
 Query metric arguments use `MetricType`. `SplitSingleQuery` no longer accepts
 integer arguments; pass `METRIC_L2` or `METRIC_IP`.
@@ -162,6 +163,17 @@ does not turn them into a stable extension API. In 0.10, `rabitq_impl::one_bit::
 and `one_bit_compact_codes` accept only `uint8_t`, `uint16_t`, `uint32_t` and `uint64_t` code
 words with `float` or `double` data; other code types, which 0.9 passed on unchecked, fail to
 compile.
+
+0.10 also removes `rabitq_impl::one_bit::one_bit_batch_code` from the installed headers. It
+wrote only the sign codes of any number of vectors, in `fastscan::pack_codes` order, and
+passed each vector's factors to caller accessors. Its replacements:
+
+- To fill a `BatchDataMap` record, call `quant::quantize_one_batch`; for a `QGBatchDataMap`
+  record, `quant::quantize_qg_batch`. Each call encodes at most `fastscan::kBatchSize` (32)
+  vectors into one block, factors included, so loop over the input in chunks of 32.
+- To keep storing the factors yourself, call
+  `rabitq_impl::one_bit::one_bit_compact_codes<T, uint8_t, Parallel>` and then
+  `fastscan::pack_codes`, which is what the removed function did.
 
 HNSW-RaBitQ and IVF-RaBitQ share `index/detail/parallel_for.hpp`. Callers relying on HNSW-RaBitQ
 to import the IVF-RaBitQ initializer must include it explicitly. Scheduling behavior

@@ -590,8 +590,9 @@ full `BatchDataMap<T>` or `QGBatchDataMap<T>` storage and 32 score outputs. Read
 its logical results. Buffers belong to the caller; encoders retain no input pointers.
 `quantize_one_batch<T, true>` encodes on OpenMP threads when the library was built with
 `RABITQ_USE_OPENMP` and otherwise runs serially: the parallel path follows the library's
-build setting, not the caller's compiler flags. The batch encoders accept `float` and
-`double` data; other types fail to compile.
+build setting, not the caller's compiler flags. `quantize_one_batch` and
+`quantize_qg_batch` accept `float` and `double` data, and other types fail to compile;
+`quantize_split_batch` takes `float` data only.
 Allocation exceptions propagate to the caller, including from worker threads; a
 failed encoding may leave partial output, so retry or discard that batch.
 
@@ -635,6 +636,12 @@ references. Both forms use the same numerical implementation.
 
 Scoring rejects unprepared queries, mismatched dimensions and mismatched HACC modes
 with `std::invalid_argument` before touching output. Pass `prepared.padded_dim()`
-and, for split scoring, `prepared.use_hacc()` to reuse the prepared shape. The batch
+and, for split scoring, `prepared.use_hacc()` to reuse the prepared shape, or call the
+five-argument `split_batch_estdist(batch_data, prepared, estimated_distances,
+lower_bounds, ip_x0_qr)`, which reads both from the query. `qg_batch_estdist_mask`
+checks its query the same way, scores a QG batch like `qg_batch_estdist<float>` and
+also returns a 32-bit mask with bit `i` set when estimate `i` is not greater than the
+threshold, so a NaN estimate counts as a candidate; mask off the lanes past a partial
+batch yourself. The batch
 buffer must still contain codes encoded for that shape: raw buffers carry no metadata
 or capacity, so the caller must allocate them using the corresponding data map.

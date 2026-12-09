@@ -11,9 +11,10 @@
 
 // The batch encoders below are compiled in the library (src/fastscan/encoder.cpp, and
 // src/fastscan/encoder_parallel.cpp for Parallel = true), so that consumer files
-// compiled with other ISA flags do not emit their own copies. They accept float and
-// double data; each accepted combination is an explicit specialization, and the
-// primary templates only reject other types.
+// compiled with other ISA flags do not emit their own copies. quantize_one_batch and
+// quantize_qg_batch accept float and double data; each accepted combination is an
+// explicit specialization, and the primary templates only reject other types.
+// quantize_split_batch is a plain function that takes float data only.
 
 namespace rabitqlib::quant {
 // Single-batch entry points accept 0..32 rows. Zero rows leave output unchanged.

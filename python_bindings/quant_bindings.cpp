@@ -40,6 +40,7 @@
 #include "rabitqlib/fastscan/data_layout.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
+#include "rabitqlib/fastscan/provisional/quantize.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -992,20 +993,6 @@ py::array estimate_from_ip(
 
 // --- Layer 3 --------------------------------------------------------------------
 
-// Bit-reversal of every byte value.
-constexpr std::array<uint8_t, 256> kReversedBytes = [] {
-    std::array<uint8_t, 256> table{};
-    for (size_t value = 0; value < table.size(); ++value) {
-        uint8_t reversed = 0;
-        for (size_t bit = 0; bit < 8; ++bit) {
-            reversed =
-                static_cast<uint8_t>(reversed | (((value >> bit) & 1U) << (7 - bit)));
-        }
-        table[value] = reversed;
-    }
-    return table;
-}();
-
 // FastScan blocks (docs/formats.md): 32 vectors per block, the last one zero-padded.
 py::array pack_fastscan_blocks(
     py::handle bitsets, py::handle factors, size_t num_threads, const py::object& out
@@ -1028,6 +1015,12 @@ py::array pack_fastscan_blocks(
         BatchDataMap<float>::data_bytes(d),
         {{"bitsets", codes.owner}, {"factors", records.owner}}
     );
+    // The packer reads back-to-back rows: rows with a free stride are copied.
+    const auto rows = n > 1 && codes.row_stride != static_cast<py::ssize_t>(codes.cols)
+                          ? make_row_view<uint8_t>(
+                                py::array(codes.owner.attr("copy")(py::arg("order") = "C"))
+                            )
+                          : codes;
     const Selection every_row = all_rows(n);
     {
         py::gil_scoped_release release;
@@ -1041,29 +1034,17 @@ py::array pack_fastscan_blocks(
             },
             [&](size_t i) { check_finite_factor(records[i]); }
         );
+        // A new array, or an out= with back-to-back rows, takes a range in one call.
+        const bool contiguous_blocks =
+            blocks.row_stride == static_cast<py::ssize_t>(blocks.cols);
         parallel_rows(num_blocks, num_threads, kCheapRows, [&](size_t first, size_t last) {
-            // One block of sign bytes in the order the FastScan packer reads: the first
-            // coordinate of each byte in its highest bit.
-            std::vector<uint8_t> msb_first(fastscan::kBatchSize * codes.cols);
-            for (size_t b = first; b < last; ++b) {
+            const size_t step = contiguous_blocks ? last - first : 1;
+            for (size_t b = first; b < last; b += step) {
                 const size_t begin = b * fastscan::kBatchSize;
-                const size_t lanes = std::min(fastscan::kBatchSize, n - begin);
-                for (size_t lane = 0; lane < lanes; ++lane) {
-                    const uint8_t* row = codes.row(begin + lane);
-                    for (size_t byte = 0; byte < codes.cols; ++byte) {
-                        msb_first[(lane * codes.cols) + byte] = kReversedBytes[row[byte]];
-                    }
-                }
-                uint8_t* block = blocks.row(b);
-                fastscan::pack_codes(d, msb_first.data(), lanes, block);
-                BatchDataMap<float> map(reinterpret_cast<char*>(block), d);
-                for (size_t lane = 0; lane < fastscan::kBatchSize; ++lane) {
-                    const quant::v1::Factors f =
-                        lane < lanes ? records[begin + lane] : quant::v1::Factors{0, 0, 0};
-                    map.f_add()[lane] = f.add;
-                    map.f_rescale()[lane] = f.rescale;
-                    map.f_error()[lane] = f.error;
-                }
+                const size_t end = std::min((b + step) * fastscan::kBatchSize, n);
+                quant::provisional::pack_fastscan_blocks(
+                    rows.row(begin), &records[begin], end - begin, d, blocks.row(b)
+                );
             }
         });
     }

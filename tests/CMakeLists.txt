@@ -51,6 +51,7 @@ if(RABITQ_BUILD_INDEX)
     target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
 endif()
 set_source_files_properties(unit/rabitqlib/utils/blob_test.cpp
+    unit/rabitqlib/fastscan/provisional_quantize_test.cpp
     PROPERTIES COMPILE_DEFINITIONS
     "RABITQ_QUANT_FIXTURE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/python/fixtures/quant\"")
 set_source_files_properties(unit/rabitqlib/index/historical_persistence_test.cpp
