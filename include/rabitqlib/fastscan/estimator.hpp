@@ -54,6 +54,21 @@ inline void split_batch_estdist(
 }
 
 /**
+ * split_batch_estdist with the dimension and scoring mode the query was prepared with
+ * (query_wrapper.padded_dim() and use_hacc()), so they cannot disagree with it.
+ * All three output buffers need 32 floats, including for a partial batch. Throws
+ * std::invalid_argument for an unprepared query without writing any output.
+ * Compiled in the library (src/fastscan/estimator.cpp).
+ */
+void split_batch_estdist(
+    const char* batch_data,
+    const SplitBatchQuery<float>& query_wrapper,
+    float* estimated_distances,
+    float* lower_bounds,
+    float* ip_x0_qr
+);
+
+/**
  * Estimate distances from QGBatchDataMap without producing refinement or error terms.
  * estimated_distances needs 32 values of T, even for a partial batch.
  * Throws std::invalid_argument for an unprepared or mismatched query.
@@ -89,6 +104,22 @@ void qg_batch_estdist<double, int32_t>(
     const BatchQuery<double>& query_wrapper,
     size_t padded_dim,
     double* estimated_distances
+);
+
+/**
+ * qg_batch_estdist<float> that also returns a candidate mask: bit `lane` is set when
+ * estimated_distances[lane] is not greater than threshold, so a NaN estimate is a
+ * candidate. All 32 lanes are scored and reported; the caller masks off the lanes past
+ * a partial batch. estimated_distances needs 32 floats.
+ * Throws std::invalid_argument for an unprepared or mismatched query without writing
+ * any output. Compiled in the library (src/fastscan/estimator.cpp).
+ */
+uint32_t qg_batch_estdist_mask(
+    const char* batch_data,
+    const BatchQuery<float>& query_wrapper,
+    size_t padded_dim,
+    float* estimated_distances,
+    float threshold
 );
 
 }  // namespace rabitqlib

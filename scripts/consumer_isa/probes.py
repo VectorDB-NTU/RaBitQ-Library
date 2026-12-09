@@ -347,7 +347,7 @@ add(
 add(
     "split_batch_estdist",
     "void probe(const char* b,const rabitqlib::SplitBatchQuery<float>& q,size_t n,float* a,float* lb,float* ip){ rabitqlib::split_batch_estdist(b,q,n,a,lb,ip,true); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::split_batch_estdist; }",
+    "using F=void(*)(const char*,const rabitqlib::SplitBatchQuery<float>&,size_t,float*,float*,float*,bool); void* probe_addr(){ return (void*)static_cast<F>(&rabitqlib::split_batch_estdist); }",
     r"split_batch_estdist\(",
     fn="split_batch_estdist (zvec-used, extra)",
 )
