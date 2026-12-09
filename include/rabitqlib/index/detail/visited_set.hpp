@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <type_traits>
 
-#include "rabitqlib/index/detail/visited_set_epoch.hpp"
 #include "rabitqlib/index/detail/visited_set_fwd.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/detail/visited_set_hash.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -40,7 +39,6 @@ struct CheckVisitedSet {
 };
 }  // namespace detail
 
-static_assert(detail::CheckVisitedSet<EpochBasedVisitedSet>::kValue, "");
 static_assert(detail::CheckVisitedSet<HashBasedVisitedSet>::kValue, "");
 
 }  // namespace rabitqlib

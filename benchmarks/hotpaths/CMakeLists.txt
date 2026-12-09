@@ -15,6 +15,8 @@ if(RABITQ_BUILD_FASTSCAN)
 endif()
 if(RABITQ_BUILD_INDEX)
     rabitq_hotpath_target(load index)
+    # The HNSW centroid router it times is library-private since 0.10.
+    target_include_directories(rabitq_load_hotpaths PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
     add_test(NAME SidecarHotpathPrepare COMMAND rabitq_load_hotpaths prepare
         "${CMAKE_CURRENT_BINARY_DIR}/sidecar-smoke" 128 64 1)
     add_test(NAME SidecarHotpathLoad COMMAND rabitq_load_hotpaths load

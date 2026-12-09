@@ -24,7 +24,9 @@
 #include <vector>
 
 #include "cosine.hpp"
+#include "exact_nn.hpp"
 #include "format2_file.hpp"
+#include "pipnn.hpp"
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
@@ -36,10 +38,8 @@
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/exact_nn.hpp"
 #include "rabitqlib/index/detail/visited_set.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/symqg/detail/pipnn.hpp"
 #include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"

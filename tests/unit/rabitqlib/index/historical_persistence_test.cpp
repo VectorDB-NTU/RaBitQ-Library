@@ -15,11 +15,11 @@
 #include <utility>
 #include <vector>
 
+#include "ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
-#include "rabitqlib/index/ivf/initializer.hpp"
 #include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/symqg/qg.hpp"

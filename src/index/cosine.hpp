@@ -5,8 +5,8 @@
 #include <cstddef>
 #include <vector>
 
+#include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/utils/tools.hpp"
 
 namespace rabitqlib::index_detail {

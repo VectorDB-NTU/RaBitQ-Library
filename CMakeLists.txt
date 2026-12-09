@@ -376,8 +376,10 @@ if(RABITQ_BUILD_INDEX)
         DESTINATION "${rabitq_include_dir}")
     install(FILES include/rabitqlib/utils/io.hpp
         include/rabitqlib/utils/stopw.hpp DESTINATION "${rabitq_include_dir}/utils")
-    install(DIRECTORY include/rabitqlib/third/hnswlib
-        DESTINATION "${rabitq_include_dir}/third")
+    # The library compiles the vendored hnswlib, and HNSW-RaBitQ derives from it;
+    # its headers stay private, but its license ships with the binaries.
+    install(FILES include/rabitqlib/third/hnswlib/LICENSE
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/rabitqlib" RENAME hnswlib-LICENSE)
 endif()
 
 set(rabitqlib_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/rabitqlib")

@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "rabitqlib/index/detail/parallel_for.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/utils/tools.hpp"
 
 TEST(ThreadCount, AutomaticAndOversizedRequestsUseAvailableCount) {

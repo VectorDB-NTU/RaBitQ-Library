@@ -15,11 +15,12 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 68 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+There are 67 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
 whose functions moved to src/core/rabitq_impl_internal.hpp, the 2 of
-one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp, and
+one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp,
 clustering::detail::l2norm_sqr_f64, sample_training_points, exact_assign and
-euclidean_sqr_f64, which moved to src/clustering/kmeans_internal.hpp, in 0.10:
+euclidean_sqr_f64, which moved to src/clustering/kmeans_internal.hpp, and
+HNSWInitializer, which moved to src/index/ivf_initializer.hpp, in 0.10:
 consumers can no longer name them.
 Functions that no probe reaches are seen only through the automatic coverage
 described in docs/development.md#consumer-isa-probe. Add a probe for a new
@@ -52,7 +53,6 @@ GROUP_HEADERS = {
         "clustering/rabitqkmeans.hpp",
         "clustering/qgkmeans.hpp",
         "clustering/qgemeans.hpp",
-        "index/ivf/initializer.hpp",
     ],
 }
 GROUP_FLAGS = {
@@ -410,12 +410,4 @@ add(
     r"EMeans<rabitqlib::qgemeans",
     OMP,
     "EMeans<QGEMeansParameters,QGEAssignment>::fit and members",
-)
-add(
-    "HNSWInitializer",
-    "rabitqlib::ivf::Initializer* probe(size_t d,size_t k){ return new rabitqlib::ivf::HNSWInitializer(d,k); }",
-    "",
-    r"HNSWInitializer::",
-    OMP,
-    "ivf::HNSWInitializer virtual members (add_vectors, centroids_distances)",
 )

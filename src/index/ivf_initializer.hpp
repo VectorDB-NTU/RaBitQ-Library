@@ -15,11 +15,11 @@
 #include <utility>
 #include <vector>
 
+#include "candidate.hpp"
+#include "hnsw_sidecar.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/candidate.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/ivf/detail/hnsw_sidecar.hpp"
 #include "rabitqlib/index/ivf/types.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/third/hnswlib/hnswlib.h"

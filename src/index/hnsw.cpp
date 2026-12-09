@@ -27,6 +27,8 @@
 #include "cosine.hpp"
 #include "file_replacement.hpp"
 #include "format2.hpp"
+#include "hnsw_quant.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/encoder.hpp"
@@ -37,16 +39,14 @@
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/hnsw_dispatch.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
-#include "rabitqlib/index/detail/visited_pool.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/hnsw/hnsw_quant.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/memory.hpp"
 #include "rabitqlib/utils/path.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "visited_pool.hpp"
 
 namespace rabitqlib::hnsw {
 

@@ -1,4 +1,4 @@
-#include "rabitqlib/index/detail/exact_nn.hpp"
+#include "exact_nn.hpp"
 
 #include <gtest/gtest.h>
 
