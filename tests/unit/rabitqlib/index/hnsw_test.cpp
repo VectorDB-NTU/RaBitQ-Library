@@ -2114,19 +2114,41 @@ std::unique_ptr<HierarchicalNSW> build_levels(
 }
 
 // Construct and a first add take levels on the exact path, later adds on the quantized
-// path; both give a label the same level, which the seed changes.
+// path; both give a label the same level, also after a save and load in between, and
+// the seed changes it.
 TEST(HnswConstructionTest, LevelsDependOnlyOnTheSeedAndLabel) {
     constexpr size_t kCount = 1024;
     AddFixture fixture(kCount, 67);
     const auto exact = build_levels(fixture, 1, kCount, 9);
     const auto quantized = build_levels(fixture, 1, 1, 9);
     const auto reseeded = build_levels(fixture, 1, kCount, 10);
+
+    HierarchicalNSW reloaded;
+    {
+        const rabitq_test::TempFile path_file("rabitq_hnsw_levels_reloaded.index");
+        // Saving needs a stored point, so construct one before reloading.
+        HierarchicalNSW one(kCount, AddFixture::kDim, 1, 8, 32, 9);
+        auto cluster_ids = fixture.cluster_ids;
+        one.construct(
+            1, fixture.centroid.data(), 1, fixture.data.data(), cluster_ids.data(), 1
+        );
+        one.save(path_file.path().c_str());
+        reloaded.load(path_file.path().c_str());
+    }
+    reloaded.add(
+        fixture.data.data() + AddFixture::kDim,
+        kCount - 1,
+        fixture.cluster_ids.data(),
+        false,
+        1
+    );
     size_t upper = 0;
     size_t changed = 0;
     for (size_t label = 0; label < kCount; ++label) {
         const auto id = static_cast<PID>(label);
         const int expected = HnswTestAccess::level(*exact, id);
         EXPECT_EQ(HnswTestAccess::level(*quantized, id), expected) << label;
+        EXPECT_EQ(HnswTestAccess::level(reloaded, id), expected) << label;
         upper += expected > 0 ? 1 : 0;
         changed += HnswTestAccess::level(*reseeded, id) != expected ? 1 : 0;
     }

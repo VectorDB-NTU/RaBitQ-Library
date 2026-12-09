@@ -91,10 +91,11 @@ also trains with that many threads, so the centroids, codes and routing may vary
 is given, and `train` and `add` default to every available CPU, so **default builds
 are not reproducible**: pass a seed to the constructor and one thread to `add` when
 you need the same graph again. Different toolchains or SIMD backends can
-still change results. Loading restores the saved rotation. A file from a release up
-to 0.8 records no seed: points added to it get the levels seed 100 gives, and `seed`
-still reports none. Since 0.10 a seed builds a different graph than it did in 0.9;
-files saved by earlier releases load and search as before.
+still change results. Loading restores the saved rotation. In a file without a
+recorded seed (from a release up to 0.8, or re-saved from one), points added later
+get the levels seed 100 gives, and `seed` still reports none. Since 0.10 a seed
+builds a different graph than it did in 0.9; files saved by earlier releases load
+and search as before.
 
 Results use squared L2 or `1 - dot` estimates, ordered from smallest to largest.
 IDs are `int64` (C++ `rabitqlib::Id`), and missing results hold ID `-1` and distance
