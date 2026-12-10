@@ -153,7 +153,7 @@ Internal headers have explicit ownership:
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |
 | QG batch correction shared by the FastScan backends (private since 0.10) | `src/fastscan/qg_estimator.hpp` |
-| Lloyd k-means members, the RaBitQKMeans and QGKMeans training workers and library-only k-means helpers (compiled since 0.10) | `src/clustering/` |
+| Clustering implementation: k-means and e-means members, training workers, the centroid-graph assigner and library-only helpers (compiled since 0.10) | `src/clustering/` |
 
 The old `simd/*` public paths, `fastscan/{simd,estimator_dispatch,lut}.hpp`,
 `quantization/rabitq_impl.hpp` and index-specific `utils/{buffer,hashset,visited_*}.hpp`
@@ -176,25 +176,27 @@ passed each vector's factors to caller accessors. Its replacements:
   `rabitq_impl::one_bit::one_bit_compact_codes<T, uint8_t, Parallel>` and then
   `fastscan::pack_codes`, which is what the removed function did.
 
-0.10 compiles Lloyd k-means into `rabitqlib::index`. `clustering/detail/kmeans.hpp` now only
-declares `LloydKMeans` and the helpers the e-means implementation shares with it (input
-checks, exact assignment and the double-precision distance), all compiled in
-`rabitqlib::index`; the two templates `assign_trained` and `assign_with_mode` stay inline
-until e-means is compiled too. The other k-means helpers are no longer installed:
-`clustering::detail::l2norm_sqr_f64`, `sample_training_points`,
-`should_terminate_by_objective` and `copy_shared_parameters`, and
-`qgkmeans::detail::graph_settings` and `reuses_query_sums`.
-`rabitqkmeans::detail::RaBitQAssignment` and `qgkmeans::detail::QGAssignment` are now policy
-types without a constructor, `assign` or static members; their training classes are
-library-only. `LloydKMeans` links only for the library's own RaBitQKMeans and QGKMeans
-policies. The SymphonyQG centroid-graph assigner shared by QGKMeans and QGEMeans is compiled
-too: `clustering/detail/qg_assigner.hpp` declares its classes only, and
-`qgkmeans::QGAssigner` keeps its implementation behind a pointer (still movable, not
-copyable). `clustering/rabitqkmeans.hpp` and `clustering/qgkmeans.hpp` no longer bring in
-FastScan, rotator, OpenMP, SymphonyQG graph, builder, search-scratch or visited-set headers;
-`clustering/qgemeans.hpp` no longer brings in the SymphonyQG, FastScan, rotator or
-`utils/space.hpp` headers, and `index/training.hpp` includes only
-`clustering/parameters.hpp`: include the headers whose declarations you use.
+0.10 compiles the clustering classes into `rabitqlib::index`. The headers in `clustering/`
+declare RaBitQKMeans, QGKMeans and QGEMeans, their parameters and the `LloydKMeans` and
+`EMeans` templates; `clustering/detail/qg_assigner.hpp` is replaced by
+`clustering/detail/centroid_graph_cache.hpp`, which declares only the graph cache a trained
+QG model keeps. These internals are no longer installed:
+`clustering::detail::l2norm_sqr_f64`, `euclidean_sqr_f64`, `exact_assign`,
+`sample_training_points`, `should_terminate_by_objective`, `copy_shared_parameters`,
+`validate_points`, `validate_common_parameters`, `assign_trained`, `assign_with_mode`,
+`QGAssigner`, `QuerySumCache`, `QGGraphSettings`, `validate_graph_parameters`,
+`kMinQuerySumDim`, `kMaxQGResults` and the definition of `CentroidGraphCache::Entry`;
+`qgkmeans::detail::graph_settings` and `reuses_query_sums`; and every `qgemeans::detail`
+function and constant, `EMeansState`, `Recipe`, `graph_settings`, `kName` and
+`kSearchResults`. `rabitqkmeans::detail::RaBitQAssignment`, `qgkmeans::detail::QGAssignment`
+and `qgemeans::detail::QGEAssignment` are now policy types without a constructor or member
+functions; their training classes are library-only, and `LloydKMeans` and `EMeans` link only
+for the library's own policies. `qgkmeans::QGAssigner` keeps its interface and holds its
+implementation behind a pointer (still movable, not copyable). The clustering headers no
+longer bring in FastScan, rotator, OpenMP, SymphonyQG graph, builder, search-scratch,
+visited-set or numerical utility headers (`clustering/qgemeans.hpp` also no longer brings in
+`core/metric.hpp`, `<iostream>`, `<random>` or `<algorithm>`), and `index/training.hpp`
+includes only `clustering/parameters.hpp`: include the headers whose declarations you use.
 
 HNSW-RaBitQ and IVF-RaBitQ share `index/detail/parallel_for.hpp`. Callers relying on HNSW-RaBitQ
 to import the IVF-RaBitQ initializer must include it explicitly. Scheduling behavior

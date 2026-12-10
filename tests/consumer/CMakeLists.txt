@@ -74,8 +74,8 @@ target_link_libraries(hnsw_quant_header_boundary PRIVATE rabitqlib::index)
 add_library(symqg_scratch_header_boundary OBJECT symqg_scratch_headers.cpp)
 target_link_libraries(symqg_scratch_header_boundary PRIVATE rabitqlib::index)
 
-# Lloyd k-means and the training defaults are compiled in the library; their headers
-# keep only declarations.
+# K-means, e-means and the training defaults are compiled in the library; their
+# headers keep only declarations.
 add_library(clustering_header_boundary OBJECT clustering_headers.cpp)
 target_link_libraries(clustering_header_boundary PRIVATE rabitqlib::index)
 foreach(header IN ITEMS
@@ -85,12 +85,12 @@ foreach(header IN ITEMS
     fastscan/query.hpp fastscan/detail/lut.hpp
     index/detail/parallel_exception.hpp index/detail/visited_set.hpp
     index/symqg/qg.hpp index/symqg/qg_builder.hpp index/symqg/detail/search_scratch.hpp
-    utils/openmp.hpp utils/space.hpp)
+    utils/input_checks.hpp utils/openmp.hpp utils/space.hpp utils/tools.hpp)
     get_filename_component(directory "${header}" DIRECTORY)
     file(MAKE_DIRECTORY
         "${CMAKE_CURRENT_BINARY_DIR}/clustering-forbidden/rabitqlib/${directory}")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/clustering-forbidden/rabitqlib/${header}"
-        "#error Lloyd k-means header imports an implementation dependency\n")
+        "#error K-means header imports an implementation dependency\n")
 endforeach()
 target_include_directories(clustering_header_boundary BEFORE PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/clustering-forbidden")

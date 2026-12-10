@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "rabitqlib/clustering/qgemeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/metric.hpp"
@@ -269,6 +270,9 @@ TEST(ConstructionFailure, FailedKMeansAssignmentKeepsTheModel) {
         rabitqkmeans::RaBitQKMeans,
         rabitqkmeans::RaBitQKMeansParameters>(64, 4, 128, 8);
     expect_failed_assignment_keeps_kmeans<qgkmeans::QGKMeans, qgkmeans::QGKMeansParameters>(
+        64, 40, 128, 48
+    );
+    expect_failed_assignment_keeps_kmeans<qgemeans::QGEMeans, qgemeans::QGEMeansParameters>(
         64, 40, 128, 48
     );
 }

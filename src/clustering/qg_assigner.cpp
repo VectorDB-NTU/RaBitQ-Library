@@ -1,5 +1,3 @@
-#include "rabitqlib/clustering/detail/qg_assigner.hpp"
-
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -15,6 +13,7 @@
 #include <vector>
 
 #include "qg_assigner_internal.hpp"
+#include "rabitqlib/clustering/detail/centroid_graph_cache.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
@@ -117,7 +116,11 @@ void QuerySumCache::complete() {
 }
 
 QGAssigner::QGAssigner(
-    size_t d, size_t k, const QGGraphSettings& settings, const char* component
+    size_t d,
+    size_t k,
+    const QGGraphSettings& settings,
+    const char* component,
+    bool per_worker_scratch
 )
     : dim_(d), num_clusters_(k), settings_(settings) {
     if (settings.num_threads > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
@@ -141,7 +144,9 @@ QGAssigner::QGAssigner(
         settings.quantization_bits,
         settings.seed
     );
-    scratch_ = make_scratch();
+    if (per_worker_scratch) {
+        scratch_ = make_scratch();
+    }
 }
 
 QGAssigner::QGAssigner(QGAssigner&& other) noexcept = default;

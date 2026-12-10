@@ -66,11 +66,16 @@ void expect_same_model(
     EXPECT_EQ(actual.seed, expected.seed);
     EXPECT_EQ(actual.num_threads, expected.num_threads);
     EXPECT_EQ(actual.final_assignment, expected.final_assignment);
-    EXPECT_EQ(actual.spherical, expected.spherical);
-    EXPECT_EQ(actual.max_points_per_centroid, expected.max_points_per_centroid);
-    EXPECT_EQ(actual.min_points_per_centroid, expected.min_points_per_centroid);
-    EXPECT_EQ(actual.early_stop_threshold, expected.early_stop_threshold);
     EXPECT_EQ(actual.verbose, expected.verbose);
+    if constexpr (std::is_same_v<Model, qgemeans::QGEMeans>) {
+        EXPECT_EQ(actual.batch_size, expected.batch_size);
+        EXPECT_EQ(actual.ef_search, expected.ef_search);
+    } else {
+        EXPECT_EQ(actual.spherical, expected.spherical);
+        EXPECT_EQ(actual.max_points_per_centroid, expected.max_points_per_centroid);
+        EXPECT_EQ(actual.min_points_per_centroid, expected.min_points_per_centroid);
+        EXPECT_EQ(actual.early_stop_threshold, expected.early_stop_threshold);
+    }
     EXPECT_EQ(actual.d, expected.d);
     EXPECT_EQ(actual.k, expected.k);
     EXPECT_EQ(actual.centroids, expected.centroids);
@@ -179,6 +184,16 @@ TEST(KMeansSpecialMembersTest, QGKMeansCopiesAndMovesEveryMember) {
     parameters.early_stop_threshold = 0.5;
     parameters.nbits = 8;
     check_special_members<qgkmeans::QGKMeans>(64, 40, parameters, 128, 36);
+}
+
+TEST(KMeansSpecialMembersTest, QGEMeansCopiesAndMovesEveryMember) {
+    qgemeans::QGEMeansParameters parameters;
+    parameters.niter = 3;
+    parameters.seed = 9;
+    parameters.num_threads = 2;
+    parameters.batch_size = 64;
+    parameters.ef_search = 24;
+    check_special_members<qgemeans::QGEMeans>(64, 40, parameters, 128, 36);
 }
 
 TEST(KMeansSpecialMembersTest, QGAssignerMovesItsGraphAndClearsHintsWhenMovedFrom) {

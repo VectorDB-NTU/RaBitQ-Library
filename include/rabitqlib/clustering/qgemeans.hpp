@@ -3,11 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "rabitqlib/clustering/detail/centroid_graph_cache.hpp"
 #include "rabitqlib/clustering/detail/emeans.hpp"
 #include "rabitqlib/clustering/detail/kmeans.hpp"  // IWYU pragma: export
-#include "rabitqlib/clustering/detail/qg_assigner.hpp"
-#include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/types.hpp"
 
 namespace rabitqlib::qgemeans {
 
@@ -33,117 +31,21 @@ struct QGEMeansParameters {
 
 namespace detail {
 
-constexpr const char* kName = "QGEMeans";
+// EMeans policy of QGEMeans: a raw-vector SymphonyQG over the current centroids,
+// rebuilt before every mini-batch. The Worker is compiled in src/clustering.
+struct QGEAssignment {
+    static constexpr const char* kName = "QGEMeans";
 
-// Centroids each search returns: the nearest centroid labels the vector, and the
-// second gives the removal cost of cost-based revival.
-constexpr uint32_t kSearchResults = 2;
-
-[[nodiscard]] inline clustering::detail::QGGraphSettings graph_settings(
-    const QGEMeansParameters& cp
-) {
-    return {
-        cp.max_degree,
-        cp.ef_construction,
-        cp.ef_search,
-        cp.graph_build_iterations,
-        cp.num_threads,
-        cp.seed,
-        METRIC_L2,
-        0,
-        kSearchResults};
-}
-
-// SymphonyQG assignment for EMeans: a raw-vector graph over the current centroids,
-// rebuilt by every prepare() and searched for each row's two nearest centroids,
-// without hints. The query-sum cache is filled during the first pass, which visits
-// every row once, and reused afterwards. assign() searches a cached graph over
-// the final centroids.
-class QGEAssignment {
-    const float* data_;
-    const float* centroids_ = nullptr;
-    clustering::detail::QGAssigner assigner_;
-    clustering::detail::QuerySumCache query_sums_;
-
-   public:
-    static constexpr const char* kName = detail::kName;
-
-    static void validate_parameters(size_t d, size_t k, const QGEMeansParameters& cp) {
-        clustering::detail::validate_graph_parameters(kName, d, k, graph_settings(cp));
-    }
-
-    QGEAssignment(
-        size_t d, size_t k, const float* x, size_t n, uint32_t, const QGEMeansParameters& cp
-    )
-        : data_(x)
-        , assigner_(d, k, graph_settings(cp), kName)
-        // Later passes and the final approximate assignment reread every row.
-        , query_sums_(
-              assigner_.padded_dim(),
-              cp.niter > 1 || cp.final_assignment != FinalAssignmentMode::Exact
-          ) {
-        query_sums_.prepare(n);
-    }
-
-    void prepare(const float* centroids) {
-        centroids_ = centroids;
-        assigner_.rebuild_centroid_graph(centroids);
-    }
-
-    void assign_batch(
-        const size_t* rows,
-        size_t count,
-        PID* assignments,
-        float* distances,
-        float* second_distances
-    ) {
-        assigner_.search_rows(
-            centroids_,
-            data_,
-            count,
-            rows,
-            assignments,
-            distances,
-            second_distances,
-            query_sums_
-        );
-    }
-
-    // Every row has been searched once, so its query sum is cached.
-    void end_pass() { query_sums_.complete(); }
-
+    // Kept by the model after training for stateless assignment.
     struct ModelState {
         bool trained = false;
         clustering::detail::CentroidGraphCache graph;
     };
 
-    void store_model_state(ModelState& state) const {
-        state.graph.clear();
-        state.trained = true;
-    }
-
-    [[nodiscard]] static bool has_model_state(const ModelState& state, size_t) {
-        return state.trained;
-    }
-
-    // Requires validated inputs and centroids. Reuses the cached centroid graph.
-    static void assign_with_state(
-        size_t d,
-        size_t k,
-        const float* centroids,
-        const float* x,
-        size_t n,
-        uint32_t,
-        const QGEMeansParameters& cp,
-        const ModelState& state,
-        PID* assignments,
-        float* distances
-    ) {
-        state.graph.assign(
-            d, k, centroids, graph_settings(cp), kName, x, n, assignments, distances
-        );
-    }
+    class Worker;
 };
+
+extern template class EMeans<QGEMeansParameters, QGEAssignment>;
 
 }  // namespace detail
 
@@ -157,9 +59,13 @@ class QGEMeans : public detail::EMeans<QGEMeansParameters, detail::QGEAssignment
     using Base = detail::EMeans<QGEMeansParameters, detail::QGEAssignment>;
 
    public:
-    QGEMeans(size_t d, size_t k) : QGEMeans(d, k, QGEMeansParameters{}) {}
-
-    QGEMeans(size_t d, size_t k, const QGEMeansParameters& cp) : Base(d, k, cp) {}
+    QGEMeans(size_t d, size_t k);
+    QGEMeans(size_t d, size_t k, const QGEMeansParameters& cp);
+    QGEMeans(const QGEMeans& other);
+    QGEMeans(QGEMeans&& other) noexcept;
+    QGEMeans& operator=(const QGEMeans& other);
+    QGEMeans& operator=(QGEMeans&& other) noexcept;
+    ~QGEMeans();
 };
 
 }  // namespace rabitqlib::qgemeans

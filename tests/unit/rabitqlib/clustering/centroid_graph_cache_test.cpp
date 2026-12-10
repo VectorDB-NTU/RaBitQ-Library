@@ -1,3 +1,5 @@
+#include "rabitqlib/clustering/detail/centroid_graph_cache.hpp"
+
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -9,7 +11,6 @@
 #include <vector>
 
 #include "qg_assigner_internal.hpp"  // IWYU pragma: keep (CentroidGraphCache::Entry)
-#include "rabitqlib/clustering/detail/qg_assigner.hpp"
 #include "rabitqlib/index/types.hpp"
 
 namespace rabitqlib::clustering::detail {

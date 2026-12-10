@@ -4,10 +4,14 @@
 #include <cstdint>
 #include <memory>
 
+#include "rabitqlib/clustering/detail/centroid_graph_cache.hpp"
 #include "rabitqlib/clustering/detail/kmeans.hpp"  // IWYU pragma: export
-#include "rabitqlib/clustering/detail/qg_assigner.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
+
+namespace rabitqlib::clustering::detail {
+class QGAssigner;
+}  // namespace rabitqlib::clustering::detail
 
 namespace rabitqlib::qgkmeans {
 
