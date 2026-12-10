@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "lloyd_kmeans_internal.hpp"  // IWYU pragma: keep (explicit instantiation)
+#include "qg_assigner_internal.hpp"
 #include "qgkmeans_internal.hpp"
-#include "rabitqlib/clustering/detail/qg_assigner.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/openmp.hpp"  // IWYU pragma: keep (configuration macros)

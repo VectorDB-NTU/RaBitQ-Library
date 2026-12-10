@@ -296,6 +296,7 @@ if(RABITQ_BUILD_INDEX)
     add_library(rabitq_index STATIC
         src/clustering/kmeans.cpp
         src/clustering/qg_assigner.cpp
+        src/clustering/qgemeans.cpp
         src/clustering/qgkmeans.cpp
         src/clustering/rabitqkmeans.cpp
         src/index/format2.cpp
@@ -325,6 +326,17 @@ if(RABITQ_BUILD_INDEX)
         POSITION_INDEPENDENT_CODE ON
     )
     rabitq_configure_target(rabitq_index)
+    # QGEMeans' e-means updates in this file round every float operation separately,
+    # so their results do not depend on -march/-mtune, RABITQ_ENABLE_NATIVE_OPTIMIZATION
+    # or whether the target has FMA. GCC fuses a * b + c across statements wherever FMA
+    # is available (aarch64, -mfma, -march=native), and Clang/AppleClang within an
+    # expression. Centroid-graph construction, graph-search distances, the iteration
+    # shift and the exact final assignment are computed in other sources with the
+    # library's flags, so QGEMeans as a whole is still neither build-independent nor
+    # bitwise identical across platforms. MSVC does not contract by default.
+    set_source_files_properties(src/clustering/qgemeans.cpp PROPERTIES COMPILE_OPTIONS
+        "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>"
+    )
 
     list(APPEND RABITQ_INSTALL_TARGETS rabitq_index)
 endif()

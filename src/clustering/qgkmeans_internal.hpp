@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rabitqlib/clustering/detail/qg_assigner.hpp"
+#include "qg_assigner_internal.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 
 namespace rabitqlib::qgkmeans::detail {

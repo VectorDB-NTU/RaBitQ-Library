@@ -15,11 +15,12 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 70 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+There are 68 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
 whose functions moved to src/core/rabitq_impl_internal.hpp, the 2 of
 one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp, and
-clustering::detail::l2norm_sqr_f64 and sample_training_points, which moved to
-src/clustering/kmeans_internal.hpp, in 0.10: consumers can no longer name them.
+clustering::detail::l2norm_sqr_f64, sample_training_points, exact_assign and
+euclidean_sqr_f64, which moved to src/clustering/kmeans_internal.hpp, in 0.10:
+consumers can no longer name them.
 Functions that no probe reaches are seen only through the automatic coverage
 described in docs/development.md#consumer-isa-probe. Add a probe for a new
 public inline function or template that the library itself does not instantiate. A small
@@ -387,22 +388,6 @@ add(
 # OpenMP group
 OMP = "omp"
 add(
-    "euclidean_sqr_f64",
-    "double probe(const float* a,const float* b,size_t n){ return rabitqlib::clustering::detail::euclidean_sqr_f64(a,b,n); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::clustering::detail::euclidean_sqr_f64; }",
-    r"euclidean_sqr_f64\(",
-    OMP,
-    "clustering::detail::euclidean_sqr_f64",
-)
-add(
-    "exact_assign",
-    "void probe(const float* x,const float* c,size_t n,size_t d,size_t k,rabitqlib::PID* a,float* dist){ rabitqlib::clustering::detail::exact_assign(x,c,n,d,k,false,1,a,dist); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::clustering::detail::exact_assign; }",
-    r"exact_assign\(",
-    OMP,
-    "clustering::detail::exact_assign (+exact_distance lambda)",
-)
-add(
     "RaBitQKMeans_train",
     "void probe(rabitqlib::rabitqkmeans::RaBitQKMeans& km,size_t n,const float* x){ km.train(n,x); }",
     "template class rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>;",
@@ -422,9 +407,9 @@ add(
     "QGEMeans_train",
     "void probe(rabitqlib::qgemeans::QGEMeans& km,size_t n,const float* x){ km.train(n,x); }",
     "template class rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters, rabitqlib::qgemeans::detail::QGEAssignment>;",
-    r"(EMeans<rabitqlib::qgemeans|qgemeans::detail::(initialize|accumulate|apply_statistics|revive|close_means)\()",
+    r"EMeans<rabitqlib::qgemeans",
     OMP,
-    "EMeans<QGEMeansParameters,QGEAssignment>::fit + emeans detail free functions",
+    "EMeans<QGEMeansParameters,QGEAssignment>::fit and members",
 )
 add(
     "HNSWInitializer",
