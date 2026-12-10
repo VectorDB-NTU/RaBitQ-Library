@@ -49,8 +49,8 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/index/ivf_index.hpp` | `IvfIndex`, the supported C++ IVF API: the Python workflow over `ivf::IVF` |
 | `include/rabitqlib/index/hnsw_index.hpp` | `HnswIndex`, the supported C++ HNSW API: the Python workflow over `hnsw::HierarchicalNSW` |
 | `include/rabitqlib/index/symqg_index.hpp` | `SymqgIndex`, the supported C++ SymphonyQG API: the Python workflow over `symqg::QuantizedGraph<float>` and `QGBuilder` |
-| `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training (`LloydKMeans` in `detail/kmeans.hpp`, declarations only, with the input checks e-means calls), and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, still header-only; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache declared in `detail/qg_assigner.hpp`) |
-| `src/clustering/` | Compiled k-means: the shared helpers (`kmeans.cpp`, library-only declarations in `kmeans_internal.hpp`), the `LloydKMeans` members (`lloyd_kmeans_internal.hpp`, explicitly instantiated in `rabitqkmeans.cpp` and `qgkmeans.cpp`), the training `Worker` of each Lloyd assignment policy (`rabitqkmeans_internal.hpp`, `qgkmeans.cpp`), and the centroid-graph assigner, query-sum cache and graph cache (`qg_assigner.cpp`, with the cache entry in `qg_assigner_internal.hpp`) |
+| `include/rabitqlib/clustering/` | Declarations of RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training (`LloydKMeans` in `detail/kmeans.hpp`), mini-batch e-means (`EMeans` over a pluggable assignment in `detail/emeans.hpp`) and the centroid-graph cache QGKMeans and QGEMeans models keep (`detail/centroid_graph_cache.hpp`) |
+| `src/clustering/` | Compiled k-means: the shared helpers (`kmeans.cpp`, library-only declarations in `kmeans_internal.hpp`), the `LloydKMeans` members (`lloyd_kmeans_internal.hpp`, explicitly instantiated in `rabitqkmeans.cpp` and `qgkmeans.cpp`), the training `Worker` of each Lloyd assignment policy (`rabitqkmeans_internal.hpp`, `qgkmeans.cpp`), the centroid-graph assigner, query-sum cache and graph cache (`qg_assigner.cpp`, classes in `qg_assigner_internal.hpp`), and QGEMeans: the e-means functions, the `EMeans` members and the QGEMeans worker (`qgemeans.cpp`, compiled with `-ffp-contract=off`, declarations in `emeans_internal.hpp` and `qgemeans_internal.hpp`) |
 | `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
@@ -1048,16 +1048,24 @@ query-cache header. Installed-consumer tests poison implementation/vendor header
 check index header independence; `CoreModuleBoundary` also rejects batch declarations
 copied into core without an upward include.
 
-Clustering is part of `rabitqlib::index`. Lloyd k-means (RaBitQKMeans, QGKMeans) compiles
-in `src/clustering/`: the installed headers declare the model classes, their parameters,
-and each assignment policy's `kName`, `ModelState` and a forward-declared `Worker`; the
-`Worker` classes and every member definition stay in `src/clustering/`. The centroid-graph
-assigner (`detail/qg_assigner.hpp`) declares its classes only, with the SymphonyQG graph,
-builder and search scratch forward-declared, and compiles in `src/clustering/qg_assigner.cpp`;
-a cached centroid graph frees its builder and search scratch once built. The e-means
-implementation (`detail/emeans.hpp`) is still header-only. `clustering_header_boundary` in
-the installed-consumer tests poisons FastScan, rotator, OpenMP, SymphonyQG and visited-set
-headers for `rabitqkmeans.hpp`, `qgkmeans.hpp` and `index/training.hpp`.
+Clustering is part of `rabitqlib::index` and compiles in `src/clustering/`. The installed
+headers declare the model classes (RaBitQKMeans, QGKMeans, QGEMeans), their parameters, the
+`LloydKMeans` and `EMeans` templates, each assignment policy's `kName`, `ModelState` and a
+forward-declared `Worker`, and the `CentroidGraphCache` a QG model state holds; the workers,
+the centroid-graph assigner and every member definition stay in `src/clustering/`. A cached
+centroid graph keeps no builder or search scratch. `clustering_header_boundary` in the
+installed-consumer tests poisons FastScan, rotator, OpenMP, SymphonyQG, visited-set and
+numerical utility headers for the three model headers and `index/training.hpp`.
+
+`src/clustering/qgemeans.cpp` compiles with `-ffp-contract=off` (rationale in
+`CMakeLists.txt`), and the rest of the library with its own flags. Any inline function that
+file and another library source both emit is one ODR symbol, so the linker would keep
+whichever rounding it found first. Every header that file includes, installed or private
+(`kmeans_internal.hpp`, `emeans_internal.hpp`, `qg_assigner_internal.hpp`,
+`qgemeans_internal.hpp`), therefore holds no inline function with a contractible
+`a * b + c`, and the file instantiates no `std::` template that multiplies and adds floats
+(such as the floating-point distributions): the e-means functions are defined once, out of
+line, in that file, and the shared helpers in `kmeans.cpp` and `qg_assigner.cpp`.
 
 Installed detail headers support templates and are not public APIs. Non-template dispatch
 declarations needed by those headers also live in the owning module's `detail/` directory.
@@ -1311,13 +1319,14 @@ explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut`, `qg_batch_estd
 tests check them. The float-only FastScan entry points that only check and forward, the
 five-argument `split_batch_estdist` and `qg_batch_estdist_mask`, are plain functions
 compiled in `src/fastscan/estimator.cpp`, so they need no consumer ISA probe.
-The internal class template `clustering::detail::LloydKMeans`, which serves a closed set of
-assignment policies, closes that set at link time instead: its installed header only
-declares the members, a private `src/` header (`lloyd_kmeans_internal.hpp`) defines them,
-the library explicitly instantiates the supported specializations (`template class`), and
-the installed headers declare those `extern template`. Another policy still compiles but
-its members are undefined at link time; tests instantiate their own policies through the
-private header. Special members of such a template may be defined outside the class as
+The internal class templates `clustering::detail::LloydKMeans` and `qgemeans::detail::EMeans`,
+which serve closed sets of assignment policies, close those sets at link time instead: their
+installed headers only declare the members, library sources define them (`LloydKMeans` in
+the private `lloyd_kmeans_internal.hpp`, `EMeans` in `qgemeans.cpp`), the library explicitly
+instantiates the supported specializations (`template class`), and the installed headers
+declare those `extern template`. Another policy still compiles but
+its members are undefined at link time; tests instantiate their own `LloydKMeans` policies
+through the private header. Special members of such a template may be defined outside the class as
 `= default` and emitted by the explicit instantiation: MSVC emits them there, but not an
 explicitly specialized member defaulted outside the class
 (`template <> X<float>::X(X&&) noexcept = default;`, see `src/fastscan/lut.cpp`), which needs
