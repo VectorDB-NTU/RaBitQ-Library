@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 #include "rabitqlib/clustering/detail/kmeans.hpp"  // IWYU pragma: export
 #include "rabitqlib/clustering/detail/qg_assigner.hpp"
@@ -57,20 +58,14 @@ class QGAssigner {
         uint32_t seed = 42,
         MetricType metric_type = METRIC_L2,
         uint32_t quantization_bits = 0
-    )
-        : assigner_(
-              d,
-              k,
-              {max_degree,
-               ef_construction,
-               ef_search,
-               graph_build_iterations,
-               num_threads,
-               seed,
-               metric_type,
-               quantization_bits},
-              "QGKMeans"
-          ) {}
+    );
+    // A moved-from assigner may only be destroyed, assigned to, or cleared with
+    // clear_hints().
+    QGAssigner(QGAssigner&& other) noexcept;
+    QGAssigner& operator=(QGAssigner&& other) noexcept;
+    QGAssigner(const QGAssigner&) = delete;
+    QGAssigner& operator=(const QGAssigner&) = delete;
+    ~QGAssigner();
 
     // Optional n-element cache: fill it on the first call, then reuse it only
     // for the same input vectors and this assigner. A null pointer disables it.
@@ -82,15 +77,12 @@ class QGAssigner {
         float* distances,
         float* query_sums = nullptr,
         bool sums_ready = false
-    ) {
-        clustering::detail::QuerySumCache cache(query_sums, sums_ready);
-        assigner_.assign_with_cache(centroids, x, n, assignments, distances, cache);
-    }
+    );
 
-    void clear_hints() { assigner_.clear_hints(); }
+    void clear_hints();
 
    private:
-    clustering::detail::QGAssigner assigner_;
+    std::unique_ptr<clustering::detail::QGAssigner> assigner_;
 };
 
 namespace detail {

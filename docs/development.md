@@ -49,8 +49,8 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/index/ivf_index.hpp` | `IvfIndex`, the supported C++ IVF API: the Python workflow over `ivf::IVF` |
 | `include/rabitqlib/index/hnsw_index.hpp` | `HnswIndex`, the supported C++ HNSW API: the Python workflow over `hnsw::HierarchicalNSW` |
 | `include/rabitqlib/index/symqg_index.hpp` | `SymqgIndex`, the supported C++ SymphonyQG API: the Python workflow over `symqg::QuantizedGraph<float>` and `QGBuilder` |
-| `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training (`LloydKMeans` in `detail/kmeans.hpp`, declarations only, with the input checks e-means calls), and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, still header-only; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache in `detail/qg_assigner.hpp`) |
-| `src/clustering/` | Compiled k-means: the shared helpers (`kmeans.cpp`, library-only declarations in `kmeans_internal.hpp`), the `LloydKMeans` members (`lloyd_kmeans_internal.hpp`, explicitly instantiated in `rabitqkmeans.cpp` and `qgkmeans.cpp`), the training `Worker` of each Lloyd assignment policy (`rabitqkmeans_internal.hpp`, `qgkmeans.cpp`), and the `CentroidGraphCache` moves (`qg_assigner.cpp`) |
+| `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training (`LloydKMeans` in `detail/kmeans.hpp`, declarations only, with the input checks e-means calls), and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, still header-only; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache declared in `detail/qg_assigner.hpp`) |
+| `src/clustering/` | Compiled k-means: the shared helpers (`kmeans.cpp`, library-only declarations in `kmeans_internal.hpp`), the `LloydKMeans` members (`lloyd_kmeans_internal.hpp`, explicitly instantiated in `rabitqkmeans.cpp` and `qgkmeans.cpp`), the training `Worker` of each Lloyd assignment policy (`rabitqkmeans_internal.hpp`, `qgkmeans.cpp`), and the centroid-graph assigner, query-sum cache and graph cache (`qg_assigner.cpp`, with the cache entry in `qg_assigner_internal.hpp`) |
 | `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
@@ -698,7 +698,8 @@ The supported C++ index API is `IvfIndex`, `HnswIndex` and `SymqgIndex` in
 `include/rabitqlib/index/*_index.hpp`, with the names, defaults and behaviour of the Python
 classes, and their messages where those do not name Python values; the bindings wrap them.
 `ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and `QGBuilder` stay installed for
-these classes and for `QGAssigner`, without documentation or a compatibility promise. They are
+these classes, without documentation or a compatibility promise; the clustering headers no
+longer include them (the centroid-graph assigner is compiled in `src/clustering/`). They are
 also the only writers of matrix-rotator files, which the supported classes do not offer but
 readers must keep loading (`tests/fixtures/persistence/v0.9.0/`). Samples and
 docs use the supported classes.
@@ -1050,9 +1051,13 @@ copied into core without an upward include.
 Clustering is part of `rabitqlib::index`. Lloyd k-means (RaBitQKMeans, QGKMeans) compiles
 in `src/clustering/`: the installed headers declare the model classes, their parameters,
 and each assignment policy's `kName`, `ModelState` and a forward-declared `Worker`; the
-`Worker` classes and every member definition stay in `src/clustering/`. The e-means
-implementation (`detail/emeans.hpp`) and the centroid-graph assigner
-(`detail/qg_assigner.hpp`) are still header-only.
+`Worker` classes and every member definition stay in `src/clustering/`. The centroid-graph
+assigner (`detail/qg_assigner.hpp`) declares its classes only, with the SymphonyQG graph,
+builder and search scratch forward-declared, and compiles in `src/clustering/qg_assigner.cpp`;
+a cached centroid graph frees its builder and search scratch once built. The e-means
+implementation (`detail/emeans.hpp`) is still header-only. `clustering_header_boundary` in
+the installed-consumer tests poisons FastScan, rotator, OpenMP, SymphonyQG and visited-set
+headers for `rabitqkmeans.hpp`, `qgkmeans.hpp` and `index/training.hpp`.
 
 Installed detail headers support templates and are not public APIs. Non-template dispatch
 declarations needed by those headers also live in the owning module's `detail/` directory.

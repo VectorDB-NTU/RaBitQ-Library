@@ -21,7 +21,6 @@
 #include <vector>
 
 #include "rabitqlib/clustering/detail/kmeans.hpp"
-#include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/openmp.hpp"

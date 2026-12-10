@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
@@ -173,6 +174,58 @@ static_assert(
 );
 
 }  // namespace detail
+
+QGAssigner::QGAssigner(
+    size_t d,
+    size_t k,
+    uint32_t max_degree,
+    uint32_t ef_construction,
+    uint32_t ef_search,
+    uint32_t graph_build_iterations,
+    uint32_t num_threads,
+    uint32_t seed,
+    MetricType metric_type,
+    uint32_t quantization_bits
+)
+    : assigner_(
+          std::make_unique<clustering::detail::QGAssigner>(
+              d,
+              k,
+              clustering::detail::QGGraphSettings{
+                  max_degree,
+                  ef_construction,
+                  ef_search,
+                  graph_build_iterations,
+                  num_threads,
+                  seed,
+                  metric_type,
+                  quantization_bits},
+              "QGKMeans"
+          )
+      ) {}
+
+QGAssigner::QGAssigner(QGAssigner&& other) noexcept = default;
+QGAssigner& QGAssigner::operator=(QGAssigner&& other) noexcept = default;
+QGAssigner::~QGAssigner() = default;
+
+void QGAssigner::assign(
+    const float* centroids,
+    const float* x,
+    size_t n,
+    PID* assignments,
+    float* distances,
+    float* query_sums,
+    bool sums_ready
+) {
+    clustering::detail::QuerySumCache cache(query_sums, sums_ready);
+    assigner_->assign_with_cache(centroids, x, n, assignments, distances, cache);
+}
+
+void QGAssigner::clear_hints() {
+    if (assigner_) {
+        assigner_->clear_hints();
+    }
+}
 
 QGKMeans::QGKMeans(size_t d, size_t k) : QGKMeans(d, k, QGKMeansParameters{}) {}
 
