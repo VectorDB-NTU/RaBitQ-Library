@@ -187,9 +187,14 @@ until e-means is compiled too. The other k-means helpers are no longer installed
 `rabitqkmeans::detail::RaBitQAssignment` and `qgkmeans::detail::QGAssignment` are now policy
 types without a constructor, `assign` or static members; their training classes are
 library-only. `LloydKMeans` links only for the library's own RaBitQKMeans and QGKMeans
-policies. `clustering/rabitqkmeans.hpp` no longer brings in FastScan, rotator or OpenMP
-headers, and `index/training.hpp` includes only `clustering/parameters.hpp`: include the
-headers whose declarations you use.
+policies. The SymphonyQG centroid-graph assigner shared by QGKMeans and QGEMeans is compiled
+too: `clustering/detail/qg_assigner.hpp` declares its classes only, and
+`qgkmeans::QGAssigner` keeps its implementation behind a pointer (still movable, not
+copyable). `clustering/rabitqkmeans.hpp` and `clustering/qgkmeans.hpp` no longer bring in
+FastScan, rotator, OpenMP, SymphonyQG graph, builder, search-scratch or visited-set headers;
+`clustering/qgemeans.hpp` no longer brings in the SymphonyQG, FastScan, rotator or
+`utils/space.hpp` headers, and `index/training.hpp` includes only
+`clustering/parameters.hpp`: include the headers whose declarations you use.
 
 HNSW-RaBitQ and IVF-RaBitQ share `index/detail/parallel_for.hpp`. Callers relying on HNSW-RaBitQ
 to import the IVF-RaBitQ initializer must include it explicitly. Scheduling behavior
