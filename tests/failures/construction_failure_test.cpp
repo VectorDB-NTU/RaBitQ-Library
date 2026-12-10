@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <limits>
 #include <new>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -203,9 +204,12 @@ void expect_failed_assignment_keeps_kmeans(
     size_t d, size_t k, size_t other_d, size_t other_k
 ) {
     const auto train = [](size_t dim, size_t clusters, size_t niter, uint32_t seed) {
+        // Distinct points: duplicate centroids make the QG builder divide by zero.
+        std::mt19937 rng(seed);
+        std::normal_distribution<float> normal;
         std::vector<float> data(30 * clusters * dim);
-        for (size_t i = 0; i < data.size(); ++i) {
-            data[i] = static_cast<float>((i * 7919 + seed) % 101) / 101.0F;
+        for (float& value : data) {
+            value = normal(rng);
         }
         Parameters parameters;
         parameters.niter = niter;
