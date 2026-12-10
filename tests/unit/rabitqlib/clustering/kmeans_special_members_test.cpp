@@ -24,6 +24,11 @@ constexpr bool kCopyableAndNothrowMovable =
 static_assert(kCopyableAndNothrowMovable<rabitqkmeans::RaBitQKMeans>);
 static_assert(kCopyableAndNothrowMovable<qgkmeans::QGKMeans>);
 static_assert(kCopyableAndNothrowMovable<qgemeans::QGEMeans>);
+// The standalone assigner owns per-thread search state: movable, not copyable.
+static_assert(!std::is_copy_constructible_v<qgkmeans::QGAssigner>);
+static_assert(!std::is_copy_assignable_v<qgkmeans::QGAssigner>);
+static_assert(std::is_nothrow_move_constructible_v<qgkmeans::QGAssigner>);
+static_assert(std::is_nothrow_move_assignable_v<qgkmeans::QGAssigner>);
 
 std::vector<float> gaussian_points(size_t n, size_t d, uint32_t seed) {
     std::mt19937 rng(seed);
@@ -174,6 +179,29 @@ TEST(KMeansSpecialMembersTest, QGKMeansCopiesAndMovesEveryMember) {
     parameters.early_stop_threshold = 0.5;
     parameters.nbits = 8;
     check_special_members<qgkmeans::QGKMeans>(64, 40, parameters, 128, 36);
+}
+
+TEST(KMeansSpecialMembersTest, QGAssignerMovesItsGraphAndClearsHintsWhenMovedFrom) {
+    constexpr size_t kDim = 64, kClusters = 40, kPoints = 100;
+    const auto centroids = gaussian_points(kClusters, kDim, 1);
+    const auto x = gaussian_points(kPoints, kDim, 2);
+    std::vector<PID> expected_ids(kPoints), ids(kPoints);
+    std::vector<float> expected_distances(kPoints), distances(kPoints);
+    qgkmeans::QGAssigner source(kDim, kClusters, 32, 64, 32, 1, 2);
+    source.assign(
+        centroids.data(), x.data(), kPoints, expected_ids.data(), expected_distances.data()
+    );
+    source.clear_hints();
+    qgkmeans::QGAssigner moved(std::move(source));
+    source.clear_hints();  // NOLINT(bugprone-use-after-move): allowed after a move
+    moved.assign(centroids.data(), x.data(), kPoints, ids.data(), distances.data());
+    EXPECT_EQ(ids, expected_ids);
+    EXPECT_EQ(distances, expected_distances);
+    source = std::move(moved);
+    source.clear_hints();
+    source.assign(centroids.data(), x.data(), kPoints, ids.data(), distances.data());
+    EXPECT_EQ(ids, expected_ids);
+    EXPECT_EQ(distances, expected_distances);
 }
 
 }  // namespace
