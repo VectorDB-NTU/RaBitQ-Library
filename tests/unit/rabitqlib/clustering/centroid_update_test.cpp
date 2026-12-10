@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "lloyd_kmeans_internal.hpp"  // IWYU pragma: keep (members for this policy)
 #include "rabitqlib/clustering/detail/kmeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -16,54 +17,61 @@ struct RecordedParameters : qgkmeans::QGKMeansParameters {
     size_t occupied_clusters = 0;
 };
 
-class RecordedAssignment {
-    size_t dim_;
-    size_t clusters_;
-    size_t points_;
-    RecordedParameters parameters_;
-
-   public:
+struct RecordedAssignment {
     static constexpr const char* kName = "RecordedAssignment";
-    static void validate_parameters(size_t, const RecordedParameters&) {}
-
-    RecordedAssignment(
-        size_t d,
-        size_t k,
-        const float*,
-        size_t n,
-        uint32_t,
-        const RecordedParameters& parameters
-    )
-        : dim_(d), clusters_(k), points_(n), parameters_(parameters) {}
-
-    void assign(
-        const float* centroids, PID* assignments, float* distances, bool final = false
-    ) {
-        if (!final) {
-            parameters_.initial_centroids->assign(centroids, centroids + clusters_ * dim_);
-        }
-        for (size_t point = 0; point < points_; ++point) {
-            assignments[point] = static_cast<PID>(point % parameters_.occupied_clusters);
-            distances[point] = 0;
-        }
-    }
 
     // These tests neither sample nor call assign() after training.
     struct ModelState {};
-    void store_model_state(ModelState&) const {}
-    static bool has_model_state(const ModelState&, size_t) { return false; }
-    static void assign_with_state(
-        size_t,
-        size_t,
-        const float*,
-        const float*,
-        size_t,
-        uint32_t,
-        const RecordedParameters&,
-        const ModelState&,
-        PID*,
-        float*
-    ) {}
+
+    class Worker {
+        size_t dim_;
+        size_t clusters_;
+        size_t points_;
+        RecordedParameters parameters_;
+
+       public:
+        static void validate_parameters(size_t, const RecordedParameters&) {}
+
+        Worker(
+            size_t d,
+            size_t k,
+            const float*,
+            size_t n,
+            uint32_t,
+            const RecordedParameters& parameters
+        )
+            : dim_(d), clusters_(k), points_(n), parameters_(parameters) {}
+
+        void assign(
+            const float* centroids, PID* assignments, float* distances, bool final = false
+        ) {
+            if (!final) {
+                parameters_.initial_centroids->assign(
+                    centroids, centroids + clusters_ * dim_
+                );
+            }
+            for (size_t point = 0; point < points_; ++point) {
+                assignments[point] =
+                    static_cast<PID>(point % parameters_.occupied_clusters);
+                distances[point] = 0;
+            }
+        }
+
+        void store_model_state(ModelState&) const {}
+        static bool has_model_state(const ModelState&, size_t) { return false; }
+        static void assign_with_state(
+            size_t,
+            size_t,
+            const float*,
+            const float*,
+            size_t,
+            uint32_t,
+            const RecordedParameters&,
+            const ModelState&,
+            PID*,
+            float*
+        ) {}
+    };
 };
 
 TEST(CentroidUpdateTest, ShiftIncludesNormalizedAndRefilledCentroids) {

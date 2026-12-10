@@ -15,6 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "kmeans_internal.hpp"
+#include "qgkmeans_internal.hpp"
 #include "rabitqlib/clustering/detail/qg_assigner.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"

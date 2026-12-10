@@ -8,9 +8,11 @@
 #include <stdexcept>
 #include <vector>
 
+#include "lloyd_kmeans_internal.hpp"  // IWYU pragma: keep (members for this policy)
 #include "rabitqlib/clustering/detail/kmeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::clustering::detail {
 namespace {
@@ -51,67 +53,80 @@ void assign_exact(
     }
 }
 
-class FailingAssignment {
-    size_t dim_;
-    size_t clusters_;
-    const float* data_;
-    size_t points_;
-    FailurePlan* plan_;
-
-   public:
+struct FailingAssignment {
     static constexpr const char* kName = "FailingAssignment";
-    static void validate_parameters(size_t, const FailingParameters&) {}
-
-    FailingAssignment(
-        size_t d,
-        size_t k,
-        const float* x,
-        size_t n,
-        uint32_t,
-        const FailingParameters& parameters
-    )
-        : dim_(d), clusters_(k), data_(x), points_(n), plan_(parameters.plan) {}
-
-    void assign(
-        const float* centroids, PID* assignments, float* distances, bool final = false
-    ) {
-        if (!final && ++plan_->training_calls == plan_->fail_training_call) {
-            throw std::runtime_error("injected training failure");
-        }
-        if (final && plan_->fail_final_assign) {
-            throw std::runtime_error("injected final assignment failure");
-        }
-        assign_exact(dim_, clusters_, centroids, data_, points_, 0, assignments, distances);
-    }
 
     // The stored training size biases assign() distances, so a replaced model
     // state is visible in assign() results.
     struct ModelState {
         size_t points = 0;
     };
-    void store_model_state(ModelState& state) const { state.points = points_; }
-    static bool has_model_state(const ModelState& state, size_t) {
-        return state.points != 0;
-    }
-    static void assign_with_state(
-        size_t d,
-        size_t k,
-        const float* centroids,
-        const float* x,
-        size_t n,
-        uint32_t,
-        const FailingParameters& parameters,
-        const ModelState& state,
-        PID* assignments,
-        float* distances
-    ) {
-        if (parameters.plan->fail_state_assign) {
-            throw std::runtime_error("injected final assignment failure");
+
+    class Worker {
+        size_t dim_;
+        size_t clusters_;
+        const float* data_;
+        size_t points_;
+        FailurePlan* plan_;
+
+       public:
+        static void validate_parameters(size_t, const FailingParameters&) {}
+
+        Worker(
+            size_t d,
+            size_t k,
+            const float* x,
+            size_t n,
+            uint32_t,
+            const FailingParameters& parameters
+        )
+            : dim_(d), clusters_(k), data_(x), points_(n), plan_(parameters.plan) {}
+
+        void assign(
+            const float* centroids, PID* assignments, float* distances, bool final = false
+        ) {
+            if (!final && ++plan_->training_calls == plan_->fail_training_call) {
+                throw std::runtime_error("injected training failure");
+            }
+            if (final && plan_->fail_final_assign) {
+                throw std::runtime_error("injected final assignment failure");
+            }
+            assign_exact(
+                dim_, clusters_, centroids, data_, points_, 0, assignments, distances
+            );
         }
-        assign_exact(
-            d, k, centroids, x, n, static_cast<float>(state.points), assignments, distances
-        );
-    }
+
+        void store_model_state(ModelState& state) const { state.points = points_; }
+        static bool has_model_state(const ModelState& state, size_t) {
+            return state.points != 0;
+        }
+        static void assign_with_state(
+            size_t d,
+            size_t k,
+            const float* centroids,
+            const float* x,
+            size_t n,
+            uint32_t,
+            const FailingParameters& parameters,
+            const ModelState& state,
+            PID* assignments,
+            float* distances
+        ) {
+            if (parameters.plan->fail_state_assign) {
+                throw std::runtime_error("injected final assignment failure");
+            }
+            assign_exact(
+                d,
+                k,
+                centroids,
+                x,
+                n,
+                static_cast<float>(state.points),
+                assignments,
+                distances
+            );
+        }
+    };
 };
 
 using FailingKMeans = LloydKMeans<FailingParameters, FailingAssignment>;

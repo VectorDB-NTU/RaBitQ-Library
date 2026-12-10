@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <limits>
 
-#include "rabitqlib/clustering/detail/kmeans.hpp"
+#include "../clustering/kmeans_internal.hpp"
 #include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/candidate.hpp"

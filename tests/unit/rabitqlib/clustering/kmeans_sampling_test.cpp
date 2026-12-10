@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "kmeans_internal.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/index/types.hpp"

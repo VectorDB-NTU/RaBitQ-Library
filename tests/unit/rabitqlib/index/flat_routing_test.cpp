@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "ivf_search.hpp"
-#include "rabitqlib/clustering/detail/kmeans.hpp"
+#include "kmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/ivf/initializer.hpp"
 #include "rabitqlib/index/ivf/ivf.hpp"

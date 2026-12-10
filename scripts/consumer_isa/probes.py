@@ -15,11 +15,13 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 72 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
-whose functions moved to src/core/rabitq_impl_internal.hpp and the 2 of
-one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp, in 0.10: consumers
-can no longer name them. Functions that no probe reaches are seen only through the automatic
-coverage described in docs/development.md#consumer-isa-probe. Add a probe for a new
+There are 70 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+whose functions moved to src/core/rabitq_impl_internal.hpp, the 2 of
+one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp, and
+clustering::detail::l2norm_sqr_f64 and sample_training_points, which moved to
+src/clustering/kmeans_internal.hpp, in 0.10: consumers can no longer name them.
+Functions that no probe reaches are seen only through the automatic coverage
+described in docs/development.md#consumer-isa-probe. Add a probe for a new
 public inline function or template that the library itself does not instantiate. A small
 inline function with no vectorizable code, whose copies were checked not to diverge, may go
 without one: BatchDataMap, ConstBatchDataMap and the QG maps' data_bytes are examples.
@@ -385,14 +387,6 @@ add(
 # OpenMP group
 OMP = "omp"
 add(
-    "l2norm_sqr_f64",
-    "double probe(const float* v,size_t n){ return rabitqlib::clustering::detail::l2norm_sqr_f64(v,n); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::clustering::detail::l2norm_sqr_f64; }",
-    r"l2norm_sqr_f64\(",
-    OMP,
-    "clustering::detail::l2norm_sqr_f64",
-)
-add(
     "euclidean_sqr_f64",
     "double probe(const float* a,const float* b,size_t n){ return rabitqlib::clustering::detail::euclidean_sqr_f64(a,b,n); }",
     "void* probe_addr(){ return (void*)&rabitqlib::clustering::detail::euclidean_sqr_f64; }",
@@ -407,14 +401,6 @@ add(
     r"exact_assign\(",
     OMP,
     "clustering::detail::exact_assign (+exact_distance lambda)",
-)
-add(
-    "sample_training_points",
-    "std::vector<size_t> probe(size_t n,size_t c){ return rabitqlib::clustering::detail::sample_training_points(n,c,1); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::clustering::detail::sample_training_points; }",
-    r"sample_training_points\(",
-    OMP,
-    "clustering::detail::sample_training_points",
 )
 add(
     "RaBitQKMeans_train",

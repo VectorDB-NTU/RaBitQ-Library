@@ -139,7 +139,12 @@ for name in sorted(set(files) - {""}):
         continue
     if (
         name.startswith(
-            ("include/rabitqlib/index/", "include/rabitqlib/clustering/", "src/index/")
+            (
+                "include/rabitqlib/index/",
+                "include/rabitqlib/clustering/",
+                "src/clustering/",
+                "src/index/",
+            )
         )
         and not has_index
         or name.startswith(("include/rabitqlib/fastscan/", "src/fastscan/"))
