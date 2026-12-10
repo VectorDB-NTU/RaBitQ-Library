@@ -1,8 +1,396 @@
 #include "rabitqlib/clustering/detail/qg_assigner.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <numeric>
+#include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
+
+#include "qg_assigner_internal.hpp"
+#include "rabitqlib/core/metric.hpp"
+#include "rabitqlib/core/rotator.hpp"
+#include "rabitqlib/fastscan/pack_codes.hpp"
+#include "rabitqlib/fastscan/query.hpp"
+#include "rabitqlib/index/detail/parallel_exception.hpp"
+#include "rabitqlib/index/detail/visited_set.hpp"
+#include "rabitqlib/index/symqg/detail/search_scratch.hpp"
+#include "rabitqlib/index/symqg/qg.hpp"
+#include "rabitqlib/index/symqg/qg_builder.hpp"
+#include "rabitqlib/index/types.hpp"
+#include "rabitqlib/utils/openmp.hpp"
+#include "rabitqlib/utils/space.hpp"
+#include "rabitqlib/utils/tools.hpp"
 
 namespace rabitqlib::clustering::detail {
+
+bool QGGraphSettings::operator==(const QGGraphSettings& other) const {
+    return max_degree == other.max_degree && ef_construction == other.ef_construction &&
+           ef_search == other.ef_search &&
+           graph_build_iterations == other.graph_build_iterations &&
+           num_threads == other.num_threads && seed == other.seed &&
+           metric_type == other.metric_type &&
+           quantization_bits == other.quantization_bits && results == other.results;
+}
+
+void validate_graph_parameters(
+    const char* component, size_t d, size_t k, const QGGraphSettings& settings
+) {
+    if (!supported_dim(RotatorType::FhtBlockRotator, d)) {
+        throw std::invalid_argument(
+            std::string(component) +
+            " currently requires dimensions in the range [64, 65536]"
+        );
+    }
+    if (settings.max_degree == 0 || settings.max_degree % fastscan::kBatchSize != 0) {
+        throw std::invalid_argument(
+            std::string(component) + " max_degree must be a positive multiple of 32"
+        );
+    }
+    if (k <= settings.max_degree) {
+        throw std::invalid_argument(
+            std::string(component) + " requires more centroids than max_degree"
+        );
+    }
+    if (settings.ef_construction == 0 || settings.ef_search == 0) {
+        throw std::invalid_argument(
+            std::string(component) + " ef_construction and ef_search must be positive"
+        );
+    }
+    // ef_search sizes every search pool, and the graph rejects a pool smaller than
+    // its result count.
+    if (settings.ef_search < settings.results) {
+        throw std::invalid_argument(
+            std::string(component) + " ef_search must be at least " +
+            std::to_string(settings.results)
+        );
+    }
+    if (settings.graph_build_iterations == 0) {
+        throw std::invalid_argument(
+            std::string(component) + " graph_build_iterations must be positive"
+        );
+    }
+}
+
+QuerySumCache::QuerySumCache(size_t padded_dim, bool reused) {
+    if (reused && padded_dim >= kMinQuerySumDim) {
+        state_ = State::Pending;
+    }
+}
+
+QuerySumCache::QuerySumCache(float* values, bool ready) : values_(values) {
+    if (values != nullptr) {
+        state_ = ready ? State::Ready : State::Pending;
+    }
+}
+
+QuerySumCache::~QuerySumCache() = default;
+
+void QuerySumCache::prepare(size_t n) {
+    if (state_ == State::Pending && values_ == nullptr) {
+        storage_.resize(n);
+        values_ = storage_.data();
+    }
+}
+
+const float* QuerySumCache::cached(size_t i) const {
+    return state_ == State::Ready ? values_ + i : nullptr;
+}
+
+void QuerySumCache::store(size_t i, float value) const {
+    if (state_ == State::Pending) {
+        values_[i] = value;
+    }
+}
+
+void QuerySumCache::complete() {
+    if (state_ == State::Pending) {
+        state_ = State::Ready;
+    }
+}
+
+QGAssigner::QGAssigner(
+    size_t d, size_t k, const QGGraphSettings& settings, const char* component
+)
+    : dim_(d), num_clusters_(k), settings_(settings) {
+    if (settings.num_threads > static_cast<uint32_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("QGAssigner num_threads must fit in an OpenMP int");
+    }
+    validate_graph_parameters(component, d, k, settings);
+    // Cosine belongs to the indexes, which normalize vectors; the assigner's exact
+    // distances are raw L2 or inner product.
+    validate_metric_type(settings.metric_type);
+    // Quantized searches rerank only the nearest centroid.
+    assert(settings.results == 1 || settings.quantization_bits == 0);
+    assert(settings.results >= 1 && settings.results <= kMaxQGResults);
+    num_workers_ = static_cast<uint32_t>(resolve_num_threads(settings.num_threads));
+
+    graph_ = std::make_unique<symqg::QuantizedGraph<float>>(
+        num_clusters_,
+        dim_,
+        settings.max_degree,
+        settings.metric_type,
+        RotatorType::FhtBlockRotator,
+        settings.quantization_bits,
+        settings.seed
+    );
+    scratch_ = make_scratch();
+}
+
+QGAssigner::QGAssigner(QGAssigner&& other) noexcept = default;
+QGAssigner& QGAssigner::operator=(QGAssigner&& other) noexcept = default;
+QGAssigner::~QGAssigner() = default;
+
+size_t QGAssigner::padded_dim() const { return graph_->padded_dim(); }
+
+void QGAssigner::clear_hints() { previous_assignments_.clear(); }
+
+void QGAssigner::rebuild_centroid_graph(const float* centroids) {
+    if (builder_) {
+        builder_->reset(centroids);
+    } else {
+        // Centroid graphs have much less work than the training-vector batch.
+        // Amortize their short phases without reducing assignment parallelism.
+        constexpr size_t kMinVerticesPerBuildThread = 128;
+        const size_t build_threads = std::min<size_t>(
+            num_workers_, std::max<size_t>(1, num_clusters_ / kMinVerticesPerBuildThread)
+        );
+        builder_ = std::make_unique<symqg::QGBuilder>(
+            *graph_,
+            settings_.ef_construction,
+            centroids,
+            build_threads,
+            symqg::QGInitialization::PiPNN,
+            settings_.seed,
+            true
+        );
+    }
+    if (settings_.graph_build_iterations == 1) {
+        builder_->build();
+    } else {
+        builder_->build(settings_.graph_build_iterations);
+    }
+}
+
+void QGAssigner::release_build_state() {
+    builder_.reset();
+    std::vector<std::unique_ptr<symqg::detail::SearchScratch>>().swap(scratch_);
+}
+
+void QGAssigner::assign_with_cache(
+    const float* centroids,
+    const float* x,
+    size_t n,
+    PID* assignments,
+    float* distances,
+    QuerySumCache& query_sums
+) {
+    if (centroids == nullptr || x == nullptr || assignments == nullptr ||
+        distances == nullptr) {
+        throw std::invalid_argument(
+            "QGAssigner input and output pointers must not be null"
+        );
+    }
+
+    if (n > static_cast<size_t>(std::numeric_limits<std::ptrdiff_t>::max()) / dim_) {
+        throw std::invalid_argument("QGAssigner input dimensions overflow ptrdiff_t");
+    }
+
+    assert(scratch_.size() == num_workers_);  // build state not released
+    rebuild_centroid_graph(centroids);
+
+    // Stable grouping changes only the order of independent full searches.
+    std::vector<uint32_t> query_order;
+    if (previous_assignments_.size() == n && n <= std::numeric_limits<uint32_t>::max()) {
+        query_order.resize(n);
+        std::vector<size_t> offsets(num_clusters_ + 1, 0);
+        for (PID cluster_id : previous_assignments_) {
+            ++offsets[cluster_id + 1];
+        }
+        std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
+        for (size_t point = 0; point < n; ++point) {
+            query_order[offsets[previous_assignments_[point]]++] =
+                static_cast<uint32_t>(point);
+        }
+    }
+    search_points(
+        centroids,
+        x,
+        n,
+        query_order.empty() ? nullptr : query_order.data(),
+        nullptr,
+        previous_assignments_.size() == n ? previous_assignments_.data() : nullptr,
+        assignments,
+        distances,
+        nullptr,
+        query_sums,
+        scratch_
+    );
+
+    previous_assignments_.assign(assignments, assignments + n);
+    query_sums.complete();
+}
+
+void QGAssigner::search_built_graph(
+    const float* centroids, const float* x, size_t n, PID* assignments, float* distances
+) const {
+    const auto scratch = make_scratch();
+    const QuerySumCache query_sums(nullptr, false);
+    search_points(
+        centroids,
+        x,
+        n,
+        nullptr,
+        nullptr,
+        nullptr,
+        assignments,
+        distances,
+        nullptr,
+        query_sums,
+        scratch
+    );
+}
+
+void QGAssigner::search_rows(
+    const float* centroids,
+    const float* x,
+    size_t n,
+    const size_t* rows,
+    PID* assignments,
+    float* distances,
+    float* second_distances,
+    const QuerySumCache& query_sums
+) {
+    assert(scratch_.size() == num_workers_);  // build state not released
+    search_points(
+        centroids,
+        x,
+        n,
+        nullptr,
+        rows,
+        nullptr,
+        assignments,
+        distances,
+        second_distances,
+        query_sums,
+        scratch_
+    );
+}
+
+void QGAssigner::search_points(
+    const float* centroids,
+    const float* x,
+    size_t n,
+    const uint32_t* query_order,
+    const size_t* rows,
+    const PID* hints,
+    PID* assignments,
+    float* distances,
+    float* second_distances,
+    const QuerySumCache& query_sums,
+    const std::vector<std::unique_ptr<symqg::detail::SearchScratch>>& scratch
+) const {
+    assert(centroids != nullptr || !graph_->is_quantized());
+    assert(second_distances == nullptr || settings_.results == 2);
+    const auto distance_func =
+        graph_->metric_type() == METRIC_IP ? dot_product_dis<float> : euclidean_sqr<float>;
+    const uint32_t ef_search = settings_.ef_search;
+    index_detail::ParallelException failure;
+#pragma omp parallel for num_threads(num_workers_) schedule(dynamic, 64)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(n); ++index) {
+        const size_t i = query_order == nullptr ? static_cast<size_t>(index)
+                                                : query_order[static_cast<size_t>(index)];
+        const int thread_id = omp_get_thread_num();
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            auto& worker_scratch = *scratch[static_cast<size_t>(thread_id)];
+            // Keep visited storage with the worker, as in QuantizedGraph::search.
+            thread_local VisitedSet visited;
+            thread_local size_t visited_size = 0;
+            thread_local size_t visited_capacity = 0;
+            const size_t capacity =
+                std::min(static_cast<size_t>(ef_search) * ef_search, num_clusters_ / 10);
+            if (visited_size != num_clusters_ || visited_capacity != capacity) {
+                visited.initialize(num_clusters_, capacity);
+                visited_size = num_clusters_;
+                visited_capacity = capacity;
+            }
+            const size_t row = rows == nullptr ? i : rows[i];
+            const PID hint = hints == nullptr ? kPidMax : hints[i];
+            std::array<PID, kMaxQGResults> ids{};
+            std::array<float, kMaxQGResults> found{};
+            symqg::detail::search_with_workspace(
+                *graph_,
+                x + row * dim_,
+                settings_.results,
+                ids.data(),
+                found.data(),
+                worker_scratch.view(visited),
+                hint,
+                query_sums.cached(row)
+            );
+            query_sums.store(row, worker_scratch.batch_query.g_k1xsumq());
+            assignments[i] = ids[0];
+            distances[i] = found[0];
+            if (second_distances != nullptr) {
+                second_distances[i] = found[1];
+            }
+            if (graph_->is_quantized()) {
+                // Keep objectives and returned distances relative to the original
+                // centroids; graph search scores are quantized estimates.
+                distances[i] =
+                    distance_func(x + row * dim_, centroids + assignments[i] * dim_, dim_);
+            }
+        } catch (...) { failure.capture(); }
+    }
+
+    failure.rethrow();
+}
+
+std::vector<std::unique_ptr<symqg::detail::SearchScratch>>
+QGAssigner::make_scratch() const {
+    std::vector<std::unique_ptr<symqg::detail::SearchScratch>> scratch;
+    scratch.reserve(num_workers_);
+    for (uint32_t thread = 0; thread < num_workers_; ++thread) {
+        scratch.emplace_back(
+            std::make_unique<symqg::detail::SearchScratch>(
+                graph_->padded_dim(),
+                settings_.max_degree,
+                settings_.ef_search,
+                settings_.results
+            )
+        );
+    }
+    return scratch;
+}
+
+CentroidGraphCache::CentroidGraphCache() noexcept = default;
+
+std::shared_ptr<const CentroidGraphCache::Entry> CentroidGraphCache::snapshot() const {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return entry_;
+}
+
+CentroidGraphCache::CentroidGraphCache(const CentroidGraphCache& other)
+    : entry_(other.snapshot()) {}
+
+CentroidGraphCache& CentroidGraphCache::operator=(const CentroidGraphCache& other) {
+    if (this != &other) {
+        auto entry = other.snapshot();
+        const std::lock_guard<std::mutex> lock(mutex_);
+        entry_ = std::move(entry);
+    }
+    return *this;
+}
 
 // A moved object is an rvalue that no other thread may use, so the moves take no
 // lock and cannot throw; the target keeps its own fresh mutex.
@@ -12,6 +400,37 @@ CentroidGraphCache::CentroidGraphCache(CentroidGraphCache&& other) noexcept
 CentroidGraphCache& CentroidGraphCache::operator=(CentroidGraphCache&& other) noexcept {
     entry_ = std::move(other.entry_);
     return *this;
+}
+
+CentroidGraphCache::~CentroidGraphCache() = default;
+
+void CentroidGraphCache::clear() {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    entry_.reset();
+}
+
+void CentroidGraphCache::assign(
+    size_t d,
+    size_t k,
+    const float* centroids,
+    const QGGraphSettings& settings,
+    const char* component,
+    const float* x,
+    size_t n,
+    PID* assignments,
+    float* distances
+) const {
+    std::shared_ptr<const Entry> entry;
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        if (!entry_ || !entry_->matches(d, k, centroids, settings)) {
+            entry_ = std::make_shared<const Entry>(d, k, centroids, settings, component);
+        }
+        entry = entry_;
+    }
+    entry->assigner.search_built_graph(
+        entry->centroids.data(), x, n, assignments, distances
+    );
 }
 
 }  // namespace rabitqlib::clustering::detail
