@@ -57,6 +57,7 @@ class QuantizedGraph<float>;
 namespace detail {
 struct SearchScratchView;
 
+// QuantizedGraph<float>::search_with_scratch with the buffers of one SearchScratchView.
 void search_with_workspace(
     const QuantizedGraph<float>& graph,
     const float* query,
@@ -72,16 +73,6 @@ void search_with_workspace(
 template <>
 class QuantizedGraph<float> {
     friend class QGBuilder;
-    friend void detail::search_with_workspace(
-        const QuantizedGraph<float>& graph,
-        const float* query,
-        uint32_t k,
-        uint32_t* result_ids,
-        float* distances,
-        detail::SearchScratchView scratch,
-        PID hint,
-        const float* g_k1xsumq
-    );
     friend struct QGConstructionTestAccess;
 
    private:

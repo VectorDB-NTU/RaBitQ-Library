@@ -981,8 +981,13 @@ void QuantizedGraph<float>::search_with_scratch(
     PID hint,
     const float* g_k1xsumq
 ) const {
-    detail::search_with_workspace(
-        *this,
+    // The search pool's capacity is this call's ef_search.
+    validate_search(query, k, result_ids, distances, search_pool.capacity());
+    if (result_pool.capacity() != k) {
+        throw std::invalid_argument("QuantizedGraph result pool capacity must equal k");
+    }
+    check_coordinates(query, dim_, dim_, "QuantizedGraph search query");
+    search_with_scratch_impl(
         query,
         k,
         result_ids,
@@ -1009,14 +1014,20 @@ void detail::search_with_workspace(
     PID hint,
     const float* g_k1xsumq
 ) {
-    // The search pool's capacity is this call's ef_search.
-    graph.validate_search(query, k, result_ids, distances, scratch.search_pool.capacity());
-    if (scratch.result_pool.capacity() != k) {
-        throw std::invalid_argument("QuantizedGraph result pool capacity must equal k");
-    }
-    check_coordinates(query, graph.dim_, graph.dim_, "QuantizedGraph search query");
-    graph.search_with_scratch_impl(
-        query, k, result_ids, distances, scratch, hint, g_k1xsumq
+    graph.search_with_scratch(
+        query,
+        k,
+        result_ids,
+        distances,
+        scratch.rotated_query,
+        scratch.estimated_distances,
+        scratch.lookup_table,
+        scratch.batch_query,
+        scratch.search_pool,
+        scratch.result_pool,
+        scratch.visited,
+        hint,
+        g_k1xsumq
     );
 }
 
