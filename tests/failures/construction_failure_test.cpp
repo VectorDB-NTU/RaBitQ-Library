@@ -4,12 +4,16 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <new>
 #include <stdexcept>
 #include <vector>
 
+#include "rabitqlib/clustering/qgkmeans.hpp"
+#include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/hnsw/hnsw.hpp"
@@ -189,6 +193,80 @@ TEST(ConstructionFailure, FailedRotatorAssignmentKeepsTheRotator) {
     MatrixRotator<float> matrix(8, 32, 1);
     expect_failed_assignment_keeps_rotator(matrix, MatrixRotator<float>(16, 64, 2));
 #endif
+}
+
+// A failed copy assignment leaves the k-means model as it was: results and the model
+// state assign() uses. The source is larger in every vector, so a member-wise copy
+// would allocate, and could fail, after replacing earlier members.
+template <typename Model, typename Parameters>
+void expect_failed_assignment_keeps_kmeans(
+    size_t d, size_t k, size_t other_d, size_t other_k
+) {
+    const auto train = [](size_t dim, size_t clusters, size_t niter, uint32_t seed) {
+        std::vector<float> data(30 * clusters * dim);
+        for (size_t i = 0; i < data.size(); ++i) {
+            data[i] = static_cast<float>((i * 7919 + seed) % 101) / 101.0F;
+        }
+        Parameters parameters;
+        parameters.niter = niter;
+        parameters.seed = seed;
+        parameters.num_threads = 1;
+        Model model(dim, clusters, parameters);
+        model.train(data.size() / dim, data.data());
+        return model;
+    };
+    Model target = train(d, k, 1, 1);
+    const Model source = train(other_d, other_k, 3, 2);
+    std::vector<float> queries(8 * d, 0.25F);
+    std::vector<rabitqlib::PID> ids(8), expected_ids(8);
+    std::vector<float> distances(8), expected_distances(8);
+    target.assign(8, queries.data(), expected_ids.data(), expected_distances.data());
+    const auto centroids = target.centroids;
+    const auto assignments = target.assignments;
+    const auto point_distances = target.distances;
+    const size_t iterations = target.iteration_stats.size();
+    const double final_obj = target.final_obj;
+
+    size_t failures = 0;
+    for (size_t skip = 0;; ++skip) {
+        SCOPED_TRACE(skip);
+        remaining = skip;
+        fail_constructor = true;
+        bool failed = false;
+        try {
+            target = source;
+        } catch (const std::bad_alloc&) { failed = true; }
+        fail_constructor = false;
+        if (!failed) {
+            break;
+        }
+        ++failures;
+        EXPECT_EQ(target.d, d);
+        EXPECT_EQ(target.k, k);
+        EXPECT_EQ(target.centroids, centroids);
+        EXPECT_EQ(target.assignments, assignments);
+        EXPECT_EQ(target.distances, point_distances);
+        EXPECT_EQ(target.iteration_stats.size(), iterations);
+        EXPECT_EQ(target.final_obj, final_obj);
+        target.assign(8, queries.data(), ids.data(), distances.data());
+        EXPECT_EQ(ids, expected_ids);
+        EXPECT_EQ(distances, expected_distances);
+    }
+    // Each of centroids, assignments, distances and iteration_stats needs a new
+    // allocation, and so does RaBitQKMeans' encoding center.
+    EXPECT_GE(failures, 4U);
+    EXPECT_EQ(target.centroids, source.centroids);
+    EXPECT_EQ(target.assignments, source.assignments);
+}
+
+TEST(ConstructionFailure, FailedKMeansAssignmentKeepsTheModel) {
+    using namespace rabitqlib;
+    expect_failed_assignment_keeps_kmeans<
+        rabitqkmeans::RaBitQKMeans,
+        rabitqkmeans::RaBitQKMeansParameters>(64, 4, 128, 8);
+    expect_failed_assignment_keeps_kmeans<qgkmeans::QGKMeans, qgkmeans::QGKMeansParameters>(
+        64, 40, 128, 48
+    );
 }
 
 TEST(ConstructionFailure, HnswConstructorReleasesEveryAllocation) {
