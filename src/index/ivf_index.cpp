@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "index_facade.hpp"
-#include "rabitqlib/clustering/rabitqkmeans.hpp"
+#include "rabitqlib/clustering/parameters.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/training.hpp"

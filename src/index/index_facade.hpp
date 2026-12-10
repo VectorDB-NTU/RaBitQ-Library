@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "rabitqlib/clustering/rabitqkmeans.hpp"
+#include "rabitqlib/clustering/parameters.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/types.hpp"
 

@@ -20,12 +20,12 @@
 #include <utility>
 #include <vector>
 
+#include "../clustering/kmeans_internal.hpp"
 #include "../core/blob.hpp"
 #include "cosine.hpp"
 #include "file_replacement.hpp"
 #include "format2.hpp"
 #include "ivf_search.hpp"
-#include "rabitqlib/clustering/detail/kmeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/data_layout.hpp"

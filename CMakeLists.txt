@@ -294,6 +294,10 @@ if(RABITQ_BUILD_FASTSCAN)
 endif()
 if(RABITQ_BUILD_INDEX)
     add_library(rabitq_index STATIC
+        src/clustering/kmeans.cpp
+        src/clustering/qg_assigner.cpp
+        src/clustering/qgkmeans.cpp
+        src/clustering/rabitqkmeans.cpp
         src/index/format2.cpp
         src/index/hnsw.cpp
         src/index/hnsw_index.cpp
@@ -334,7 +338,8 @@ install(TARGETS ${RABITQ_INSTALL_TARGETS}
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 # Install only the enabled components and their header dependencies. Detail headers
-# remain necessary for template implementations, but are not supported public APIs.
+# carry the templates and declarations public headers need, but are not supported
+# public APIs.
 set(rabitq_include_dir "${CMAKE_INSTALL_INCLUDEDIR}/rabitqlib")
 install(DIRECTORY include/rabitqlib/core DESTINATION "${rabitq_include_dir}")
 install(FILES

@@ -1,0 +1,236 @@
+#include "rabitqlib/clustering/rabitqkmeans.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+#include <vector>
+
+#include "lloyd_kmeans_internal.hpp"  // IWYU pragma: keep (explicit instantiation)
+#include "rabitqkmeans_internal.hpp"
+#include "rabitqlib/core/metric.hpp"
+#include "rabitqlib/core/rotator.hpp"
+#include "rabitqlib/fastscan/data_layout.hpp"
+#include "rabitqlib/fastscan/encoder.hpp"
+#include "rabitqlib/fastscan/estimator.hpp"
+#include "rabitqlib/fastscan/pack_codes.hpp"
+#include "rabitqlib/fastscan/query.hpp"
+#include "rabitqlib/index/detail/parallel_exception.hpp"
+#include "rabitqlib/index/types.hpp"
+#include "rabitqlib/utils/openmp.hpp"
+#include "rabitqlib/utils/space.hpp"
+
+namespace rabitqlib::rabitqkmeans {
+
+namespace detail {
+
+void RaBitQAssignment::Worker::validate_parameters(
+    size_t k, const RaBitQKMeansParameters&
+) {
+    if (k - 1 > std::numeric_limits<PID>::max()) {
+        throw std::invalid_argument(
+            "RaBitQKMeans k exceeds the representable assignment ID range"
+        );
+    }
+}
+
+RaBitQAssignment::Worker::Worker(
+    size_t d,
+    size_t k,
+    const float* x,
+    size_t n,
+    uint32_t num_workers,
+    const RaBitQKMeansParameters& cp,
+    const float* center
+)
+    : dim_(d)
+    , num_clusters_(k)
+    , data_(x)
+    , num_points_(n)
+    , num_batches_(1 + (n - 1) / fastscan::kBatchSize)
+    , num_workers_(static_cast<uint32_t>(std::min<size_t>(num_workers, num_batches_)))
+    , metric_type_(cp.spherical ? METRIC_IP : METRIC_L2)
+    , padded_dim_(rotator_impl::padding_requirement(d, RotatorType::FhtBlockRotator))
+    , rotator_(d, padded_dim_, cp.seed)
+    , center_(d)
+    , batch_data_(num_batches_ * QGBatchDataMap<float>::data_bytes(padded_dim_), 0)
+    , centroid_queries_(k)
+    , rotated_query_(padded_dim_)
+    , lookup_table_(padded_dim_ * 4) {
+    if (center != nullptr) {
+        std::copy_n(center, dim_, center_.data());
+    } else {
+        std::vector<std::vector<double>> partial_sums(
+            num_workers_, std::vector<double>(dim_, 0.0)
+        );
+#pragma omp parallel num_threads(num_workers_)
+        {
+            auto& sums = partial_sums[static_cast<size_t>(omp_get_thread_num())];
+#pragma omp for schedule(static)
+            for (std::ptrdiff_t point = 0; point < static_cast<std::ptrdiff_t>(num_points_);
+                 ++point) {
+                const float* vector = data_ + static_cast<size_t>(point) * dim_;
+                for (size_t dim = 0; dim < dim_; ++dim) {
+                    sums[dim] += static_cast<double>(vector[dim]);
+                }
+            }
+        }
+        for (size_t dim = 0; dim < dim_; ++dim) {
+            double sum = 0.0;
+            for (const auto& partial : partial_sums) {
+                sum += partial[dim];
+            }
+            center_[dim] = static_cast<float>(sum / static_cast<double>(num_points_));
+        }
+    }
+
+    std::vector<float> rotated_center(padded_dim_);
+    rotator_.rotate(center_.data(), rotated_center.data());
+    std::vector<std::vector<float>> rotated_blocks(
+        num_workers_, std::vector<float>(fastscan::kBatchSize * padded_dim_)
+    );
+    index_detail::ParallelException failure;
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_batches_);
+         ++index) {
+        const auto thread = static_cast<size_t>(omp_get_thread_num());
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            const auto batch = static_cast<size_t>(index);
+            const size_t first = batch * fastscan::kBatchSize;
+            const size_t count = std::min(fastscan::kBatchSize, num_points_ - first);
+            auto& rotated = rotated_blocks[thread];
+            for (size_t point = 0; point < count; ++point) {
+                rotator_.rotate(
+                    data_ + (first + point) * dim_, rotated.data() + point * padded_dim_
+                );
+            }
+            quant::quantize_qg_batch(
+                rotated.data(),
+                rotated_center.data(),
+                count,
+                padded_dim_,
+                batch_data_.data() + batch * QGBatchDataMap<float>::data_bytes(padded_dim_),
+                metric_type_
+            );
+        } catch (...) { failure.capture(); }
+    }
+    failure.rethrow();
+}
+
+void RaBitQAssignment::Worker::store_model_state(ModelState& state) const {
+    state.center = center_;
+}
+
+bool RaBitQAssignment::Worker::has_model_state(const ModelState& state, size_t d) {
+    return state.center.size() == d;
+}
+
+void RaBitQAssignment::Worker::assign_with_state(
+    size_t d,
+    size_t k,
+    const float* centroids,
+    const float* x,
+    size_t n,
+    uint32_t num_workers,
+    const RaBitQKMeansParameters& cp,
+    const ModelState& state,
+    PID* assignments,
+    float* distances
+) {
+    Worker assigner(d, k, x, n, num_workers, cp, state.center.data());
+    assigner.assign(centroids, assignments, distances);
+}
+
+void RaBitQAssignment::Worker::assign(
+    const float* centroids, PID* assignments, float* distances, bool
+) {
+    const auto distance_func =
+        metric_type_ == METRIC_IP ? dot_product_dis<float> : euclidean_sqr<float>;
+    for (size_t cluster = 0; cluster < num_clusters_; ++cluster) {
+        const float* centroid = centroids + cluster * dim_;
+        rotator_.rotate(centroid, rotated_query_.data());
+        auto& query = centroid_queries_[cluster];
+        query.reset(rotated_query_.data(), padded_dim_, lookup_table_.data(), metric_type_);
+        query.set_g_add(distance_func(centroid, center_.data(), dim_));
+    }
+
+    index_detail::ParallelException failure;
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_batches_);
+         ++index) {
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            const auto batch = static_cast<size_t>(index);
+            const size_t first = batch * fastscan::kBatchSize;
+            const size_t count = std::min(fastscan::kBatchSize, num_points_ - first);
+            const char* codes =
+                batch_data_.data() + batch * QGBatchDataMap<float>::data_bytes(padded_dim_);
+            std::array<float, fastscan::kBatchSize> estimated_distances{};
+            std::array<float, fastscan::kBatchSize> best_distances;
+            best_distances.fill(std::numeric_limits<float>::infinity());
+            std::array<PID, fastscan::kBatchSize> best_cluster_ids{};
+            for (size_t cluster = 0; cluster < num_clusters_; ++cluster) {
+                qg_batch_estdist(
+                    codes,
+                    centroid_queries_[cluster],
+                    padded_dim_,
+                    estimated_distances.data()
+                );
+                for (size_t point = 0; point < count; ++point) {
+                    // Ascending centroid order retains the lowest ID for exact score
+                    // ties.
+                    if (estimated_distances[point] < best_distances[point]) {
+                        best_distances[point] = estimated_distances[point];
+                        best_cluster_ids[point] = static_cast<PID>(cluster);
+                    }
+                }
+            }
+            for (size_t point = 0; point < count; ++point) {
+                const size_t id = first + point;
+                assignments[id] = best_cluster_ids[point];
+                // Scores choose the centroid; objectives retain original-space
+                // distances.
+                distances[id] = distance_func(
+                    data_ + id * dim_, centroids + best_cluster_ids[point] * dim_, dim_
+                );
+            }
+        } catch (...) { failure.capture(); }
+    }
+    failure.rethrow();
+}
+
+// LloydKMeans' noexcept moves move the model state member by member.
+static_assert(
+    std::is_nothrow_move_constructible_v<RaBitQAssignment::ModelState> &&
+    std::is_nothrow_move_assignable_v<RaBitQAssignment::ModelState>
+);
+
+}  // namespace detail
+
+RaBitQKMeans::RaBitQKMeans(size_t d, size_t k)
+    : RaBitQKMeans(d, k, RaBitQKMeansParameters{}) {}
+
+RaBitQKMeans::RaBitQKMeans(size_t d, size_t k, const RaBitQKMeansParameters& cp)
+    : Base(d, k, cp) {}
+
+RaBitQKMeans::RaBitQKMeans(const RaBitQKMeans& other) = default;
+RaBitQKMeans::RaBitQKMeans(RaBitQKMeans&& other) noexcept = default;
+RaBitQKMeans& RaBitQKMeans::operator=(const RaBitQKMeans& other) = default;
+RaBitQKMeans& RaBitQKMeans::operator=(RaBitQKMeans&& other) noexcept = default;
+RaBitQKMeans::~RaBitQKMeans() = default;
+
+}  // namespace rabitqlib::rabitqkmeans
+
+namespace rabitqlib::clustering::detail {
+template class LloydKMeans<
+    rabitqkmeans::RaBitQKMeansParameters,
+    rabitqkmeans::detail::RaBitQAssignment>;
+}  // namespace rabitqlib::clustering::detail

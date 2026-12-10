@@ -48,7 +48,9 @@ if(RABITQ_BUILD_FASTSCAN)
     target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
 endif()
 if(RABITQ_BUILD_INDEX)
-    target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
+    target_include_directories(rabitq_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/clustering
+        ${PROJECT_SOURCE_DIR}/src/index)
 endif()
 set_source_files_properties(unit/rabitqlib/utils/blob_test.cpp
     unit/rabitqlib/fastscan/provisional_quantize_test.cpp
@@ -292,7 +294,9 @@ if(RABITQ_BUILD_INDEX)
     # on a CPU without SIMD. The static library's detector object is not linked here.
     add_executable(fastscan_no_simd_test dispatch/fastscan_no_simd_test.cpp
         dispatch/fastscan_backend_test.cpp)
-    target_include_directories(fastscan_no_simd_test PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
+    target_include_directories(fastscan_no_simd_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/clustering
+        ${PROJECT_SOURCE_DIR}/src/fastscan)
     target_link_libraries(fastscan_no_simd_test PRIVATE GTest::gtest_main rabitqlib::index)
     rabitq_configure_target(fastscan_no_simd_test)
     gtest_discover_tests(fastscan_no_simd_test DISCOVERY_MODE PRE_TEST)

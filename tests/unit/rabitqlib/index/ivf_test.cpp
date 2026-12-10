@@ -27,6 +27,7 @@
 #include "cosine.hpp"
 #include "format2_file.hpp"
 #include "ivf_search.hpp"
+#include "kmeans_internal.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/metric.hpp"

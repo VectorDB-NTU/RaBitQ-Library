@@ -28,6 +28,7 @@ INDEX_ONLY_PREFIXES = (
     "include/rabitqlib/clustering/",
     "include/rabitqlib/index/",
     "include/rabitqlib/third/hnswlib/",
+    "src/clustering/",
     "src/index/",
     "tests/consumer/",
     "tests/integration/",

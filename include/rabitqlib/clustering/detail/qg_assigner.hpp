@@ -442,7 +442,8 @@ class QGAssigner {
 
 // Graph over a model's centroids for stateless assignment, rebuilt when the
 // centroids or graph settings differ from those it was built from. Copies share
-// the immutable graph; each object has its own lock.
+// the immutable graph; each object has its own lock. Moves are not synchronized
+// and leave the source empty.
 class CentroidGraphCache {
     struct Entry {
         std::vector<float> centroids;
@@ -493,6 +494,10 @@ class CentroidGraphCache {
         }
         return *this;
     }
+
+    // Compiled in src/clustering/qg_assigner.cpp.
+    CentroidGraphCache(CentroidGraphCache&& other) noexcept;
+    CentroidGraphCache& operator=(CentroidGraphCache&& other) noexcept;
 
     ~CentroidGraphCache() = default;
 

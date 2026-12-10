@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "rabitqlib/clustering/rabitqkmeans.hpp"  // IWYU pragma: export
+#include "rabitqlib/clustering/parameters.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/metric.hpp"
 
 namespace rabitqlib {

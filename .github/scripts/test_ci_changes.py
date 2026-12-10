@@ -131,6 +131,7 @@ class ChangeSelectionTest(unittest.TestCase):
     def test_index_only_cpp_changes_skip_core_consumers(self):
         for path in (
             "src/index/ivf.cpp",
+            "src/clustering/kmeans.cpp",
             "include/rabitqlib/index/hnsw/hnsw.hpp",
             "include/rabitqlib/clustering/qgkmeans.hpp",
             "include/rabitqlib/third/hnswlib/hnswalg.h",

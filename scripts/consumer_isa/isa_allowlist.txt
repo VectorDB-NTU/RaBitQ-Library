@@ -20,26 +20,10 @@ clang	rabitqlib::HashBasedVisitedSet::HashBasedVisitedSet(rabitqlib::HashBasedVi
 clang	rabitqlib::VisitedSetPool::VisitedSetPool(unsigned long, unsigned long)
 clang	rabitqlib::buffer::SearchBuffer<float>::SearchBuffer(unsigned long)
 clang	rabitqlib::clustering::detail::CentroidGraphCache::Entry::Entry(unsigned long, unsigned long, float const*, rabitqlib::clustering::detail::QGGraphSettings const&, char const*)
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::LloydKMeans(unsigned long, unsigned long, rabitqlib::qgkmeans::QGKMeansParameters const&)
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::consolidate_centroids(float const*, unsigned long, std::vector<double, std::allocator<double>> const&, std::vector<unsigned long, std::allocator<unsigned long>>&, std::vector<float, std::allocator<float>> const&, rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::LloydState&) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::fit(unsigned long, float const*, bool)
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::initialize_centroids(float const*, unsigned long, float*) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::normalize_centroid(float*) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::normalize_centroids(float*) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::update_centroids(float const*, unsigned long, std::vector<unsigned int, std::allocator<unsigned int>> const&, std::vector<double, std::allocator<double>>&, std::vector<unsigned long, std::allocator<unsigned long>>&, std::vector<rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::UpdatePartition, std::allocator<rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::UpdatePartition>>&, std::vector<unsigned long, std::allocator<unsigned long>> const&) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::LloydKMeans(unsigned long, unsigned long, rabitqlib::rabitqkmeans::RaBitQKMeansParameters const&)
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::consolidate_centroids(float const*, unsigned long, std::vector<double, std::allocator<double>> const&, std::vector<unsigned long, std::allocator<unsigned long>>&, std::vector<float, std::allocator<float>> const&, rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::LloydState&) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::fit(unsigned long, float const*, bool)
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::initialize_centroids(float const*, unsigned long, float*) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::normalize_centroid(float*) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::normalize_centroids(float*) const
-clang	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::update_centroids(float const*, unsigned long, std::vector<unsigned int, std::allocator<unsigned int>> const&, std::vector<double, std::allocator<double>>&, std::vector<unsigned long, std::allocator<unsigned long>>&, std::vector<rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::UpdatePartition, std::allocator<rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::UpdatePartition>>&, std::vector<unsigned long, std::allocator<unsigned long>> const&) const
 clang	rabitqlib::clustering::detail::QGAssigner::QGAssigner(unsigned long, unsigned long, rabitqlib::clustering::detail::QGGraphSettings const&, char const*)
 clang	rabitqlib::clustering::detail::QGAssigner::make_scratch() const
 clang	rabitqlib::clustering::detail::QGAssigner::search_built_graph(float const*, float const*, unsigned long, unsigned int*, float*) const
 clang	rabitqlib::clustering::detail::QGAssigner::search_points(float const*, float const*, unsigned long, unsigned int const*, unsigned long const*, unsigned int const*, unsigned int*, float*, float*, rabitqlib::clustering::detail::QuerySumCache const&, std::vector<std::unique_ptr<rabitqlib::symqg::detail::SearchScratch, std::default_delete<rabitqlib::symqg::detail::SearchScratch>>, std::allocator<std::unique_ptr<rabitqlib::symqg::detail::SearchScratch, std::default_delete<rabitqlib::symqg::detail::SearchScratch>>>> const&) const
-clang	rabitqlib::clustering::detail::exact_assign(float const*, float const*, unsigned long, unsigned long, unsigned long, bool, unsigned int, unsigned int*, float*, unsigned int const*, double const*)
-clang	rabitqlib::clustering::detail::sample_training_points(unsigned long, unsigned long, unsigned int)
 clang	rabitqlib::ivf::FlatInitializer::centroids_distances(float const*, unsigned long, std::vector<rabitqlib::AnnCandidate<float, unsigned int>, std::allocator<rabitqlib::AnnCandidate<float, unsigned int>>>&) const
 clang	rabitqlib::ivf::IVF::ClusterStorage::ClusterStorage(rabitqlib::ivf::IVF::ClusterStorage const&)
 clang	rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters, rabitqlib::qgemeans::detail::QGEAssignment>::EMeans(unsigned long, unsigned long, rabitqlib::qgemeans::QGEMeansParameters const&)
@@ -49,8 +33,6 @@ clang	rabitqlib::qgemeans::detail::accumulate(rabitqlib::qgemeans::detail::EMean
 clang	rabitqlib::qgemeans::detail::apply_statistics(rabitqlib::qgemeans::detail::EMeansState&, double, bool, unsigned int)
 clang	rabitqlib::qgemeans::detail::initialize(rabitqlib::qgemeans::detail::EMeansState&, unsigned long, unsigned long, unsigned long, float const*, unsigned long, unsigned int)
 clang	rabitqlib::qgemeans::detail::revive(rabitqlib::qgemeans::detail::EMeansState&, bool)
-clang	rabitqlib::rabitqkmeans::detail::RaBitQAssignment::RaBitQAssignment(unsigned long, unsigned long, float const*, unsigned long, unsigned int, rabitqlib::rabitqkmeans::RaBitQKMeansParameters const&, float const*)
-clang	rabitqlib::rabitqkmeans::detail::RaBitQAssignment::assign(float const*, unsigned int*, float*, bool)
 clang	rabitqlib::symqg::QGBuilder::BuildWorker::BuildWorker(rabitqlib::symqg::QGBuilder::BuildWorker const&)
 clang	rabitqlib::symqg::detail::SearchScratch::SearchScratch(unsigned long, unsigned long, unsigned long, unsigned long)
 clang	std::priority_queue<std::pair<float, unsigned int>, std::vector<std::pair<float, unsigned int>, std::allocator<std::pair<float, unsigned int>>>, hnswlib::HierarchicalNSW<float>::CompareByFirst> hnswlib::HierarchicalNSW<float>::searchBaseLayerST<false, false>(unsigned int, void const*, unsigned long, hnswlib::BaseFilterFunctor*, hnswlib::BaseSearchStopCondition<float>*) const
@@ -78,13 +60,6 @@ gcc	rabitqlib::clustering::detail::CentroidGraphCache::CentroidGraphCache()
 gcc	rabitqlib::clustering::detail::CentroidGraphCache::CentroidGraphCache(rabitqlib::clustering::detail::CentroidGraphCache const&)
 gcc	rabitqlib::clustering::detail::CentroidGraphCache::Entry::Entry(unsigned long, unsigned long, float const*, rabitqlib::clustering::detail::QGGraphSettings const&, char const*)
 gcc	rabitqlib::clustering::detail::CentroidGraphCache::assign(unsigned long, unsigned long, float const*, rabitqlib::clustering::detail::QGGraphSettings const&, char const*, float const*, unsigned long, unsigned int*, float*) const
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::LloydKMeans(unsigned long, unsigned long, rabitqlib::qgkmeans::QGKMeansParameters const&)
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::consolidate_centroids(float const*, unsigned long, std::vector<double, std::allocator<double>> const&, std::vector<unsigned long, std::allocator<unsigned long>>&, std::vector<float, std::allocator<float>> const&, rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::LloydState&) const
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::qgkmeans::QGKMeansParameters, rabitqlib::qgkmeans::detail::QGAssignment>::fit(unsigned long, float const*, bool)
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::LloydKMeans(unsigned long, unsigned long, rabitqlib::rabitqkmeans::RaBitQKMeansParameters const&)
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::assign_points(unsigned long, float const*, unsigned int, float const*, rabitqlib::rabitqkmeans::detail::RaBitQAssignment::ModelState const&, unsigned int*, float*) const
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::consolidate_centroids(float const*, unsigned long, std::vector<double, std::allocator<double>> const&, std::vector<unsigned long, std::allocator<unsigned long>>&, std::vector<float, std::allocator<float>> const&, rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::LloydState&) const
-gcc	rabitqlib::clustering::detail::LloydKMeans<rabitqlib::rabitqkmeans::RaBitQKMeansParameters, rabitqlib::rabitqkmeans::detail::RaBitQAssignment>::fit(unsigned long, float const*, bool)
 gcc	rabitqlib::clustering::detail::QGAssigner::QGAssigner(unsigned long, unsigned long, rabitqlib::clustering::detail::QGGraphSettings const&, char const*)
 gcc	rabitqlib::clustering::detail::QGAssigner::assign_with_cache(float const*, float const*, unsigned long, unsigned int*, float*, rabitqlib::clustering::detail::QuerySumCache&)
 gcc	rabitqlib::clustering::detail::QGAssigner::make_scratch() const
@@ -92,17 +67,17 @@ gcc	rabitqlib::clustering::detail::QGAssigner::search_built_graph(float const*, 
 gcc	rabitqlib::clustering::detail::QGAssigner::search_points(float const*, float const*, unsigned long, unsigned int const*, unsigned long const*, unsigned int const*, unsigned int*, float*, float*, rabitqlib::clustering::detail::QuerySumCache const&, std::vector<std::unique_ptr<rabitqlib::symqg::detail::SearchScratch, std::default_delete<rabitqlib::symqg::detail::SearchScratch>>, std::allocator<std::unique_ptr<rabitqlib::symqg::detail::SearchScratch, std::default_delete<rabitqlib::symqg::detail::SearchScratch>>>> const&) const
 gcc	rabitqlib::clustering::detail::QGAssigner::search_rows(float const*, float const*, unsigned long, unsigned long const*, unsigned int*, float*, float*, rabitqlib::clustering::detail::QuerySumCache const&)
 gcc	rabitqlib::clustering::detail::QuerySumCache::QuerySumCache(unsigned long, bool)
-gcc	rabitqlib::clustering::detail::exact_assign(float const*, float const*, unsigned long, unsigned long, unsigned long, bool, unsigned int, unsigned int*, float*, unsigned int const*, double const*)
-gcc	rabitqlib::clustering::detail::sample_training_points(unsigned long, unsigned long, unsigned int)
 gcc	rabitqlib::hnsw::HierarchicalNSW::record_layout() const
 gcc	rabitqlib::ivf::IVF::ClusterStorage::ClusterStorage(bool)
 gcc	rabitqlib::qgemeans::QGEMeans::QGEMeans(unsigned long, unsigned long)
 gcc	rabitqlib::qgemeans::QGEMeans::QGEMeans(unsigned long, unsigned long, rabitqlib::qgemeans::QGEMeansParameters const&)
 gcc	rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters, rabitqlib::qgemeans::detail::QGEAssignment>::EMeans(unsigned long, unsigned long, rabitqlib::qgemeans::QGEMeansParameters const&)
 gcc	rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters, rabitqlib::qgemeans::detail::QGEAssignment>::fit(unsigned long, float const*, bool)
+gcc	rabitqlib::qgemeans::detail::EMeans<rabitqlib::qgemeans::QGEMeansParameters, rabitqlib::qgemeans::detail::QGEAssignment>::fit(unsigned long, float const*, bool)::'lambda'()::operator()() const
 gcc	rabitqlib::qgemeans::detail::QGEAssignment::ModelState::ModelState()
 gcc	rabitqlib::qgemeans::detail::QGEAssignment::QGEAssignment(unsigned long, unsigned long, float const*, unsigned long, unsigned int, rabitqlib::qgemeans::QGEMeansParameters const&)
 gcc	rabitqlib::qgemeans::detail::QGEAssignment::assign_batch(unsigned long const*, unsigned long, unsigned int*, float*, float*)
+gcc	rabitqlib::qgemeans::detail::QGEAssignment::assign_with_state(unsigned long, unsigned long, float const*, float const*, unsigned long, unsigned int, rabitqlib::qgemeans::QGEMeansParameters const&, rabitqlib::qgemeans::detail::QGEAssignment::ModelState const&, unsigned int*, float*)
 gcc	rabitqlib::qgemeans::detail::accumulate(rabitqlib::qgemeans::detail::EMeansState&, float const*, unsigned long const*, unsigned long, unsigned int)
 gcc	rabitqlib::qgemeans::detail::apply_statistics(rabitqlib::qgemeans::detail::EMeansState&, double, bool, unsigned int)
 gcc	rabitqlib::qgemeans::detail::close_means(rabitqlib::qgemeans::detail::EMeansState&, unsigned int)
@@ -111,16 +86,6 @@ gcc	rabitqlib::qgemeans::detail::resolve_recipe(unsigned long, unsigned long, un
 gcc	rabitqlib::qgemeans::detail::revive(rabitqlib::qgemeans::detail::EMeansState&, bool)
 gcc	rabitqlib::qgemeans::detail::round_power_of_two(double)
 gcc	rabitqlib::qgemeans::detail::scheduled_alpha(double, unsigned long, unsigned long)
-gcc	rabitqlib::qgkmeans::QGKMeans::QGKMeans(unsigned long, unsigned long)
-gcc	rabitqlib::qgkmeans::QGKMeans::QGKMeans(unsigned long, unsigned long, rabitqlib::qgkmeans::QGKMeansParameters const&)
-gcc	rabitqlib::qgkmeans::detail::QGAssignment::ModelState::ModelState()
-gcc	rabitqlib::qgkmeans::detail::QGAssignment::QGAssignment(unsigned long, unsigned long, float const*, unsigned long, unsigned int, rabitqlib::qgkmeans::QGKMeansParameters const&)
-gcc	rabitqlib::qgkmeans::detail::QGAssignment::assign(float const*, unsigned int*, float*, bool)
-gcc	rabitqlib::rabitqkmeans::RaBitQKMeans::RaBitQKMeans(unsigned long, unsigned long)
-gcc	rabitqlib::rabitqkmeans::RaBitQKMeans::RaBitQKMeans(unsigned long, unsigned long, rabitqlib::rabitqkmeans::RaBitQKMeansParameters const&)
-gcc	rabitqlib::rabitqkmeans::detail::RaBitQAssignment::RaBitQAssignment(unsigned long, unsigned long, float const*, unsigned long, unsigned int, rabitqlib::rabitqkmeans::RaBitQKMeansParameters const&, float const*)
-gcc	rabitqlib::rabitqkmeans::detail::RaBitQAssignment::assign(float const*, unsigned int*, float*, bool)
-gcc	rabitqlib::rabitqkmeans::detail::RaBitQAssignment::assign_with_state(unsigned long, unsigned long, float const*, float const*, unsigned long, unsigned int, rabitqlib::rabitqkmeans::RaBitQKMeansParameters const&, rabitqlib::rabitqkmeans::detail::RaBitQAssignment::ModelState const&, unsigned int*, float*)
 gcc	rabitqlib::symqg::QGBuilder::BuildWorker::BuildWorker(rabitqlib::symqg::QGBuilder::BuildWorker const&)
 gcc	rabitqlib::symqg::detail::SearchScratch::view(rabitqlib::HashBasedVisitedSet&)
 gcc	void rabitqlib::index_detail::parallel_for<rabitqlib::index_detail::normalized_rows(float const*, unsigned long, unsigned long, unsigned long)::'lambda'(unsigned long, unsigned long)>(unsigned long, unsigned long, unsigned long, rabitqlib::index_detail::normalized_rows(float const*, unsigned long, unsigned long, unsigned long)::'lambda'(unsigned long, unsigned long), bool)
