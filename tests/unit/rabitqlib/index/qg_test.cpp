@@ -456,6 +456,97 @@ TEST(QgConstructionTest, RefinementMatchesOriginalFinalEndpointAndSeededFallback
     }
 }
 
+TEST(QgConstructionTest, ZeroDenominatorsDecideBySign) {
+    constexpr size_t kDim = 64;
+    constexpr size_t kCount = 65;
+    // Inner-product distances, 1 - dot: points 1 and 2 are at 1, points 1 and 3 at -1,
+    // and points 2 and 4 at 0.
+    std::vector<float> data(kCount * kDim, 0.0F);
+    data[1 * kDim] = 1.0F;
+    data[2 * kDim + 1] = 1.0F;
+    data[3 * kDim] = 2.0F;
+    data[4 * kDim + 1] = 1.0F;
+    QuantizedGraph<float> graph(
+        kCount, kDim, 32, METRIC_IP, RotatorType::FhtBlockRotator, 0, 42
+    );
+    QGBuilder builder(graph, 64, data.data(), 1, QGInitialization::Random, 42);
+    ASSERT_EQ(QGConstructionTestAccess::build_distance(builder, 2, 1), 1.0F);
+    ASSERT_EQ(QGConstructionTestAccess::build_distance(builder, 3, 1), -1.0F);
+    ASSERT_EQ(QGConstructionTestAccess::build_distance(builder, 2, 4), 0.0F);
+
+    struct Case {
+        PID candidate;
+        float neighbor_distance;
+        float candidate_distance;
+        bool occludes;
+    };
+    // The numerator is the sum of the two vertex distances minus the pair's distance.
+    const std::array<Case, 6> cases{{
+        // Denominator +0; numerator negative, zero, positive.
+        {2, 0.0F, 0.5F, false},
+        {2, 0.0F, 1.0F, false},
+        {2, 0.0F, 1.5F, true},
+        // Denominator -0, as one distance is negative; numerator as above.
+        {3, -1.5F, 0.0F, true},
+        {3, -1.0F, 0.0F, false},
+        {3, -0.5F, 0.0F, false},
+    }};
+    for (const auto& test : cases) {
+        SCOPED_TRACE(
+            ::testing::Message() << test.neighbor_distance << '/' << test.candidate_distance
+        );
+        const auto result = QGConstructionTestAccess::probe_pruned_edges(
+            builder,
+            {AnnCandidate<float>(1, test.neighbor_distance)},
+            {AnnCandidate<float>(test.candidate, test.candidate_distance)},
+            0.75F
+        );
+        EXPECT_EQ(result.size(), test.occludes ? 1U : 2U);
+    }
+
+    // A neighbor at distance zero that does not occlude must not hide a later one
+    // that does.
+    const auto result = QGConstructionTestAccess::probe_pruned_edges(
+        builder,
+        {AnnCandidate<float>(1, 0.0F), AnnCandidate<float>(4, 0.5F)},
+        {AnnCandidate<float>(2, 0.5F)},
+        0.75F
+    );
+    EXPECT_EQ(result.size(), 2U);
+}
+
+TEST(QgConstructionTest, BuildsCompleteRowsOverDuplicatePoints) {
+    constexpr size_t kDim = 64;
+    constexpr size_t kCount = 150;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kCount * kDim);
+    // Every point of the second half repeats one of the first half.
+    for (size_t i = 0; i < data.size() / 2; ++i) {
+        data[i] = normal(rng);
+        data[i + data.size() / 2] = data[i];
+    }
+    for (auto init : {QGInitialization::PiPNN, QGInitialization::Random}) {
+        for (auto metric : {METRIC_L2, METRIC_COSINE}) {
+            SCOPED_TRACE(::testing::Message() << static_cast<int>(init) << "/" << metric);
+            QuantizedGraph<float> graph(
+                kCount, kDim, 32, metric, RotatorType::FhtBlockRotator, 0, 42
+            );
+            QGBuilder builder(graph, 64, data.data(), 1, init, 42);
+            builder.build();
+            EXPECT_FALSE(builder.check_dup());
+            const auto& rows = QGConstructionTestAccess::neighbors(builder);
+            for (PID id = 0; id < kCount; ++id) {
+                ASSERT_EQ(rows[id].size(), 32U);
+                for (const auto& neighbor : rows[id]) {
+                    EXPECT_NE(neighbor.id, id);
+                    EXPECT_LT(neighbor.id, kCount);
+                }
+            }
+        }
+    }
+}
+
 TEST(BatchQueryTest, PreparedSumPreservesLookupTableAndMetric) {
     BatchQuery<float> reference, prepared;
     for (const size_t dimension : {64U, 1024U}) {
