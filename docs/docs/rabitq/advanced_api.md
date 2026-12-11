@@ -42,9 +42,11 @@ tests.
 
 ## Not included
 
-- `detail` namespaces and headers, `rabitq_impl::*`, and per-ISA entry points such as
-  `simd::fht_rotate_avx2`, which zvec's tests still call. Their use binds a caller to one
+- `detail` namespaces and headers, and `rabitq_impl::*`. Their use binds a caller to one
   library revision.
+- Per-ISA entry points such as `simd::fht_rotate_avx2`, which zvec's tests still call.
+  Since 0.10 no installed header declares them; call `Rotator<float>::rotate`, which
+  selects the backend at run time.
 - `mask_ip_x0_q`, `warmup_ip_x0_q_512` and the other kernels behind the inline
   estimators. The inline bodies of `split_single_fulldist` and `split_single_estdist` call
   them, so the library keeps exporting them while those bodies stay inline, but they are

@@ -55,11 +55,11 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
-| `src/simd/` | Core kernels, dispatch, and the private shared resolver |
-| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), and the QG batch correction the estimators share (`qg_estimator.hpp`) |
-| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), and helpers no installed header needs (scheduling, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and the epoch visited set) |
+| `src/simd/` | Core kernels, dispatch, the private shared resolver, and the declarations of per-ISA variants (`*_backends.hpp`, `*_dispatch.hpp`) |
+| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), the QG batch correction the estimators share (`qg_estimator.hpp`), and the private declarations of the kernels (`fastscan_simd.hpp`, `estimator_backends.hpp`, `lut_prepare.hpp`) |
+| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and the epoch visited set) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
-| `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index buffers live in `index/detail/` |
+| `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `index/detail/` |
 | `python_bindings/` | pybind11 extension binding the supported index classes (`*_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
 | `sample/cpp/`, `sample/python/` | Usage examples |
 | `tests/` | C++ reference/unit tests (`unit/`), Python tests (`python/`), frozen fixtures (`fixtures/`), and consumer, dispatch, failure and allocation tests; see [Test structure](../tests/README.md#test-structure) |
@@ -591,9 +591,11 @@ as dispatched float kernels when changing shared formulas.
 
 ### Add or change a SIMD kernel
 
-1. Define the backend-neutral entry point under the owning module's `detail/` headers.
-2. Update all applicable declarations and generic/NEON/AVX2/AVX-512 implementations in `src/simd/` (core),
-   `src/fastscan/` (FastScan), or `src/index/` (indexes).
+1. Declare the backend-neutral entry point in a private header of the owning module under `src/`,
+   or under its `detail/` headers if an installed header calls it
+   ([Backend locations](#backend-locations)).
+2. Update all applicable per-ISA declarations and generic/NEON/AVX2/AVX-512 implementations in
+   `src/simd/` (core), `src/fastscan/` (FastScan), or `src/index/` (indexes).
 3. Register selection and unsupported-CPU behavior in `src/simd/dispatch.cpp` when dispatched
    (batch scoring uses `src/fastscan/fastscan_dispatch.cpp`, HNSW-RaBitQ search uses
    `src/index/hnsw_dispatch.cpp`).
@@ -641,8 +643,8 @@ below and check those paths; broaden the audit if the shared contract changes.
 
 - `core/encoder.hpp` and `core/detail/rabitq_impl.hpp`, with their compiled parts in
   `src/core/encoder.cpp` and `src/core/rabitq_impl.cpp`;
-- the frozen `faster_config` scales in `core/detail/fast_scale_table.hpp` and
-  `src/core/fast_scale_table.cpp`; never regenerate them or change their values;
+- the frozen `faster_config` scales in `src/core/fast_scale_table.{hpp,cpp}`; never regenerate
+  them or change their values;
 - `core/data_layout.hpp` and `core/pack_excode.hpp` (`src/core/pack_excode.cpp`);
 - SIMD pack, inner-product, and FastScan kernels;
 - query-side factors in `core/query.hpp` (`src/core/query.cpp`) and `fastscan/query.hpp`;
@@ -1033,9 +1035,10 @@ Core retains only per-vector encoding/packing.
 
 ANN values in `index/types.hpp`, IVF initializer choices in `index/ivf/types.hpp`.
 Since 0.10 the helpers no installed header needs are private in `src/index/`: the IVF
-initializers (`ivf_initializer.hpp`), `exact_nn`, scheduling (`parallel_for.hpp`), PiPNN,
-the HNSW query cache, the visited-set pool and the epoch visited set. HNSW must not import
-IVF for scheduling.
+initializers (`ivf_initializer.hpp`), `exact_nn`, scheduling (`parallel_for.hpp`,
+`parallel_exception.hpp`), PiPNN, the search buffer and SymphonyQG search scratch, the HNSW
+dispatch declarations and query cache, the visited-set pool and the epoch visited set. HNSW
+must not import IVF for scheduling.
 
 **Packed access**
 
@@ -1074,8 +1077,8 @@ line, in that file, and the shared helpers in `kmeans.cpp` and `qg_assigner.cpp`
 
 Installed detail headers support templates and are not public APIs. Non-template dispatch
 declarations needed by those headers also live in the owning module's `detail/` directory.
-Backend tables, the shared resolver and implementation-only declarations stay in `src/`.
-Keep architecture source groups explicit: NEON LUT code belongs to `fastscan_neon.cpp`,
+Backend tables, the shared resolver, per-ISA and other implementation-only declarations stay
+in `src/`. Keep architecture source groups explicit: NEON LUT code belongs to `fastscan_neon.cpp`,
 scalar-query preprocessing to `query_neon.cpp`. Dispatchers share the resolver/CPU predicates.
 
 Eigen remains bundled. All CMake components export 64-byte Eigen alignment limits for
@@ -1216,14 +1219,19 @@ failed attempt, and a single-threaded build stays deterministic.
 
 #### Backend locations
 
-Keep core backend declarations in `include/rabitqlib/core/detail/simd/`, FastScan
-declarations in `fastscan/detail/`, and HNSW-RaBitQ declarations in `index/detail/`.
-These installed headers declare the dispatchers that installed templates call, and also
-the per-ISA variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), which no installed
-template needs but the backend parity tests call directly; they are the one exception to
-[Module build boundaries](#module-build-boundaries). Backend tables, the shared resolver
-and other implementation-only declarations stay in `src/`. Keep
-core implementations in `src/simd/*_{generic,neon,avx2,avx512}.cpp` and FastScan
+Public headers include four dispatch headers,
+`include/rabitqlib/core/detail/simd/{space,rotator,pack_excode}_dispatch.hpp` and
+`fastscan/detail/estimator_dispatch.hpp`, which declare dispatchers and one per-ISA
+function: `unpacking_excode_generic`, which the inline `unpacking_rabitqplus_code` in
+`core/pack_excode.hpp` calls directly and which has no dispatcher. All other per-ISA
+variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), and the matrix, rescale-search,
+LUT-preparation and HNSW search dispatchers, are declared in private headers, which the
+backend parity tests include: `src/simd/{space,rotator,pack_excode}_backends.hpp`,
+`src/simd/{matrix,quantization,warmup}_dispatch.hpp`,
+`src/fastscan/{estimator_backends,fastscan_simd,lut_prepare}.hpp` and
+`src/index/hnsw_dispatch.hpp`. Do not add per-ISA declarations to installed headers.
+Backend tables, the shared resolver and other implementation-only declarations also stay
+in `src/`. Keep core implementations in `src/simd/*_{generic,neon,avx2,avx512}.cpp` and FastScan
 implementations in `src/fastscan/`. HNSW-RaBitQ keeps its existing
 `src/index/` implementations and compatibility namespaces.
 
@@ -1358,7 +1366,8 @@ Keep this isolation when adding matrix kernels; do not modify the vendor snapsho
 
 Preserve existing public names and namespaces, including legacy functions with `_avx` in
 their name that now dispatch at runtime. The explicit `_avx2` and `_avx512` entry points
-are for selected kernels and capability-guarded backend tests.
+are for selected kernels and capability-guarded backend tests; no installed header declares
+them.
 
 #### Kernel coverage
 
