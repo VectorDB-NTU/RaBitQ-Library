@@ -394,9 +394,15 @@ void QGBuilder::add_pruned_edges(
                 break;
             }
             float djk_sqr = query.distance_to(neighbor.id);
-            float cosine =
-                (dik_sqr + dij_sqr - djk_sqr) / (2 * std::sqrt(dij_sqr * dik_sqr));
-            if (cosine > threshold) {
+            float numerator = dik_sqr + dij_sqr - djk_sqr;
+            float denominator = 2 * std::sqrt(dij_sqr * dik_sqr);
+            // Distances can be zero, as between coincident points. Decide as the
+            // division would: infinity occludes if it is positive, and 0/0 does not.
+            const bool occludes =
+                denominator == 0
+                    ? (std::signbit(denominator) ? numerator < 0 : numerator > 0)
+                    : numerator / denominator > threshold;
+            if (occludes) {
                 occlude = true;
                 break;
             }
