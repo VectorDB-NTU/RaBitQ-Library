@@ -476,18 +476,26 @@ void QuantizedGraph<float>::load(const char* filename) {
     if (!input.is_open()) {
         throw std::runtime_error("QuantizedGraph cannot open file");
     }
+
+    // Keep the current graph intact until the complete file has been validated.
+    QuantizedGraph<float> loaded;
     if (index_detail::format2::has_magic(
             input, index_detail::format2::IndexKind::SymphonyQg
         )) {
-        QuantizedGraph<float> loaded;
         loaded.read_format2(input);
-        // ef_search is a runtime search setting rather than persisted index state.
-        loaded.default_ef_search_ = default_ef_search_;
-        loaded.ready_ = true;
-        *this = std::move(loaded);
-        return;
+    } else {
+        loaded.read_legacy(input, filename);
     }
+    // ef_search is a runtime search setting rather than persisted index state.
+    loaded.default_ef_search_ = default_ef_search_;
+    loaded.ready_ = true;
+    // A member whose move could throw would make this commit terminate.
+    static_assert(noexcept(*this = std::move(loaded)));
+    *this = std::move(loaded);
+}
 
+// The earlier layouts: the versioned one and the headerless raw-vector one.
+void QuantizedGraph<float>::read_legacy(std::ifstream& input, const char* filename) {
     auto read_exact = [&](void* destination, size_t bytes, const char* field) {
         if (bytes > static_cast<size_t>(std::numeric_limits<std::streamsize>::max())) {
             throw FormatError("QuantizedGraph field is too large to read");
@@ -519,24 +527,23 @@ void QuantizedGraph<float>::load(const char* filename) {
         input.seekg(0);
     }
 
-    QuantizedGraph<float> loaded;
     size_t stored_padded_dim = 0;
-    read_value(loaded.max_elements_, "point count");
-    read_value(loaded.max_degree_, "degree bound");
-    read_value(loaded.dim_, "dimension");
+    read_value(max_elements_, "point count");
+    read_value(max_degree_, "degree bound");
+    read_value(dim_, "dimension");
     read_value(stored_padded_dim, "padded dimension");
-    read_value(loaded.entry_point_id_, "entry point");
+    read_value(entry_point_id_, "entry point");
     RotatorType rotator_type{};
     read_value(rotator_type, "rotator type");
-    read_value(loaded.metric_type_, "metric type");
+    read_value(metric_type_, "metric type");
     if (magic == kFormatMagic) {
-        read_value(loaded.quantization_bits_, "quantization bits");
+        read_value(quantization_bits_, "quantization bits");
     } else {
-        loaded.quantization_bits_ = 0;
+        quantization_bits_ = 0;
     }
 
     try {
-        loaded.validate_configuration(rotator_type);
+        validate_configuration(rotator_type);
     } catch (const std::invalid_argument& error) {
         throw FormatError(error.what());  // stored settings that do not fit
     }
@@ -544,26 +551,25 @@ void QuantizedGraph<float>::load(const char* filename) {
     if (rotator_type == RotatorType::FhtBlockRotator) {
         throw FormatError("QuantizedGraph rotator type is invalid");
     }
-    if (stored_padded_dim < loaded.dim_ || stored_padded_dim % 32 != 0) {
+    if (stored_padded_dim < dim_ || stored_padded_dim % 32 != 0) {
         throw FormatError("QuantizedGraph file has an invalid padded dimension");
     }
     // Older files use 64-coordinate padding. Their saved rotation and codes must
     // retain that dimension, including when initialize() allocates the row storage.
-    loaded.padded_dim_ = stored_padded_dim;
+    padded_dim_ = stored_padded_dim;
     size_t centroid_bytes = 0;
     size_t data_bytes = 0;
     size_t expected_payload_bytes = 0;
     try {
-        loaded.initialize_layout();
-        centroid_bytes = loaded.quantization_bits_ == 0
-                             ? 0
-                             : checked_multiply(loaded.padded_dim_, sizeof(float));
-        data_bytes = checked_multiply(loaded.max_elements_, loaded.record_bytes_);
+        initialize_layout();
+        centroid_bytes =
+            quantization_bits_ == 0 ? 0 : checked_multiply(padded_dim_, sizeof(float));
+        data_bytes = checked_multiply(max_elements_, record_bytes_);
         const std::optional<size_t> rotator_bytes = rabitqlib::detail::rotator_body_bytes(
             *rabitqlib::detail::find_rotator_traits(rotator_type),
             sizeof(float),
-            loaded.dim_,
-            loaded.padded_dim_
+            dim_,
+            padded_dim_
         );
         if (!rotator_bytes.has_value()) {
             throw std::length_error("QuantizedGraph rotator size overflows");
@@ -586,39 +592,32 @@ void QuantizedGraph<float>::load(const char* filename) {
     }
 
     try {
-        loaded.initialize(rotator_type, false);
+        initialize(rotator_type, false);
     } catch (const std::invalid_argument& error) {
         // Dimensions the stored rotation does not support, such as FHT/Kac below 64.
         throw FormatError(std::string("QuantizedGraph file is invalid: ") + error.what());
     }
 
-    if (loaded.quantization_bits_ != 0) {
-        loaded.centroid_.resize(loaded.padded_dim_);
-        read_exact(loaded.centroid_.data(), centroid_bytes, "quantization centroid");
+    if (quantization_bits_ != 0) {
+        centroid_.resize(padded_dim_);
+        read_exact(centroid_.data(), centroid_bytes, "quantization centroid");
     }
 
-    read_exact(loaded.get_row_data(0), data_bytes, "graph data");
+    read_exact(get_row_data(0), data_bytes, "graph data");
 
-    for (PID source = 0; source < loaded.max_elements_; ++source) {
-        const auto neighbors = loaded.get_neighbors(source);
-        for (size_t i = 0; i < loaded.max_degree_; ++i) {
-            if (neighbors[i] >= loaded.max_elements_) {
+    for (PID source = 0; source < max_elements_; ++source) {
+        const auto neighbors = get_neighbors(source);
+        for (size_t i = 0; i < max_degree_; ++i) {
+            if (neighbors[i] >= max_elements_) {
                 throw FormatError("QuantizedGraph neighbor ID is invalid");
             }
         }
     }
 
-    loaded.rotator_->load(input);
+    rotator_->load(input);
     if (!input) {
         throw FormatError("QuantizedGraph file is truncated while reading rotator");
     }
-
-    input.close();
-    // ef_search is a runtime search setting rather than persisted index state. Preserve
-    // the target object's value, matching the previous in-place load behavior.
-    loaded.default_ef_search_ = default_ef_search_;
-    loaded.ready_ = true;
-    *this = std::move(loaded);
 }
 
 void QuantizedGraph<float>::set_ef(size_t ef_search) {

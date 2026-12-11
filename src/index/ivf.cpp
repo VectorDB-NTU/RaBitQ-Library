@@ -167,29 +167,6 @@ void IVF::free_storage() {
     std::vector<ClusterStorage>().swap(cluster_storage_);
 }
 
-void IVF::swap(IVF& other) noexcept {
-    using std::swap;
-    swap(initializer_type_, other.initializer_type_);
-    swap(initializer_, other.initializer_);
-    swap(flat_centroid_norms_, other.flat_centroid_norms_);
-    swap(cluster_storage_, other.cluster_storage_);
-    swap(max_elements_, other.max_elements_);
-    swap(num_removed_, other.num_removed_);
-    swap(dim_, other.dim_);
-    swap(padded_dim_, other.padded_dim_);
-    swap(num_clusters_, other.num_clusters_);
-    swap(raw_reranking_, other.raw_reranking_);
-    swap(ready_, other.ready_);
-    swap(read_only_, other.read_only_);
-    swap(seed_, other.seed_);
-    swap(ex_bits_, other.ex_bits_);
-    swap(rotator_, other.rotator_);
-    swap(clusters_, other.clusters_);
-    swap(metric_type_, other.metric_type_);
-    swap(cosine_, other.cosine_);
-    swap(ip_func_, other.ip_func_);
-}
-
 IVF::IVF(
     size_t num_points,
     size_t dim,
@@ -1062,15 +1039,21 @@ void IVF::load(const char* filename) {
     if (!input.is_open()) {
         throw std::runtime_error("Cannot open IVF index file");
     }
-    if (index_detail::format2::has_magic(input, index_detail::format2::IndexKind::Ivf)) {
-        IVF loaded;
-        loaded.read_format2(input);
-        swap(loaded);
-        return;
-    }
 
-    // An earlier layout: RABQIDX1, the raw-vector v1 layout or the unversioned one.
+    // Keep the current index intact until the complete file has been validated.
     IVF loaded;
+    if (index_detail::format2::has_magic(input, index_detail::format2::IndexKind::Ivf)) {
+        loaded.read_format2(input);
+    } else {
+        loaded.read_legacy(input, filename);
+    }
+    // A member whose move could throw would make this commit terminate.
+    static_assert(noexcept(*this = std::move(loaded)));
+    *this = std::move(loaded);
+}
+
+// The earlier layouts: RABQIDX1, the raw-vector v1 layout and the unversioned one.
+void IVF::read_legacy(std::ifstream& input, const char* filename) {
     // Every group of reads is checked before its values are used.
     const auto check_read = [&input] {
         if (!input) {
@@ -1097,8 +1080,8 @@ void IVF::load(const char* filename) {
         if (flags > 1 || stored_padded_dim > std::numeric_limits<size_t>::max()) {
             throw FormatError("Invalid IVF index metadata");
         }
-        loaded.raw_reranking_ = flags == 1;
-        loaded.padded_dim_ = static_cast<size_t>(stored_padded_dim);
+        raw_reranking_ = flags == 1;
+        padded_dim_ = static_cast<size_t>(stored_padded_dim);
         if (version >= 2) {
             uint32_t initializer = 0;
             input.read(reinterpret_cast<char*>(&initializer), sizeof(initializer));
@@ -1107,10 +1090,10 @@ void IVF::load(const char* filename) {
                 initializer > static_cast<uint32_t>(InitializerType::HNSW)) {
                 throw FormatError("Invalid IVF initializer type in index file");
             }
-            loaded.initializer_type_ = static_cast<InitializerType>(initializer);
+            initializer_type_ = static_cast<InitializerType>(initializer);
         }
     } else if (magic == kRawFormatMagic) {
-        loaded.raw_reranking_ = true;
+        raw_reranking_ = true;
         uint32_t version = 0;
         input.read(reinterpret_cast<char*>(&version), sizeof(version));
         check_read();
@@ -1122,36 +1105,34 @@ void IVF::load(const char* filename) {
     }
 
     // Load metadata
-    input.read(reinterpret_cast<char*>(&loaded.max_elements_), sizeof(size_t));
-    input.read(reinterpret_cast<char*>(&loaded.dim_), sizeof(size_t));
-    input.read(reinterpret_cast<char*>(&loaded.num_clusters_), sizeof(size_t));
-    input.read(reinterpret_cast<char*>(&loaded.ex_bits_), sizeof(size_t));
+    input.read(reinterpret_cast<char*>(&max_elements_), sizeof(size_t));
+    input.read(reinterpret_cast<char*>(&dim_), sizeof(size_t));
+    input.read(reinterpret_cast<char*>(&num_clusters_), sizeof(size_t));
+    input.read(reinterpret_cast<char*>(&ex_bits_), sizeof(size_t));
     RotatorType rotator_type{};
     input.read(reinterpret_cast<char*>(&rotator_type), sizeof(rotator_type));
-    input.read(reinterpret_cast<char*>(&loaded.metric_type_), sizeof(loaded.metric_type_));
+    input.read(reinterpret_cast<char*>(&metric_type_), sizeof(metric_type_));
     check_read();
     // Missing routing metadata means a historical file. Its payload layout must
     // follow the original threshold, independently of the current Auto policy.
-    if (loaded.initializer_type_ == InitializerType::Auto) {
-        loaded.initializer_type_ = loaded.num_clusters_ < kHistoricalHnswMinClusters
-                                       ? InitializerType::Flat
-                                       : InitializerType::HNSW;
+    if (initializer_type_ == InitializerType::Auto) {
+        initializer_type_ = num_clusters_ < kHistoricalHnswMinClusters
+                                ? InitializerType::Flat
+                                : InitializerType::HNSW;
     }
-    if ((loaded.metric_type_ != METRIC_L2 && loaded.metric_type_ != METRIC_IP) ||
-        loaded.max_elements_ == 0 ||
-        loaded.max_elements_ > buffer::kSearchBufferMaxPointCount || loaded.dim_ == 0 ||
-        loaded.num_clusters_ == 0 ||
-        loaded.num_clusters_ > buffer::kSearchBufferMaxPointCount || loaded.ex_bits_ > 8 ||
-        (loaded.raw_reranking_ && loaded.ex_bits_ != 0) ||
-        loaded.dim_ > (std::numeric_limits<size_t>::max() / 32) - 64) {
+    if ((metric_type_ != METRIC_L2 && metric_type_ != METRIC_IP) || max_elements_ == 0 ||
+        max_elements_ > buffer::kSearchBufferMaxPointCount || dim_ == 0 ||
+        num_clusters_ == 0 || num_clusters_ > buffer::kSearchBufferMaxPointCount ||
+        ex_bits_ > 8 || (raw_reranking_ && ex_bits_ != 0) ||
+        dim_ > (std::numeric_limits<size_t>::max() / 32) - 64) {
         throw FormatError("Invalid IVF index metadata");
     }
     if (!explicit_padding) {
         // Both historical formats omit padded_dim and always used 64-coordinate blocks.
-        loaded.padded_dim_ = round_up_to_multiple(loaded.dim_, 64);
+        padded_dim_ = round_up_to_multiple(dim_, 64);
     }
-    if (loaded.padded_dim_ < loaded.dim_ || loaded.padded_dim_ % 32 != 0 ||
-        loaded.padded_dim_ > (std::numeric_limits<size_t>::max() / 32) - 64) {
+    if (padded_dim_ < dim_ || padded_dim_ % 32 != 0 ||
+        padded_dim_ > (std::numeric_limits<size_t>::max() / 32) - 64) {
         throw FormatError("Invalid padded dimension in IVF index file");
     }
     // Bound every payload by the actual file before allocating or multiplying sizes.
@@ -1162,9 +1143,9 @@ void IVF::load(const char* filename) {
         }
         remaining -= count * bytes;
     };
-    consume(loaded.num_clusters_, sizeof(size_t));
-    consume(loaded.max_elements_, sizeof(PID));
-    consume(loaded.max_elements_, loaded.rerank_vector_bytes());
+    consume(num_clusters_, sizeof(size_t));
+    consume(max_elements_, sizeof(PID));
+    consume(max_elements_, rerank_vector_bytes());
     // These layouts predate FHT/block rotation.
     if (rotator_type != RotatorType::MatrixRotator &&
         rotator_type != RotatorType::FhtKacRotator) {
@@ -1173,59 +1154,55 @@ void IVF::load(const char* filename) {
     const std::optional<size_t> rotator_bytes = rabitqlib::detail::rotator_body_bytes(
         *rabitqlib::detail::find_rotator_traits(rotator_type),
         sizeof(float),
-        loaded.dim_,
-        loaded.padded_dim_
+        dim_,
+        padded_dim_
     );
     if (!rotator_bytes.has_value()) {
         throw FormatError("Invalid or truncated IVF index payload");
     }
     consume(1, *rotator_bytes);
-    if (loaded.initializer_type_ != InitializerType::HNSW) {
-        consume(loaded.num_clusters_, sizeof(float) * loaded.padded_dim_);
+    if (initializer_type_ != InitializerType::HNSW) {
+        consume(num_clusters_, sizeof(float) * padded_dim_);
     }
-    if (loaded.initializer_type_ == InitializerType::FlatRaBitQ) {
-        consume(loaded.padded_dim_, sizeof(float));
-        consume(
-            div_round_up(loaded.num_clusters_, fastscan::kBatchSize), loaded.batch_bytes()
-        );
+    if (initializer_type_ == InitializerType::FlatRaBitQ) {
+        consume(padded_dim_, sizeof(float));
+        consume(div_round_up(num_clusters_, fastscan::kBatchSize), batch_bytes());
     }
 
     // Load the number of points in each cluster
-    std::vector<size_t> cluster_sizes(loaded.num_clusters_, 0);
+    std::vector<size_t> cluster_sizes(num_clusters_, 0);
     input.read(
         reinterpret_cast<char*>(cluster_sizes.data()),
-        static_cast<std::streamsize>(sizeof(size_t) * loaded.num_clusters_)
+        static_cast<std::streamsize>(sizeof(size_t) * num_clusters_)
     );
     check_read();
 
     size_t total = 0;
     for (size_t size : cluster_sizes) {
-        if (size > loaded.max_elements_ - total) {
+        if (size > max_elements_ - total) {
             throw FormatError("Invalid cluster counts in IVF index file");
         }
         total += size;
-        consume(div_round_up(size, fastscan::kBatchSize), loaded.batch_bytes());
+        consume(div_round_up(size, fastscan::kBatchSize), batch_bytes());
     }
-    if (total != loaded.max_elements_) {
+    if (total != max_elements_) {
         throw FormatError("Invalid cluster counts in IVF index file");
     }
     try {
-        loaded.rotator_ = rotator_impl::make_rotator_for_loading(
-            loaded.dim_, rotator_type, loaded.padded_dim_
-        );
+        rotator_ = rotator_impl::make_rotator_for_loading(dim_, rotator_type, padded_dim_);
     } catch (const std::invalid_argument& error) {
         // Dimensions the stored rotation does not support, such as FHT/Kac below 64.
         throw FormatError(std::string("Invalid IVF rotator dimensions: ") + error.what());
     }
 
     // Load rotator
-    loaded.rotator_->load(input);
+    rotator_->load(input);
     check_read();
 
     // Load data: initializer payload, then all batch data, all ex data and all IDs,
     // each in cluster order
-    loaded.allocate_storage(cluster_sizes);
-    if (loaded.initializer_type_ == InitializerType::HNSW) {
+    allocate_storage(cluster_sizes);
+    if (initializer_type_ == InitializerType::HNSW) {
         // These layouts kept the routing graph in a sidecar file beside the index.
         const std::string sidecar = std::string(filename) + detail::kHnswSidecarSuffix;
         std::ifstream graph(
@@ -1237,27 +1214,27 @@ void IVF::load(const char* filename) {
         const auto graph_bytes =
             static_cast<uint64_t>(static_cast<std::streamoff>(graph.tellg()));
         graph.seekg(0);
-        loaded.initializer_->read(graph, graph_bytes);
+        initializer_->read(graph, graph_bytes);
     } else {
-        loaded.initializer_->read(input, loaded.flat_routing_bytes());
+        initializer_->read(input, flat_routing_bytes());
     }
-    for (size_t i = 0; i < loaded.num_clusters_; ++i) {
+    for (size_t i = 0; i < num_clusters_; ++i) {
         input.read(
-            loaded.cluster_storage_[i].batch_data(),
-            static_cast<std::streamsize>(loaded.batch_data_bytes(cluster_sizes[i]))
+            cluster_storage_[i].batch_data(),
+            static_cast<std::streamsize>(batch_data_bytes(cluster_sizes[i]))
         );
     }
-    if (loaded.has_rerank_data()) {
-        for (size_t i = 0; i < loaded.num_clusters_; ++i) {
+    if (has_rerank_data()) {
+        for (size_t i = 0; i < num_clusters_; ++i) {
             input.read(
-                loaded.cluster_storage_[i].rerank_data(),
-                static_cast<std::streamsize>(loaded.rerank_data_bytes(cluster_sizes[i]))
+                cluster_storage_[i].rerank_data(),
+                static_cast<std::streamsize>(rerank_data_bytes(cluster_sizes[i]))
             );
         }
     }
-    for (size_t i = 0; i < loaded.num_clusters_; ++i) {
+    for (size_t i = 0; i < num_clusters_; ++i) {
         input.read(
-            reinterpret_cast<char*>(loaded.cluster_storage_[i].ids()),
+            reinterpret_cast<char*>(cluster_storage_[i].ids()),
             static_cast<std::streamsize>(ids_bytes(cluster_sizes[i]))
         );
     }
@@ -1265,10 +1242,7 @@ void IVF::load(const char* filename) {
     if (remaining != 0) {
         throw FormatError("IVF index file has unexpected trailing data");
     }
-    loaded.complete_load(cluster_sizes);
-
-    input.close();
-    swap(loaded);
+    complete_load(cluster_sizes);
 }
 
 void IVF::read_format2(std::istream& input) {

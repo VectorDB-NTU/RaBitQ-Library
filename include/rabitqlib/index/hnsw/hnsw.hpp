@@ -228,6 +228,10 @@ class HierarchicalNSW {
     ) const;
 
    private:
+    // load commits a loaded index with this, so that no member can be left out. Defined
+    // where it is used, in hnsw.cpp, where every member type is complete.
+    HierarchicalNSW& operator=(HierarchicalNSW&& other) = default;
+
     void check_searchable(size_t k) const;
     void check_queries(const float* queries, size_t num_queries) const;
 
@@ -271,8 +275,9 @@ class HierarchicalNSW {
     // max_level_ == -1 and entry_point_id_ == kPidMax mark an empty graph.
     int max_level_{-1};
 
-    // Serializes entry-point and maximum-level updates during insertion.
-    std::mutex entry_point_mutex_;
+    // Serializes entry-point and maximum-level updates during insertion. Held by pointer
+    // so that load can move the index.
+    std::unique_ptr<std::mutex> entry_point_mutex_{std::make_unique<std::mutex>()};
     // One mutex per capacity slot, guarding that node's link lists. Concurrent insertion
     // relies on the protocol described in add_point (src/index/hnsw.cpp). Striped locks
     // would deadlock: two nodes sharing a mutex let an insertion block on the mutex it

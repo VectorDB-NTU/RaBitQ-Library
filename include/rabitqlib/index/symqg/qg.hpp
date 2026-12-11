@@ -132,8 +132,9 @@ class QuantizedGraph<float> {
     // Write the graph file in index format 2 at exactly this path.
     void write_file(const char* filename) const;
 
-    // Load a format-2 file into this freshly created graph.
+    // Read a file into this freshly created graph: format 2, or an earlier layout.
     void read_format2(std::istream& input);
+    void read_legacy(std::ifstream& input, const char* filename);
 
     void copy_vectors(const float* data, size_t num_workers);
 

@@ -9,12 +9,16 @@
 #include <ios>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <ostream>
+#include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "format2_file.hpp"
 #include "ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
@@ -624,6 +628,213 @@ TEST(HistoricalPersistenceTest, RejectsMalformedEarlierHnswFilesWithoutChangingT
     });
     expect_rejected([&] { fs::resize_file(path, fs::file_size(path) - 1); });
     fs::remove(path);
+}
+
+// What a fixture holds, checked after every load of it.
+struct LoadedFixture {
+    std::string name;  // under RABITQ_TEST_FIXTURE_ROOT, without ".index"
+    size_t nbits;
+    MetricType metric;
+    std::optional<uint32_t> seed;
+    size_t num_points;  // 130 stored, minus the removed ones
+};
+
+constexpr uint32_t kReadOnlyCopySeed = 7;
+
+// The kind and the bytes of each section of a format-2 file.
+std::vector<std::pair<uint32_t, std::string>> format2_sections(
+    const std::string& path,
+    rabitq_test::format2::IndexKind kind,
+    const std::vector<uint32_t>& known_kinds
+) {
+    std::vector<std::pair<uint32_t, std::string>> sections;
+    for (const auto& [section, bytes] :
+         rabitq_test::read_format2_file(path, kind, known_kinds).sections) {
+        sections.emplace_back(section.kind, bytes);
+    }
+    return sections;
+}
+
+// Loads every fixture over an index that holds another one, or a copy of the last one that
+// is read-only, and then fails to load damaged copies of each: truncated, and for format 2
+// with its last section, which readers check last, overwritten. `nbits` returns the code
+// width of an index and `search` results to compare.
+template <class Index, class Bits, class Search>
+void expect_loads_replace_all_or_nothing(
+    rabitq_test::format2::IndexKind kind,
+    const std::vector<uint32_t>& known_kinds,
+    const std::vector<LoadedFixture>& fixtures,
+    const Bits& nbits,
+    const Search& search
+) {
+    namespace fs = std::filesystem;
+    const rabitq_test::TempFile read_only_file("load_read_only.index");
+    const rabitq_test::TempFile damaged_file("load_damaged.index");
+    const rabitq_test::TempFile saved_file("load_saved.index");
+    std::vector<std::string> files;
+    for (const auto& fixture : fixtures) {
+        files.push_back(
+            (fs::path(RABITQ_TEST_FIXTURE_ROOT) / (fixture.name + ".index")).string()
+        );
+    }
+    // The copy also has a seed that differs from every default.
+    fs::copy_file(files.back(), fs::u8path(read_only_file.path()));
+    rabitq_test::patch_format2_header(read_only_file.path(), 24, 1, 8);
+    rabitq_test::patch_format2_header(read_only_file.path(), 80, kReadOnlyCopySeed, 8);
+    files.push_back(read_only_file.path());
+
+    const auto state = [&](const Index& index) {
+        std::string saved;
+        try {
+            index.save(saved_file.path().c_str());
+            saved = read_bytes(fs::u8path(saved_file.path()));
+        } catch (const std::logic_error& error) { saved = error.what(); }  // read-only
+        const auto seed = index.seed();
+        return std::make_tuple(
+            nbits(index),
+            index.num_points(),
+            index.num_stored_points(),
+            index.max_elements(),
+            index.dimension(),
+            index.metric_type(),
+            seed.has_value() ? std::optional<uint64_t>(*seed) : std::nullopt,
+            saved,
+            search(index)
+        );
+    };
+    for (size_t i = 0; i < files.size(); ++i) {
+        const auto& file = files[i];
+        LoadedFixture facts = fixtures[std::min(i, fixtures.size() - 1)];
+        if (i == fixtures.size()) {
+            facts.seed = kReadOnlyCopySeed;
+        }
+        SCOPED_TRACE(file);
+        Index fresh;
+        fresh.load(file.c_str());
+        const auto expected = state(fresh);
+        EXPECT_EQ(std::get<0>(expected), facts.nbits);
+        EXPECT_EQ(std::get<1>(expected), facts.num_points);
+        EXPECT_EQ(std::get<2>(expected), 130U);
+        EXPECT_EQ(std::get<4>(expected), 65U);
+        EXPECT_EQ(std::get<5>(expected), facts.metric);
+        EXPECT_EQ(
+            std::get<6>(expected),
+            facts.seed.has_value() ? std::optional<uint64_t>(*facts.seed) : std::nullopt
+        );
+        // Only the read-only copy refuses to save.
+        const std::string& saved = std::get<7>(expected);
+        if (i == fixtures.size()) {
+            EXPECT_NE(saved.find("so it cannot save"), std::string::npos) << saved;
+        } else {
+            EXPECT_EQ(saved.substr(0, 8), "RABQINDX");
+        }
+        const bool format2 = read_bytes(file).substr(0, 8) == "RABQINDX";
+        if (format2 && i < fixtures.size()) {
+            // Saving gives back what the release wrote.
+            EXPECT_TRUE(
+                format2_sections(saved_file.path(), kind, known_kinds) ==
+                format2_sections(file, kind, known_kinds)
+            );
+        }
+        for (const auto& previous : files) {
+            SCOPED_TRACE(previous);
+            Index index;
+            index.load(previous.c_str());
+            EXPECT_EQ(state(index) == expected, previous == file);
+            index.load(file.c_str());
+            EXPECT_TRUE(state(index) == expected);
+        }
+        for (const auto& source : files) {
+            SCOPED_TRACE(source);
+            const fs::path damaged = fs::u8path(damaged_file.path());
+            fs::copy_file(source, damaged, fs::copy_options::overwrite_existing);
+            fs::resize_file(damaged, fs::file_size(damaged) - 1);
+            EXPECT_THROW(fresh.load(damaged_file.path().c_str()), FormatError);
+            EXPECT_TRUE(state(fresh) == expected);
+            if (read_bytes(source).substr(0, 8) == "RABQINDX") {
+                auto contents = rabitq_test::read_format2_file(source, kind, known_kinds);
+                std::string& last = contents.sections.back().second;
+                last.assign(last.size(), '\xff');
+                // The writer refuses feature bits it does not know; set them afterwards.
+                const uint64_t read_only = contents.header.ro_compat_features;
+                contents.header.ro_compat_features = 0;
+                rabitq_test::write_format2_file(damaged_file.path(), contents);
+                if (read_only != 0) {
+                    rabitq_test::patch_format2_header(
+                        damaged_file.path(), 24, read_only, 8
+                    );
+                }
+                EXPECT_THROW(fresh.load(damaged_file.path().c_str()), FormatError);
+                EXPECT_TRUE(state(fresh) == expected);
+            }
+        }
+    }
+}
+
+TEST(HistoricalPersistenceTest, LoadsReplaceAllOfAnIndexOrNothing) {
+    constexpr size_t kQueries = 3, kDim = 65, kTop = 5;
+    std::mt19937 generator(17);
+    std::normal_distribution<float> normal;
+    std::vector<float> queries(kQueries * kDim);
+    for (auto& value : queries) {
+        value = normal(generator);
+    }
+    std::vector<PID> ids(kQueries * kTop);
+    std::vector<float> distances(kQueries * kTop);
+    const auto bits = [](const auto& index) { return index.nbits(); };
+    expect_loads_replace_all_or_nothing<ivf::IVF>(
+        rabitq_test::format2::IndexKind::Ivf,
+        rabitq_test::kIvfSections,
+        {{"v0.9.0/ivf7_flatrabitq_cosine", 7, METRIC_COSINE, 42, 128},
+         {"v0.8.3/ivf32_hnsw_ip", 32, METRIC_IP, std::nullopt, 129},
+         {"v0.9.0/ivf4_flat_l2", 4, METRIC_L2, 42, 128}},
+        bits,
+        [&](const ivf::IVF& index) {
+            index.search_batch(
+                queries.data(), kQueries, kTop, 4, ids.data(), distances.data()
+            );
+            return std::make_pair(ids, distances);
+        }
+    );
+    expect_loads_replace_all_or_nothing<hnsw::HierarchicalNSW>(
+        rabitq_test::format2::IndexKind::Hnsw,
+        rabitq_test::kHnswSections,
+        {{"v0.9.0/hnsw5_cosine", 5, METRIC_COSINE, 42, 128},
+         {"v0.8.3/hnsw1_l2", 1, METRIC_L2, std::nullopt, 129},
+         {"v0.9.0/hnsw9_ip", 9, METRIC_IP, 42, 128}},
+        bits,
+        [&](const hnsw::HierarchicalNSW& index) {
+            return index.search(queries.data(), kQueries, kTop, 64, 1);
+        }
+    );
+    expect_loads_replace_all_or_nothing<symqg::QuantizedGraph<float>>(
+        rabitq_test::format2::IndexKind::SymphonyQg,
+        rabitq_test::kQgSections,
+        {{"v0.9.0/qg4_cosine", 4, METRIC_COSINE, 42, 130},
+         {"v0.8.3/qg0_ip", 0, METRIC_IP, std::nullopt, 130},
+         {"v0.9.0/qg8_l2", 8, METRIC_L2, 42, 130}},
+        [](const symqg::QuantizedGraph<float>& index) { return index.quantization_bits(); },
+        [&](const symqg::QuantizedGraph<float>& index) {
+            index.search_batch_with_ef(
+                queries.data(), kQueries, kTop, ids.data(), distances.data(), 64, 1
+            );
+            return std::make_pair(ids, distances);
+        }
+    );
+
+    // The default ef_search belongs to the graph object, not to a file.
+    const auto graph_file =
+        (std::filesystem::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3" / "qg4_l2.index")
+            .string();
+    symqg::QuantizedGraph<float> graph;
+    graph.set_ef(64);
+    graph.load(graph_file.c_str());
+    graph.search_batch(queries.data(), kQueries, kTop, ids.data(), distances.data(), 1);
+    const auto expected_ids = ids;
+    graph.search_batch_with_ef(
+        queries.data(), kQueries, kTop, ids.data(), distances.data(), 64, 1
+    );
+    EXPECT_EQ(ids, expected_ids);
 }
 
 // Releases up to 0.9 saved files in which points are not in the slots of their labels: a

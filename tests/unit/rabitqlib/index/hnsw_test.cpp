@@ -1348,6 +1348,41 @@ TEST_F(HnswFormat2Test, LoadMovesPointsToTheSlotsOfTheirLabels) {
     }
 }
 
+// Loading replaces an index built in memory with another capacity, code width and metric,
+// and later adds, also on several threads, use the loaded capacity and locks.
+TEST_F(HnswFormat2Test, LoadReplacesAnIndexBuiltInMemory) {
+    const auto file_bytes = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    constexpr size_t kAdded = 20;
+    const rabitq_test::TempFile expected_file("rabitq_hnsw_load_over_built_expected.index");
+    const rabitq_test::TempFile actual_file("rabitq_hnsw_load_over_built_actual.index");
+    HierarchicalNSW expected;
+    expected.load(path_.c_str());
+    expected.resize(kCount + (2 * kAdded));
+    expected.add(data_.data(), kAdded, nullptr, false, 1);
+    expected.save(expected_file.path().c_str());
+
+    AddFixture other(300, 5);
+    HierarchicalNSW index(300, AddFixture::kDim, 2, 8, 50, 3, METRIC_L2);
+    index.construct(
+        1, other.centroid.data(), 300, other.data.data(), other.cluster_ids.data(), 4
+    );
+    index.load(path_.c_str());
+    EXPECT_EQ(index.max_elements(), kCount);
+    index.resize(kCount + (2 * kAdded));
+    index.add(data_.data(), kAdded, nullptr, false, 1);
+    index.save(actual_file.path().c_str());
+    EXPECT_TRUE(file_bytes(actual_file.path()) == file_bytes(expected_file.path()));
+
+    index.add(data_.data() + (kAdded * kDim), kAdded, nullptr, false, 8);
+    EXPECT_EQ(index.num_points(), kCount - 1 + (2 * kAdded));
+    for (const auto& hits : index.search(data_.data(), 4, 5, 64, 1)) {
+        EXPECT_EQ(hits.size(), 5U);
+    }
+}
+
 TEST_F(HnswFormat2Test, RejectsLabelsThatAreNotAPermutationOfTheSlots) {
     const auto saved = contents();
     const size_t record_bytes =

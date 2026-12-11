@@ -299,45 +299,9 @@ void HierarchicalNSW::load(const char* filename) {
     loaded.query_config_ =
         quant::faster_config(loaded.padded_dim_, SplitSingleQuery<float>::kNumBits);
 
-    // All swaps below are non-allocating. The temporary releases the old state.
-    using std::swap;
-    swap(construction_data_, loaded.construction_data_);
-    swap(max_elements_, loaded.max_elements_);
-    swap(num_stored_points_, loaded.num_stored_points_);
-    swap(num_removed_, loaded.num_removed_);
-    swap(level0_record_bytes_, loaded.level0_record_bytes_);
-    swap(upper_layer_links_bytes_, loaded.upper_layer_links_bytes_);
-    swap(M_, loaded.M_);
-    swap(upper_layer_max_degree_, loaded.upper_layer_max_degree_);
-    swap(base_layer_max_degree_, loaded.base_layer_max_degree_);
-    swap(ef_construction_, loaded.ef_construction_);
-    swap(metric_type_, loaded.metric_type_);
-    swap(cosine_, loaded.cosine_);
-    swap(level_multiplier_, loaded.level_multiplier_);
-    swap(max_level_, loaded.max_level_);
-    link_list_locks_.swap(loaded.link_list_locks_);
-    swap(entry_point_id_, loaded.entry_point_id_);
-    swap(level0_links_bytes_, loaded.level0_links_bytes_);
-    swap(bin_data_offset_, loaded.bin_data_offset_);
-    swap(ex_data_offset_, loaded.ex_data_offset_);
-    swap(label_offset_, loaded.label_offset_);
-    swap(bin_data_bytes_, loaded.bin_data_bytes_);
-    swap(ex_data_bytes_, loaded.ex_data_bytes_);
-    swap(ex_bits_, loaded.ex_bits_);
-    swap(data_level0_memory_, loaded.data_level0_memory_);
-    swap(link_lists_, loaded.link_lists_);
-    element_levels_.swap(loaded.element_levels_);
-    swap(num_clusters_, loaded.num_clusters_);
-    swap(dim_, loaded.dim_);
-    swap(padded_dim_, loaded.padded_dim_);
-    swap(centroids_memory_, loaded.centroids_memory_);
-    swap(visited_set_pool_, loaded.visited_set_pool_);
-    swap(ip_func_, loaded.ip_func_);
-    swap(rotator_, loaded.rotator_);
-    swap(query_config_, loaded.query_config_);
-    swap(raw_dist_func_, loaded.raw_dist_func_);
-    swap(seed_, loaded.seed_);
-    swap(read_only_, loaded.read_only_);
+    // A member whose move could throw would make this commit terminate.
+    static_assert(noexcept(*this = std::move(loaded)));
+    *this = std::move(loaded);
 }
 
 // The unversioned layout of releases up to 0.8.
@@ -1042,7 +1006,7 @@ void HierarchicalNSW::add_point(
     std::unique_lock<std::mutex> node_lock(link_list_locks_[new_node_id]);
 
     element_levels_[new_node_id] = node_level;
-    std::unique_lock<std::mutex> entry_point_lock(entry_point_mutex_);
+    std::unique_lock<std::mutex> entry_point_lock(*entry_point_mutex_);
     int previous_max_level = max_level_;
     PID current_id = entry_point_id_;
     if (node_level <= previous_max_level) {
@@ -1612,7 +1576,7 @@ void HierarchicalNSW::add_point_quant(
     // Same lock protocol as add_point.
     std::unique_lock<std::mutex> node_lock(link_list_locks_[new_node_id]);
 
-    std::unique_lock<std::mutex> entry_point_lock(entry_point_mutex_);
+    std::unique_lock<std::mutex> entry_point_lock(*entry_point_mutex_);
     int previous_max_level = max_level_;
     PID current_id = entry_point_id_;
     if (node_level <= previous_max_level) {

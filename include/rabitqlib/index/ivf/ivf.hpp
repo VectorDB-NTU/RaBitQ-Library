@@ -174,7 +174,9 @@ class IVF {
 
     void free_storage();
 
-    void swap(IVF& other) noexcept;
+    // load commits a loaded index with this, so that no member can be left out. Defined
+    // where it is used, in ivf.cpp, where every member type is complete.
+    IVF& operator=(IVF&& other) = default;
 
     void search_validated(
         const float* query,
@@ -222,8 +224,10 @@ class IVF {
     // Write the index file in format 2 at exactly this path.
     void write_file(const char* filename) const;
 
-    // Load a format-2 file into this freshly created index.
+    // Read a file into this freshly created index: format 2, or an earlier layout, which
+    // keeps HNSW routing, if any, in a sidecar file beside `filename`.
     void read_format2(std::istream& input);
+    void read_legacy(std::ifstream& input, const char* filename);
 
     // Bytes of Flat or FlatRaBitQ routing data; HNSW routing has no fixed size.
     [[nodiscard]] size_t flat_routing_bytes() const;
