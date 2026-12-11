@@ -33,6 +33,7 @@
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/hnsw_dispatch.hpp"
 #include "rabitqlib/index/hnsw/hnsw_quant.hpp"
+#include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
@@ -1194,6 +1195,66 @@ TEST_F(HnswFormat2Test, UnknownReadOnlyFeaturesAllowSearchButNoChanges) {
     expect_refused([&] { loaded.remove(&label, 1); }, "remove");
     expect_refused([&] { loaded.save((path_ + ".copy").c_str()); }, "save");
     EXPECT_EQ(loaded.num_points(), kCount - 1);
+
+    // HnswIndex reads clusters, and shrink_to_fit is refused only when it would change
+    // the capacity.
+    HnswIndex fitted = HnswIndex::load(path_.c_str());
+    EXPECT_EQ(fitted.cluster_id_of(9), cluster_ids_[9]);
+    EXPECT_EQ(fitted.cluster_id_of(5), cluster_ids_[5]);  // removed
+    fitted.shrink_to_fit();
+    EXPECT_EQ(fitted.capacity(), kCount);
+    index_.resize(kCount + 10);
+    index_.save(path_.c_str());
+    rabitq_test::patch_format2_header(path_, 24, 1, 8);
+    HnswIndex roomy = HnswIndex::load(path_.c_str());
+    expect_refused([&] { roomy.shrink_to_fit(); }, "resize");
+    EXPECT_EQ(roomy.capacity(), kCount + 10);
+}
+
+// Labels can differ from internal slots in files of every release: a multi-threaded
+// first add takes slots in thread order. cluster_id_of looks a point up by label.
+TEST_F(HnswFormat2Test, ClusterIdOfLooksPointsUpByLabel) {
+    const HnswIndex original = HnswIndex::load(path_.c_str());
+    HnswTestAccess::reverse_labels(index_);
+    // Clusters alternate by slot and kCount is even, so a lookup by slot always
+    // returns the other cluster.
+    for (size_t slot = 0; slot < kCount; ++slot) {
+        EXPECT_EQ(
+            index_.cluster_id_of(static_cast<PID>(kCount - 1 - slot)), cluster_ids_[slot]
+        );
+    }
+    try {
+        static_cast<void>(index_.cluster_id_of(static_cast<PID>(kCount)));
+        ADD_FAILURE() << "a label not in the index was accepted";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "HNSW label is not in the index");
+    }
+
+    index_.save(path_.c_str());
+    HnswIndex loaded = HnswIndex::load(path_.c_str());
+    for (size_t slot = 0; slot < kCount; ++slot) {
+        EXPECT_EQ(
+            loaded.cluster_id_of(static_cast<Id>(kCount - 1 - slot)), cluster_ids_[slot]
+        );
+    }
+    // Slot 5 was removed and now has label kCount - 1 - 5.
+    constexpr Id kRemovedLabel = kCount - 1 - 5;
+    EXPECT_EQ(loaded.cluster_id_of(kRemovedLabel), cluster_ids_[5]);
+
+    constexpr size_t kQueries = 3, kTop = 10;
+    std::vector<Id> expected_ids(kQueries * kTop), ids(kQueries * kTop);
+    std::vector<float> expected_distances(kQueries * kTop), distances(kQueries * kTop);
+    original.search(
+        data_.data(), kQueries, kTop, expected_ids.data(), expected_distances.data()
+    );
+    loaded.search(data_.data(), kQueries, kTop, ids.data(), distances.data());
+    for (auto& id : expected_ids) {
+        id = static_cast<Id>(kCount) - 1 - id;
+    }
+    EXPECT_EQ(ids, expected_ids);
+    EXPECT_EQ(distances, expected_distances);
+    const Id removed[] = {kRemovedLabel};
+    EXPECT_EQ(loaded.remove(removed, 1), 0U);
 }
 
 TEST_F(HnswSaveTest, RejectsTruncatedFileWithoutLosingExistingIndex) {

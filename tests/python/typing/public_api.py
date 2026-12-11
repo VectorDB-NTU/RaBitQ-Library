@@ -232,6 +232,9 @@ def check_numpy_scalars() -> None:
     assert_type(ids, npt.NDArray[np.int64])
     assert_type(distances, npt.NDArray[np.float32])
     hnsw.reserve(np.int64(100))
+    hnsw.shrink_to_fit()
+    assert_type(hnsw.cluster_id_of(np.int64(0)), int)
+    assert hnsw.cluster_id_of(np.int64(0)) == 0
     hnsw.search(x[:2], np.int64(3), ef_search=np.int64(10))
     graph.add(x, num_threads=np.int64(1))
     graph.search(x[:2], np.int64(3), np.int64(10))

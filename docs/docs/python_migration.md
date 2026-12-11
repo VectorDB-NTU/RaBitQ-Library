@@ -139,7 +139,7 @@ and a zero breadth or an out-of-range seed raises `ValueError`.
 | --- | --- | --- |
 | `IvfIndex.max_elements`, `SymqgIndex.max_elements` | `num_stored_points` | Every 0.8 release. The two are equal in 0.8, except on an `IvfIndex` created in the 0.7 form before `build`. |
 | `HnswIndex.max_elements` | `HnswIndex.capacity` | 0.8.5 |
-| `HnswIndex.resize(n)` | `HnswIndex.reserve(n)`, which only grows the capacity; `resize` could also shrink it | 0.8.5 |
+| `HnswIndex.resize(n)` | `HnswIndex.reserve(n)`, which only grows the capacity; `resize` could also shrink it, which `HnswIndex.shrink_to_fit()` does from 0.10 | 0.8.5 |
 | `IvfIndex.reserve(cluster_id, num_points)` | `IvfIndex.reserve_cluster(cluster_id, num_points)` | 0.8.5 |
 | `IvfIndex(initializer=...)`, `index.initializer` | `IvfIndex(routing=...)`, `index.routing`, with the same values | 0.8.5 |
 | `search(queries, k, ef=...)` on `HnswIndex` and `SymqgIndex` | `search(queries, k, ef_search=...)` | 0.8.5; passing the breadth by position works in every release |

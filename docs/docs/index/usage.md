@@ -91,8 +91,8 @@ start at the previous `num_stored_points`. Use this stored count for ID bounds,
 and `num_points` for a live count. Counts survive save/load.
 
 IVF-RaBitQ grows automatically and has no spare logical capacity after an append.
-HNSW-RaBitQ's `add` grows its capacity geometrically, and `reserve` preallocates
-it. SymphonyQG has no incremental
+HNSW-RaBitQ's `add` grows its capacity geometrically, `reserve` preallocates
+it, and `shrink_to_fit` reduces it to the stored count. SymphonyQG has no incremental
 updates: `add` builds the graph once, and both counts are equal afterwards.
 
 `repr(index)` shows dimension, metric, quantization bits and live point count,
@@ -156,8 +156,8 @@ construction, updates, and file I/O. The following contract applies to
 
 | Operation on the same index | Concurrent access |
 | --- | --- |
-| `search`, `save`, `repr`, and property reads | May run together |
-| `train`, `set_centroids`, `add`, `remove`, `reserve`, `reserve_cluster`, and setting `cp`, where available | Require exclusive access, except SymphonyQG's `train`, which only checks its input, and an HNSW-RaBitQ `reserve` within the current capacity, which changes nothing; both may run with reads |
+| `search`, `save`, `repr`, property reads, and HNSW-RaBitQ's `cluster_id_of` | May run together |
+| `train`, `set_centroids`, `add`, `remove`, `reserve`, `reserve_cluster`, `shrink_to_fit`, and setting `cp`, where available | Require exclusive access, except SymphonyQG's `train`, which only checks its input, and an HNSW-RaBitQ `reserve` within the current capacity, which changes nothing; both may run with reads |
 
 A conflicting call immediately raises
 `RuntimeError("Index is busy: conflicting operation in progress")`.

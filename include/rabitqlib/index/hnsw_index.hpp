@@ -37,7 +37,7 @@ struct HnswOptions {
  * Create it, then add vectors: the first add trains an untrained index on them. Call
  * train on a sample, or set_centroids, first to choose the training data or the
  * centroids. Search, remove and save need a trained index. Capacity grows on add, at
- * least doubling; reserve preallocates it.
+ * least doubling; reserve preallocates it and shrink_to_fit releases the unused part.
  *
  * IDs are the row numbers the index assigns, consecutive from 0 in the order points are
  * added. Removed points keep their IDs.
@@ -141,6 +141,28 @@ class HnswIndex {
 
     // Grow the capacity to num_points; a smaller value changes nothing.
     void reserve(size_t num_points);
+
+    /**
+     * @brief Reduce the capacity to the stored points, or to one for an empty index.
+     *
+     * Allowed before training. Changes nothing when the capacity already fits. Removed
+     * points still occupy their slots, so they are not reclaimed. The index is unchanged
+     * if this throws; while it runs, it needs memory for both the old and the new
+     * storage. The capacity is saved with the index and load allocates it, so shrinking
+     * before save reduces the memory a loaded index uses, but not the file size. The
+     * next add that needs room grows the capacity again, at least doubling it.
+     */
+    void shrink_to_fit();
+
+    /**
+     * @brief Cluster a point was quantized against.
+     *
+     * A removed point keeps its cluster.
+     *
+     * @param id An ID that add returned or search reported, in [0, num_stored_points())
+     * @return Index of the point's centroid, in [0, num_clusters())
+     */
+    [[nodiscard]] PID cluster_id_of(Id id) const;
 
     /**
      * @brief Search a batch of queries.

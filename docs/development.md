@@ -1171,8 +1171,8 @@ current saves. This mark is unrelated to the `SearchBuffer` ID marker. Keep thes
 
 - Read cluster IDs only through the masking accessors. Internal code (estimators,
   routing, and the `add` reconstruction) uses the unchecked private `stored_cluster_id`;
-  the public `cluster_id_of` adds storage and bounds checks and must stay out of the
-  per-candidate search kernels.
+  the public `cluster_id_of` looks the point up by label and adds storage and label
+  checks, so it must stay out of the per-candidate search kernels.
 - A removed point stays in the graph: base-layer search still inserts it into `search_pool`, and
   `add` may link to it. Only the result buffer skips it, including when it is the entry point.
 - `load` masks the bit before range-checking the cluster ID.

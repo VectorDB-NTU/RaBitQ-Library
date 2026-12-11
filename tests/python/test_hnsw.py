@@ -415,6 +415,91 @@ def test_reserve_never_shrinks(partial_hnsw):
     assert partial_hnsw.capacity == N_VECTORS
 
 
+def test_shrink_to_fit_reduces_the_capacity_to_the_stored_points(
+    partial_hnsw, base_data, tmp_path
+):
+    assert partial_hnsw.capacity == N_VECTORS
+    assert partial_hnsw.remove([5]) == 1
+    before = partial_hnsw.search(base_data[:10], k=5)
+    partial_hnsw.shrink_to_fit()
+    assert partial_hnsw.capacity == 400  # the removed point keeps its slot
+    after = partial_hnsw.search(base_data[:10], k=5)
+    np.testing.assert_array_equal(after[0], before[0])
+    np.testing.assert_array_equal(after[1], before[1])
+    partial_hnsw.shrink_to_fit()  # already fits
+    assert partial_hnsw.capacity == 400
+
+    path = tmp_path / "shrunk.index"
+    partial_hnsw.save(path)
+    loaded = HnswIndex.load(path)
+    assert loaded.capacity == 400
+    loaded.add(base_data[400:410])
+    assert loaded.capacity == 800  # the next add doubles it again
+
+
+def test_shrink_to_fit_on_an_empty_index_and_a_legacy_file():
+    index = HnswIndex(DIM, seed=1)
+    index.reserve(50)
+    index.shrink_to_fit()  # allowed before training
+    assert index.capacity == 1
+    assert not index.is_trained
+
+    fixture = Path(__file__).parent / "fixtures" / "hnsw_legacy_padding65_4bit.index"
+    legacy = HnswIndex.load(str(fixture))
+    assert (legacy.capacity, legacy.num_stored_points) == (8, 3)
+    query = np.zeros((1, 65), dtype=np.float32)
+    before = legacy.search(query, k=3, ef_search=8)
+    legacy.shrink_to_fit()
+    assert legacy.capacity == 3
+    after = legacy.search(query, k=3, ef_search=8)
+    np.testing.assert_array_equal(after[0], before[0])
+    np.testing.assert_array_equal(after[1], before[1])
+
+
+@pytest.mark.parametrize("num_threads", [1, 4])
+def test_cluster_id_of_returns_the_cluster_of_each_id(
+    base_data, clusters, num_threads, tmp_path
+):
+    centroids, cluster_ids = clusters
+    # With several threads the first add can give points slots out of order.
+    index = _built(
+        base_data[:300],
+        centroids,
+        cluster_ids[:300],
+        num_threads=num_threads,
+        M=8,
+        ef_construction=50,
+        nbits=4,
+    )
+    index.add(base_data[300:], cluster_ids=cluster_ids[300:], num_threads=num_threads)
+    assert index.remove([3, 350]) == 2  # removed points keep their cluster
+    expected = cluster_ids.tolist()
+    assert [index.cluster_id_of(i) for i in range(N_VECTORS)] == expected
+    assert index.cluster_id_of(np.int64(7)) == expected[7]
+    path = tmp_path / "clusters.index"
+    index.save(path)
+    loaded = HnswIndex.load(path)
+    assert [loaded.cluster_id_of(i) for i in range(N_VECTORS)] == expected
+
+
+def test_cluster_id_of_checks_the_id_and_the_state():
+    with pytest.raises(
+        RuntimeError,
+        match="^HnswIndex must be trained or loaded before cluster_id_of$",
+    ):
+        HnswIndex(DIM, seed=1).cluster_id_of(0)
+    index, _, _ = _removable()
+    # 2**32 + 1 would find point 1 if it were narrowed first.
+    for bad in (-1, index.num_stored_points, 2**32 + 1):
+        with pytest.raises(
+            ValueError, match=r"^id must be in \[0, num_stored_points\)$"
+        ):
+            index.cluster_id_of(bad)
+    for not_an_integer in (1.5, np.float32(1.5)):
+        with pytest.raises(TypeError):
+            index.cluster_id_of(not_an_integer)
+
+
 @pytest.mark.parametrize("nbits", [1, 9])
 @pytest.mark.parametrize("metric", ["l2", "ip"])
 def test_reserve_across_allocation_threshold_preserves_search(tmp_path, nbits, metric):
