@@ -9,9 +9,9 @@
 #include <memory>
 #include <vector>
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "space_backends.hpp"
 
 namespace rabitqlib {
 namespace {

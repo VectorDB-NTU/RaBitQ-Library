@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/visited_set.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::symqg::detail {
 

@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "common.hpp"
+#include "estimator_backends.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
-#include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/query.hpp"

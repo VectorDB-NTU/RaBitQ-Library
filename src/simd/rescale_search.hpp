@@ -7,7 +7,7 @@
 #include <limits>
 #include <vector>
 
-#include "rabitqlib/core/detail/quantized_level.hpp"
+#include "../core/quantized_level.hpp"
 
 namespace rabitqlib::simd::detail {
 

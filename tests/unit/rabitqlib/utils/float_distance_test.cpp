@@ -5,9 +5,9 @@
 #include <cstddef>
 #include <vector>
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "space_backends.hpp"
 
 #if defined(__linux__)
 #include <sys/mman.h>

@@ -22,7 +22,8 @@ else()
             index/detail/candidate.hpp index/detail/exact_nn.hpp
             index/detail/parallel_for.hpp index/detail/visited_pool.hpp
             index/detail/visited_set_epoch.hpp index/hnsw/hnsw_quant.hpp
-            index/symqg/detail/pipnn.hpp)
+            index/detail/buffer.hpp index/detail/hnsw_dispatch.hpp
+            index/detail/parallel_exception.hpp index/symqg/detail)
         if(EXISTS "${rabitq_include}/rabitqlib/${path}")
             message(FATAL_ERROR "Private header installed: ${path}")
         endif()
@@ -58,9 +59,7 @@ target_link_libraries(index_header_boundary PRIVATE rabitqlib::index)
 foreach(header IN ITEMS
     core/encoder.hpp core/estimator.hpp core/query.hpp core/rotator.hpp
     fastscan/encoder.hpp fastscan/estimator.hpp fastscan/query.hpp
-    index/detail/buffer.hpp index/detail/visited_set.hpp
-    index/detail/visited_set_hash.hpp
-    index/symqg/detail/search_scratch.hpp
+    index/detail/visited_set.hpp index/detail/visited_set_hash.hpp
     third/Eigen/Core third/Eigen/Dense
     third/hnswlib/hnswlib.h)
     get_filename_component(directory "${header}" DIRECTORY)
@@ -87,20 +86,17 @@ foreach(header IN ITEMS index/ivf/ivf.hpp index/ivf/cluster.hpp index/hnsw/hnsw.
 endforeach()
 target_include_directories(index_api_header_boundary BEFORE PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/forbidden" "${CMAKE_CURRENT_BINARY_DIR}/index-api-forbidden")
-add_library(symqg_scratch_header_boundary OBJECT symqg_scratch_headers.cpp)
-target_link_libraries(symqg_scratch_header_boundary PRIVATE rabitqlib::index)
 
 # K-means, e-means and the training defaults are compiled in the library; their
 # headers keep only declarations.
 add_library(clustering_header_boundary OBJECT clustering_headers.cpp)
 target_link_libraries(clustering_header_boundary PRIVATE rabitqlib::index)
 foreach(header IN ITEMS
-    core/encoder.hpp core/rotator.hpp core/detail/simd/matrix_dispatch.hpp
+    core/encoder.hpp core/rotator.hpp
     fastscan/data_layout.hpp fastscan/encoder.hpp fastscan/estimator.hpp
     fastscan/fastscan.hpp fastscan/highacc_fastscan.hpp fastscan/pack_codes.hpp
     fastscan/query.hpp fastscan/detail/lut.hpp
-    index/detail/parallel_exception.hpp index/detail/visited_set.hpp
-    index/symqg/qg.hpp index/symqg/qg_builder.hpp index/symqg/detail/search_scratch.hpp
+    index/detail/visited_set.hpp index/symqg/qg.hpp index/symqg/qg_builder.hpp
     utils/input_checks.hpp utils/openmp.hpp utils/space.hpp utils/tools.hpp)
     get_filename_component(directory "${header}" DIRECTORY)
     file(MAKE_DIRECTORY

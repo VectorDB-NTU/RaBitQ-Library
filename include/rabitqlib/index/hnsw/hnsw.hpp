@@ -19,7 +19,7 @@
 
 #include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/types.hpp"   // IWYU pragma: export
-#include "rabitqlib/index/detail/hnsw_dispatch.hpp"
+#include "rabitqlib/index/detail/hnsw_search_layers.hpp"
 #include "rabitqlib/index/types.hpp"  // IWYU pragma: export
 
 namespace rabitqlib {

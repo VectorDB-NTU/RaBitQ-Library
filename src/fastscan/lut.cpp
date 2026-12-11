@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "rabitqlib/fastscan/detail/lut_prepare.hpp"
+#include "lut_prepare.hpp"
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
 #include "rabitqlib/utils/input_checks.hpp"

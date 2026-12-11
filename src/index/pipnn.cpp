@@ -15,16 +15,16 @@
 #include <utility>
 #include <vector>
 
+#include "../simd/matrix_dispatch.hpp"
+#include "parallel_exception.hpp"
 #include "parallel_for.hpp"
 #include "pipnn_internal.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/parallel_exception.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::symqg::detail {
 

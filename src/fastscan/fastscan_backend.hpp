@@ -1,8 +1,8 @@
 #pragma once
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
-#include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
-#include "rabitqlib/fastscan/detail/simd.hpp"
+#include "../simd/space_backends.hpp"
+#include "estimator_backends.hpp"
+#include "fastscan_simd.hpp"
 
 namespace rabitqlib::fastscan::detail {
 

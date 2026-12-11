@@ -1,6 +1,6 @@
 #include <cstddef>
 
-#include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
+#include "quantization_dispatch.hpp"
 #include "rescale_search.hpp"
 
 namespace rabitqlib::simd {

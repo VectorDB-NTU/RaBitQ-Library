@@ -8,7 +8,7 @@
 #include <array>
 #include <cstddef>
 
-#include "rabitqlib/core/detail/quantized_level.hpp"
+#include "quantized_level.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "scratch.hpp"

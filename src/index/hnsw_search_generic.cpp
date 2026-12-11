@@ -1,9 +1,9 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../simd/space_backends.hpp"
+#include "../simd/warmup_dispatch.hpp"
 #include "hnsw_search_impl.hpp"  // IWYU pragma: keep (backend template definitions)
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/warmup_dispatch.hpp"
 #include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/types.hpp"
 

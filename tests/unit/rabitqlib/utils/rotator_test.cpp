@@ -20,6 +20,7 @@
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/memory.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "rotator_backends.hpp"
 #include "rotator_traits.hpp"
 
 using namespace rabitqlib;

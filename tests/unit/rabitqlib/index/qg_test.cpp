@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "cosine.hpp"
+#include "estimator_backends.hpp"
 #include "exact_nn.hpp"
 #include "format2_file.hpp"
 #include "pipnn.hpp"
@@ -37,7 +38,6 @@
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/visited_set.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/symqg/qg_builder.hpp"
@@ -46,6 +46,7 @@
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib::symqg {

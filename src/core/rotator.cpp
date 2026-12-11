@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <vector>
 
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
+#include "../simd/matrix_dispatch.hpp"
 #include "rabitqlib/utils/tools.hpp"
 #include "random_matrix_internal.hpp"
 #include "rotator_traits.hpp"

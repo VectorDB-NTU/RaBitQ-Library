@@ -10,10 +10,10 @@
 #include <stdexcept>
 #include <vector>
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/warmup_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/warmup_space.hpp"
+#include "space_backends.hpp"
+#include "warmup_dispatch.hpp"
 
 using namespace rabitqlib;
 

@@ -10,6 +10,8 @@ add_test(NAME CoreHotpathEncoding COMMAND rabitq_core_hotpaths 64 32 1 2 1 encod
 add_test(NAME CoreHotpathL2 COMMAND rabitq_core_hotpaths 128 32 1 2 1 l2)
 if(RABITQ_BUILD_FASTSCAN)
     rabitq_hotpath_target(fastscan fastscan)
+    # The generic estimator it checks against is library-private since 0.10.
+    target_include_directories(rabitq_fastscan_hotpaths PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
     add_test(NAME FastScanHotpathStandard COMMAND rabitq_fastscan_hotpaths 128 2 1 standard)
     add_test(NAME FastScanHotpathHacc COMMAND rabitq_fastscan_hotpaths 128 2 1 hacc)
 endif()

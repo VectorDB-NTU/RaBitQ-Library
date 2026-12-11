@@ -20,9 +20,9 @@
 #include <utility>
 #include <vector>
 
+#include "../simd/matrix_dispatch.hpp"
 #include "kmeans_internal.hpp"
 #include "rabitqlib/clustering/detail/kmeans.hpp"
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/openmp.hpp"
 #include "rabitqlib/utils/space.hpp"

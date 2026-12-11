@@ -5,7 +5,7 @@
 // baseline x86-64 (SSE2, no FMA), written as an exact hexadecimal floating-point
 // literal.
 
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
+#include "fast_scale_table.hpp"
 
 #include <array>
 #include <cstddef>

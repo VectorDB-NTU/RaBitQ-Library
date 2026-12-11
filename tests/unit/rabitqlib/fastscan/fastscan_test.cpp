@@ -11,11 +11,12 @@
 #include <stdexcept>
 #include <vector>
 
+#include "estimator_backends.hpp"
+#include "fastscan_simd.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
 #include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
 #include "rabitqlib/fastscan/detail/lut.hpp"
-#include "rabitqlib/fastscan/detail/simd.hpp"
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"

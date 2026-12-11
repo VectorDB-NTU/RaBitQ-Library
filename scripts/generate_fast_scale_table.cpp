@@ -37,7 +37,7 @@
 #include <thread>
 #include <vector>
 
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
+#include "../src/core/fast_scale_table.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 
 #if !defined(__GLIBCXX__)
@@ -82,7 +82,7 @@ int main() {
         "floating-point\n"
         "// literal.\n"
         "\n"
-        "#include \"rabitqlib/core/detail/fast_scale_table.hpp\"\n"
+        "#include \"fast_scale_table.hpp\"\n"
         "\n"
         "#include <array>\n"
         "#include <cstddef>\n"

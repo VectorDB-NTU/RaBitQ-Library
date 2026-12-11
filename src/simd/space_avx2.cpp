@@ -8,7 +8,7 @@
 #include <type_traits>
 
 #include "packed_tail_avx2.hpp"
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
+#include "space_backends.hpp"
 #include "space_float_kernels.hpp"
 
 namespace rabitqlib::simd {

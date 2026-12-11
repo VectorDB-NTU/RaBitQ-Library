@@ -119,8 +119,7 @@ Include the types you use explicitly:
 | --- | --- |
 | `RotatorType`, `quant::RabitqConfig`, scalar quantizer choices | `core/types.hpp` |
 | `ivf::InitializerType` | `index/ivf/types.hpp` |
-| SymphonyQG query and buffer helpers | `fastscan/query.hpp`, `index/detail/buffer.hpp`, `index/detail/visited_set.hpp` |
-| Internal `SearchScratch` | `index/symqg/detail/search_scratch.hpp` |
+| SymphonyQG query helpers | `fastscan/query.hpp` |
 
 Explicit includes of `core/rotator.hpp` and `core/encoder.hpp` still expose their
 associated types. HNSW-RaBitQ backend
@@ -147,12 +146,13 @@ Internal headers have explicit ownership:
 | --- | --- |
 | Quantization implementation | `core/detail/` |
 | Eigen aliases used by numerical implementations | `core/detail/eigen.hpp` |
-| Core SIMD declarations | `core/detail/simd/` |
-| FastScan SIMD declarations and the `Lut` class declaration | `fastscan/detail/` |
+| Core dispatchers behind public headers | `core/detail/simd/` |
+| FastScan estimator dispatchers and the `Lut` class declaration | `fastscan/detail/` |
+| Per-ISA declarations and the other dispatchers (private since 0.10) | `src/simd/`, `src/fastscan/` and `src/index/` |
 | FastScan LUT, query and code-packing implementations (compiled since 0.10) | `src/fastscan/` |
 | FastScan batch-encoder adapter (private since 0.10) | `src/fastscan/encoder_internal.hpp` |
-| HNSW-RaBitQ dispatch, search buffers and visited sets | `index/detail/` |
-| IVF initializers, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and shared scheduling (private since 0.10) | `src/index/` |
+| Visited sets and the HNSW-RaBitQ traversal function type | `index/detail/` |
+| IVF initializers, PiPNN, `exact_nn`, the HNSW query cache, search buffers, the SymphonyQG search scratch, the visited-set pool and shared scheduling (private since 0.10) | `src/index/` |
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |
 | QG batch correction shared by the FastScan backends (private since 0.10) | `src/fastscan/qg_estimator.hpp` |
@@ -204,7 +204,7 @@ includes only `clustering/parameters.hpp`: include the headers whose declaration
 <a id="headers-no-longer-installed"></a>
 
 0.10 also stops installing the headers that no installed header needs. The library still
-compiles them, from `src/index/`:
+compiles them, from `src/`:
 
 - `index/ivf/initializer.hpp` (`ivf::Initializer`, `FlatInitializer`, `FlatRaBitQInitializer`,
   `HNSWInitializer`, `resolve_initializer_type`) and `index/ivf/detail/hnsw_sidecar.hpp`.
@@ -213,16 +213,34 @@ compiles them, from `src/index/`:
 - `index/detail/exact_nn.hpp`, `parallel_for.hpp` (`index_detail::parallel_for`),
   `candidate.hpp`, `visited_pool.hpp` (`VisitedSetPool`) and `visited_set_epoch.hpp`
   (`EpochBasedVisitedSet`). `index/detail/visited_set.hpp` no longer includes the latter.
-- `index/symqg/detail/pipnn.hpp`.
+- `index/symqg/detail/pipnn.hpp` and `search_scratch.hpp` (`SearchScratch`,
+  `SearchScratchView`), `index/detail/buffer.hpp` (`buffer::SearchBuffer`), and
+  `parallel_exception.hpp` (`index_detail::ParallelException`). Installed headers only
+  forward-declare `SearchBuffer` and `SearchScratchView`, so programs can no longer call
+  `QuantizedGraph::search_with_scratch` and `symqg::detail::search_with_workspace`; call
+  `SymqgIndex::search`.
+- `index/detail/hnsw_dispatch.hpp` (`hnsw::detail::search_knn_sorted` and its per-ISA
+  variants). `hnsw::detail::SearchLayersFn` is now in `index/detail/hnsw_search_layers.hpp`.
+- `core/detail/simd/matrix_dispatch.hpp`, `quantization_dispatch.hpp` and
+  `warmup_dispatch.hpp`, `core/detail/quantized_level.hpp` and
+  `core/detail/fast_scale_table.hpp`.
+- `fastscan/detail/lut_prepare.hpp` and `fastscan/detail/simd.hpp` (the per-ISA FastScan
+  kernels).
 - The vendored hnswlib (`third/hnswlib/`). Index installations carry its license as
   `share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
   `add_subdirectory` and FetchContent builds still see it in the source tree.
 
-These served the library's own IVF routing, graph construction and scheduling and have no
-replacements. Use the IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG classes instead, or keep a
-copy of what you need (for hnswlib, the upstream project). Index behavior and file formats
-are unchanged; scheduling behavior is unchanged, and custom thread-pool and SIMD
-registration remain unsupported.
+These headers served the library's own encoding, IVF routing, search, graph construction
+and scheduling and have no replacements. Use the IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG
+classes instead, or keep a copy of what you need (for hnswlib, the upstream project). Index
+behavior and file formats are unchanged; scheduling behavior is unchanged, and custom
+thread-pool and SIMD registration remain unsupported.
+
+The dispatch headers that remain, `core/detail/simd/{space,rotator,pack_excode}_dispatch.hpp`
+and `fastscan/detail/estimator_dispatch.hpp`, no longer declare the per-ISA variants
+(`*_generic`, `*_avx2`, `*_avx512`, `*_neon`), except `simd::unpacking_excode_generic`. Call
+the functions that select a backend at run time: for example, `Rotator<float>::rotate`
+instead of `simd::fht_rotate_avx2`.
 
 ## Unified index counts
 

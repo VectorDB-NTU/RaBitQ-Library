@@ -12,9 +12,9 @@
 #include <utility>
 #include <vector>
 
+#include "fast_scale_table.hpp"
 #include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/data_layout.hpp"
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/estimator.hpp"

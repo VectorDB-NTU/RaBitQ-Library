@@ -1,4 +1,4 @@
-#include "rabitqlib/fastscan/detail/lut_prepare.hpp"
+#include "lut_prepare.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,13 +12,13 @@
 #include <stdexcept>
 #include <vector>
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
+#include "fastscan_simd.hpp"
 #include "rabitqlib/fastscan/detail/lut.hpp"
-#include "rabitqlib/fastscan/detail/simd.hpp"
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "space_backends.hpp"
 
 namespace rabitqlib::fastscan {
 namespace {
