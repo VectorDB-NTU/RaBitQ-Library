@@ -27,6 +27,7 @@
 #include "format2.hpp"
 #include "ivf_initializer.hpp"
 #include "ivf_search.hpp"
+#include "parallel_exception.hpp"
 #include "parallel_for.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
@@ -40,8 +41,6 @@
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/parallel_exception.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/ivf/cluster.hpp"
 #include "rabitqlib/index/training.hpp"
@@ -51,6 +50,7 @@
 #include "rabitqlib/utils/path.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::ivf {
 

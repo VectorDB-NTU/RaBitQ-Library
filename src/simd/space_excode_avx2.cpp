@@ -4,8 +4,8 @@
 #include <cstring>
 
 #include "packed_tail_avx2.hpp"
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
 #include "rabitqlib/utils/bitops.hpp"
+#include "space_backends.hpp"
 
 namespace rabitqlib::simd::excode_ipimpl {
 

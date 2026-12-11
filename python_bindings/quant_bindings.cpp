@@ -27,11 +27,11 @@
 #include <utility>
 #include <vector>
 
+#include "../src/core/fast_scale_table.hpp"
 #include "../src/core/rotator_traits.hpp"
 #include "../src/index/parallel_for.hpp"
 #include "bindings_common.hpp"
 #include "rabitqlib/core/api.hpp"
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/pack_excode.hpp"

@@ -12,15 +12,15 @@
 #include <utility>
 #include <vector>
 
+#include "../index/parallel_exception.hpp"
+#include "../index/search_scratch.hpp"
 #include "qg_assigner_internal.hpp"
 #include "rabitqlib/clustering/detail/centroid_graph_cache.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/parallel_exception.hpp"
 #include "rabitqlib/index/detail/visited_set.hpp"
-#include "rabitqlib/index/symqg/detail/search_scratch.hpp"
 #include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/types.hpp"

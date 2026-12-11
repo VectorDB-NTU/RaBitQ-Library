@@ -5,15 +5,18 @@
 
 #include "dispatch_resolver.hpp"
 #include "fht_block_scratch.hpp"
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
+#include "matrix_dispatch.hpp"
+#include "pack_excode_backends.hpp"
+#include "quantization_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/pack_excode_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
 #include "rabitqlib/core/detail/simd/space_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/warmup_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/warmup_space.hpp"
+#include "rotator_backends.hpp"
+#include "space_backends.hpp"
+#include "warmup_dispatch.hpp"
 
 namespace rabitqlib::simd {
 

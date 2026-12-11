@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <vector>
 
-#include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::ivf::detail {
 void insert_candidates(

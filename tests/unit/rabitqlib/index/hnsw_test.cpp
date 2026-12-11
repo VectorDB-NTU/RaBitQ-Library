@@ -26,13 +26,12 @@
 #include "blob.hpp"
 #include "cosine.hpp"
 #include "format2_file.hpp"
+#include "hnsw_dispatch.hpp"
 #include "hnsw_quant.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/hnsw_dispatch.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -40,6 +39,7 @@
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib::hnsw {

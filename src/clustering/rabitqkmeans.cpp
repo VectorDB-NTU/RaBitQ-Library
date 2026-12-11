@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "../index/parallel_exception.hpp"
 #include "lloyd_kmeans_internal.hpp"  // IWYU pragma: keep (explicit instantiation)
 #include "rabitqkmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
@@ -18,7 +19,6 @@
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/parallel_exception.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/openmp.hpp"
 #include "rabitqlib/utils/space.hpp"

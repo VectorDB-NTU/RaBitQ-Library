@@ -10,11 +10,11 @@
 #include <type_traits>
 #include <vector>
 
+#include "../simd/quantization_dispatch.hpp"
 #include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/detail/random_matrix.hpp"
-#include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/core/types.hpp"

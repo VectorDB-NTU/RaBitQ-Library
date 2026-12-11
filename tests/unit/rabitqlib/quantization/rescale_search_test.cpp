@@ -9,9 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include "quantization_dispatch.hpp"
 #include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
-#include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 
 namespace rabitqlib::quant {

@@ -27,6 +27,7 @@
 #include "cosine.hpp"
 #include "file_replacement.hpp"
 #include "format2.hpp"
+#include "hnsw_dispatch.hpp"
 #include "hnsw_quant.hpp"
 #include "parallel_for.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
@@ -37,8 +38,7 @@
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/core/query.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/hnsw_dispatch.hpp"
+#include "rabitqlib/index/detail/hnsw_search_layers.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -46,6 +46,7 @@
 #include "rabitqlib/utils/path.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 #include "visited_pool.hpp"
 
 namespace rabitqlib::hnsw {

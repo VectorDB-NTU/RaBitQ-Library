@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <limits>
 
-#include "rabitqlib/core/detail/simd/quantization_dispatch.hpp"
+#include "quantization_dispatch.hpp"
 #include "rabitqlib/utils/bitops.hpp"
 #include "rescale_search.hpp"
 

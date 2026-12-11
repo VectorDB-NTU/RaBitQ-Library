@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "rabitqlib/core/detail/simd/pack_excode_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "space_backends.hpp"
 
 TEST(ExcodeIpTest, BackendsMatchScalarAcrossWidthsAndBlockBoundaries) {
     using namespace rabitqlib;

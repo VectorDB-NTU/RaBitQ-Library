@@ -16,12 +16,12 @@
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/visited_set.hpp"
 #include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib {
 namespace {

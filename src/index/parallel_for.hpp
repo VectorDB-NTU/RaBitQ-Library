@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-#include "rabitqlib/index/detail/parallel_exception.hpp"
+#include "parallel_exception.hpp"
 #include "rabitqlib/utils/openmp.hpp"
 #include "rabitqlib/utils/tools.hpp"
 

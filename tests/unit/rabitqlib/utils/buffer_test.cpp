@@ -1,5 +1,3 @@
-#include "rabitqlib/index/detail/buffer.hpp"
-
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -7,6 +5,7 @@
 #include <stdexcept>
 
 #include "rabitqlib/index/types.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::buffer {
 namespace {

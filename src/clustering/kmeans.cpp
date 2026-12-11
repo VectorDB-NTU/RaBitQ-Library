@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
+#include "../index/parallel_exception.hpp"
+#include "../simd/matrix_dispatch.hpp"
 #include "kmeans_internal.hpp"
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/detail/parallel_exception.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/input_checks.hpp"

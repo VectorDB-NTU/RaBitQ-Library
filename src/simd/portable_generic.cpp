@@ -8,11 +8,12 @@
 
 #include "fht_block_kernels.hpp"
 #include "fht_block_scratch.hpp"
+#include "pack_excode_backends.hpp"
 #include "rabitqlib/core/detail/simd/pack_excode_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
-#include "rabitqlib/core/detail/simd/warmup_dispatch.hpp"
 #include "rabitqlib/utils/bitops.hpp"
+#include "rotator_backends.hpp"
+#include "space_backends.hpp"
+#include "warmup_dispatch.hpp"
 
 namespace rabitqlib::simd {
 namespace {

@@ -1,4 +1,4 @@
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
+#include "matrix_dispatch.hpp"
 
 #include <gtest/gtest.h>
 

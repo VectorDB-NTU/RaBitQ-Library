@@ -14,7 +14,11 @@ if(INTEGRATION STREQUAL "PACKAGE")
         PATHS "${CMAKE_PREFIX_PATH}/include" NO_DEFAULT_PATH REQUIRED)
     set(forbidden_paths defines.hpp core/pack_codes.hpp quantization simd index clustering third/hnswlib utils/rotator.hpp
         utils/buffer.hpp utils/hashset.hpp utils/visited_pool.hpp utils/visited_set.hpp
-        utils/visited_set_epoch.hpp utils/visited_set_hash.hpp)
+        utils/visited_set_epoch.hpp utils/visited_set_hash.hpp
+        core/detail/fast_scale_table.hpp core/detail/quantized_level.hpp
+        core/detail/simd/matrix_dispatch.hpp core/detail/simd/quantization_dispatch.hpp
+        core/detail/simd/warmup_dispatch.hpp
+        fastscan/detail/lut_prepare.hpp fastscan/detail/simd.hpp)
     if(RABITQ_COMPONENT STREQUAL "core")
         list(APPEND forbidden_paths fastscan)
     endif()
