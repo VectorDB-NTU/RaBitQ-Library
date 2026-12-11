@@ -626,9 +626,9 @@ TEST(HistoricalPersistenceTest, RejectsMalformedEarlierHnswFilesWithoutChangingT
     fs::remove(path);
 }
 
-// Labels can differ from internal slots in files of every release: a multi-threaded
-// first add, or construct, takes slots in thread order. No frozen fixture has such
-// labels, so this reverses them in a copy of a v0.8.3 file, whose header gives the
+// Releases up to 0.9 saved files in which points are not in the slots of their labels: a
+// multi-threaded first add, or construct, took slots in thread order. No frozen fixture has
+// such labels, so this reverses them in a copy of a v0.8.3 file, whose header gives the
 // record layout.
 TEST(HistoricalPersistenceTest, HnswIndexLooksClustersUpByLabelInEarlierLayouts) {
     namespace fs = std::filesystem;
@@ -713,6 +713,14 @@ TEST(HistoricalPersistenceTest, HnswIndexLooksClustersUpByLabelInEarlierLayouts)
 
     const Id removed[] = {129};
     EXPECT_EQ(index.remove(removed, 1), 0U);
+
+    // Slot 129 has label 0 now, so slot 0 cannot have it too.
+    file.open(path, std::ios::binary | std::ios::in | std::ios::out);
+    file.seekp(static_cast<std::streamoff>(records + label_offset));
+    const PID repeated = 0;
+    file.write(reinterpret_cast<const char*>(&repeated), sizeof(repeated));
+    file.close();
+    EXPECT_THROW(static_cast<void>(HnswIndex::load(path.string().c_str())), FormatError);
     fs::remove(path);
 }
 

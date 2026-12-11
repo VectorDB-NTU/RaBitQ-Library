@@ -379,9 +379,9 @@ def test_untrained_hnsw_file_from_v072_loads_and_trains(tmp_path):
 
 
 def test_hnsw_cluster_id_of_follows_labels_that_differ_from_slots(tmp_path):
-    # Labels can differ from internal slots in files of every release: a
-    # multi-threaded first add, or construct, takes slots in thread order. No frozen
-    # fixture has such labels, so reverse them in a copy of a v0.8.3 file, whose
+    # Releases up to 0.9 saved files in which points are not in the slots of their
+    # labels: a multi-threaded first add, or construct, took slots in thread order. No
+    # frozen fixture has such labels, so reverse them in a copy of a v0.8.3 file, whose
     # header gives the record layout.
     source = FIXTURES / "v0.8.3" / "hnsw1_l2.index"
     data = bytearray(source.read_bytes())

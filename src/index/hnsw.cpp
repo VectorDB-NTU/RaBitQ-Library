@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -19,7 +18,6 @@
 #include <queue>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -193,7 +191,7 @@ void HierarchicalNSW::write_file(const char* filename) const {
         throw std::runtime_error("HNSW cannot open index file for writing");
     }
     output.exceptions(std::ios::failbit | std::ios::badbit);
-    const size_t element_count = num_stored_points_.load();
+    const size_t element_count = num_stored_points_;
 
     f2::Header header;
     header.index_kind = f2::IndexKind::Hnsw;
@@ -305,9 +303,7 @@ void HierarchicalNSW::load(const char* filename) {
     using std::swap;
     swap(construction_data_, loaded.construction_data_);
     swap(max_elements_, loaded.max_elements_);
-    const size_t old_count = num_stored_points_.load();
-    num_stored_points_ = loaded.num_stored_points_.load();
-    loaded.num_stored_points_ = old_count;
+    swap(num_stored_points_, loaded.num_stored_points_);
     swap(num_removed_, loaded.num_removed_);
     swap(level0_record_bytes_, loaded.level0_record_bytes_);
     swap(upper_layer_links_bytes_, loaded.upper_layer_links_bytes_);
@@ -335,7 +331,6 @@ void HierarchicalNSW::load(const char* filename) {
     swap(dim_, loaded.dim_);
     swap(padded_dim_, loaded.padded_dim_);
     swap(centroids_memory_, loaded.centroids_memory_);
-    label_lookup_.swap(loaded.label_lookup_);
     swap(visited_set_pool_, loaded.visited_set_pool_);
     swap(ip_func_, loaded.ip_func_);
     swap(rotator_, loaded.rotator_);
@@ -484,6 +479,7 @@ void HierarchicalNSW::read_legacy(std::ifstream& input) {
         }
     }
     validate_graph();
+    move_points_to_labels();
 
     if (rotator_bytes > remaining) {
         invalid_file();
@@ -619,6 +615,7 @@ void HierarchicalNSW::read_format2(std::istream& input) {
     }
     num_stored_points_ = element_count;
     validate_graph();
+    move_points_to_labels();
     read_only_ = reader.read_only();
 }
 
@@ -642,11 +639,9 @@ void HierarchicalNSW::validate_graph() {
     for (size_t i = 0; i < element_count; ++i) {
         const char* row = data_level0_memory_.get() + i * level0_record_bytes_;
         PID cluster_id = 0;
-        PID label = 0;
         uint16_t level0_degree = 0;
         std::memcpy(&level0_degree, row, sizeof(level0_degree));
         std::memcpy(&cluster_id, row + level0_links_bytes_, sizeof(cluster_id));
-        std::memcpy(&label, row + label_offset_, sizeof(label));
         if ((cluster_id & ~kRemovedMask) >= num_clusters_ ||
             level0_degree > base_layer_max_degree_) {
             invalid();
@@ -658,9 +653,6 @@ void HierarchicalNSW::validate_graph() {
             if (neighbor >= element_count) {
                 invalid();
             }
-        }
-        if (!label_lookup_.emplace(label, static_cast<PID>(i)).second) {
-            invalid();
         }
         for (int level = 0; level < element_levels_[i]; ++level) {
             const char* link = link_lists_[i].get() + level * upper_layer_links_bytes_;
@@ -699,6 +691,61 @@ void HierarchicalNSW::validate_graph() {
     }
     if (element_count != 0 && element_levels_[entry_point_id_] != max_level_) {
         invalid();
+    }
+}
+
+// Files from releases up to 0.9 can hold points in slots that differ from their labels: a
+// multi-threaded first add took slots in thread order.
+void HierarchicalNSW::move_points_to_labels() {
+    const auto element_count = static_cast<PID>(num_stored_points_);
+    PID first_moved = 0;
+    while (first_moved < element_count && external_label(first_moved) == first_moved) {
+        ++first_moved;
+    }
+    if (first_moved == element_count) {
+        return;
+    }
+
+    // The swaps below end only if the labels are a permutation of the slots.
+    std::vector<PID> labels(element_count);
+    std::vector<bool> seen(element_count);
+    for (PID i = 0; i < element_count; ++i) {
+        const PID label = external_label(i);
+        if (label >= element_count || seen[label]) {
+            throw FormatError("HNSW index file is invalid or truncated");
+        }
+        seen[label] = true;
+        labels[i] = label;
+    }
+
+    // Links beyond a list's count hold stale IDs, so only the counted ones change.
+    const auto relabel = [&labels](PID* links) {
+        PID* neighbors = links + 1;
+        const size_t degree = link_count(links);
+        for (size_t edge = 0; edge < degree; ++edge) {
+            neighbors[edge] = labels[neighbors[edge]];
+        }
+    };
+    for (PID i = 0; i < element_count; ++i) {
+        relabel(level0_links(i));
+        for (int level = 1; level <= element_levels_[i]; ++level) {
+            relabel(upper_layer_links(i, level));
+        }
+    }
+    entry_point_id_ = labels[entry_point_id_];
+
+    // Every swap puts the point in slot i into the slot of its label.
+    for (PID i = first_moved; i < element_count; ++i) {
+        for (PID label = external_label(i); label != i; label = external_label(i)) {
+            char* record = data_level0_memory_.get() + (i * level0_record_bytes_);
+            std::swap_ranges(
+                record,
+                record + level0_record_bytes_,
+                data_level0_memory_.get() + (label * level0_record_bytes_)
+            );
+            std::swap(link_lists_[i], link_lists_[label]);
+            std::swap(element_levels_[i], element_levels_[label]);
+        }
     }
 }
 
@@ -779,6 +826,8 @@ void HierarchicalNSW::link_exact(
         }
 
         construction_data_ = data;
+        link_lists_.resize(num_points);
+        num_stored_points_ = num_points;
         index_detail::parallel_for(
             0, num_points, num_threads, [&](size_t index, size_t /*thread*/) {
                 add_point(index, cluster_ids[index], config);
@@ -787,11 +836,10 @@ void HierarchicalNSW::link_exact(
     } catch (...) {
         // parallel_for joins every worker before propagating an exception.
         // Discard the partial graph, retaining capacity, rotation and centroids.
-        std::fill_n(element_levels_.begin(), num_stored_points_.load(), 0);
+        std::fill_n(element_levels_.begin(), num_points, 0);
         link_lists_.clear();
         num_stored_points_ = 0;
         num_removed_ = 0;
-        label_lookup_.clear();
         entry_point_id_ = kPidMax;
         max_level_ = -1;
         construction_data_ = nullptr;
@@ -973,22 +1021,10 @@ maxheap<std::pair<float, PID>> HierarchicalNSW::search_layer(
 }
 
 void HierarchicalNSW::add_point(
-    PID label, PID cluster_id, const quant::RabitqConfig& config
+    PID new_node_id, PID cluster_id, const quant::RabitqConfig& config
 ) {
     const int node_level =
-        point_level(seed_.value_or(kSeedlessLevelSeed), level_multiplier_, label);
-    PID new_node_id = 0;
-    {
-        // construct passes distinct labels below its validated capacity.
-        std::unique_lock<std::mutex> label_lookup_lock(label_lookup_lock_);
-        assert(label_lookup_.find(label) == label_lookup_.end());
-        assert(num_stored_points_ < max_elements_);
-
-        new_node_id = num_stored_points_;
-        link_lists_.emplace_back();
-        ++num_stored_points_;
-        label_lookup_[label] = new_node_id;
-    }
+        point_level(seed_.value_or(kSeedlessLevelSeed), level_multiplier_, new_node_id);
 
     // Insertion lock protocol, shared with add_point_quant and documented in
     // docs/development.md ("HNSW insertion locks"):
@@ -1021,12 +1057,12 @@ void HierarchicalNSW::add_point(
     );
 
     // Initialisation of label and cluster id
-    set_external_label(new_node_id, label);
+    set_external_label(new_node_id, new_node_id);
     set_raw_cluster_id(new_node_id, cluster_id);
 
     // Quantize raw data and initialize quantized data
     std::vector<float> rotated_data(padded_dim_);
-    rotator_->rotate(construction_data_ + (label * dim_), rotated_data.data());
+    rotator_->rotate(construction_data_ + (new_node_id * dim_), rotated_data.data());
     quant::quantize_split_single(
         rotated_data.data(),
         reinterpret_cast<float*>(centroids_memory_.get()) + (cluster_id * padded_dim_),
@@ -1057,9 +1093,7 @@ void HierarchicalNSW::add_point(
         };
         const auto prefetch = [this](PID id) {
             memory::mem_prefetch_l1(
-                reinterpret_cast<const char*>(
-                    construction_data_ + (external_label(id) * dim_)
-                ),
+                reinterpret_cast<const char*>(construction_data_ + (id * dim_)),
                 padded_dim_ / 16
             );
         };
@@ -1350,7 +1384,7 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
     }
     // No candidate pool can hold more distinct points than are stored, so a huge
     // ef_search must not turn into a huge allocation.
-    ef_search = std::min(ef_search, num_stored_points_.load());
+    ef_search = std::min(ef_search, num_stored_points_);
 
     SplitSingleQuery<float> query_wrapper(
         rotated_query, padded_dim_, ex_bits_, query_config_, metric_type_
@@ -1387,7 +1421,7 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
     auto visited = visited_set_pool_->acquire();
     // Keep the ef_search best estimates in a bounded sorted buffer.
     buffer::SearchBuffer<float> search_pool(
-        std::min(std::max(ef_search, k), num_stored_points_.load())
+        std::min(std::max(ef_search, k), num_stored_points_)
     );
     std::vector<AnnCandidate<float>> nearest(k);
     const size_t num_results = search_layers(
@@ -1403,10 +1437,10 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
 
     result.reserve(num_results);
     for (size_t i = 0; i < num_results; ++i) {
-        result.emplace_back(nearest[i].distance, external_label(nearest[i].id));
+        result.emplace_back(nearest[i].distance, nearest[i].id);
     }
     // Candidate selection uses distance only. Preserve that selection, then match
-    // the former heap's (distance, external label) ordering within each tie group.
+    // the former heap's (distance, label) ordering within each tie group.
     for (auto first = result.begin(); first != result.end();) {
         auto last = first + 1;
         while (last != result.end() && last->first == first->first) {
@@ -1431,22 +1465,16 @@ size_t HierarchicalNSW::remove(const PID* labels, size_t num_points) {
         throw std::invalid_argument("HNSW remove labels must not be null");
     }
 
-    // Resolve every label before marking any point, so an unknown label removes
-    // nothing.
-    std::vector<PID> internal_ids(num_points);
-    {
-        std::unique_lock<std::mutex> label_lookup_lock(label_lookup_lock_);
-        for (size_t i = 0; i < num_points; ++i) {
-            const auto found = label_lookup_.find(labels[i]);
-            if (found == label_lookup_.end()) {
-                throw std::invalid_argument("HNSW remove label is not in the index");
-            }
-            internal_ids[i] = found->second;
+    // Check every label before marking any point, so an unknown label removes nothing.
+    for (size_t i = 0; i < num_points; ++i) {
+        if (labels[i] >= num_stored_points_) {
+            throw std::invalid_argument("HNSW remove label is not in the index");
         }
     }
 
     size_t removed = 0;
-    for (const PID internal_id : internal_ids) {
+    for (size_t i = 0; i < num_points; ++i) {
+        const PID internal_id = labels[i];
         if (!is_removed(internal_id)) {
             const PID marked = raw_cluster_id(internal_id) | kRemovedMask;
             set_raw_cluster_id(internal_id, marked);
@@ -1457,20 +1485,16 @@ size_t HierarchicalNSW::remove(const PID* labels, size_t num_points) {
     return removed;
 }
 
-// Labels can differ from slots (a parallel first add takes slots in thread order), so
-// the lookup goes through label_lookup_. Const calls may run concurrently and changes
-// need exclusive access, so the read takes no lock.
 PID HierarchicalNSW::cluster_id_of(PID label) const {
     if (data_level0_memory_ == nullptr) {
         throw std::logic_error(
             "HNSW index must be constructed or loaded before cluster lookup"
         );
     }
-    const auto found = label_lookup_.find(label);
-    if (found == label_lookup_.end()) {
+    if (label >= num_stored_points_) {
         throw std::invalid_argument("HNSW label is not in the index");
     }
-    return stored_cluster_id(found->second);
+    return stored_cluster_id(label);
 }
 
 // Code per dimension is (sign << ex_bits) + ex, up to nine bits, scaled by
@@ -1679,7 +1703,7 @@ void HierarchicalNSW::resize(size_t new_max_elements) {
     links.reserve(new_max_elements);
 
     std::vector<int> levels(new_max_elements);
-    std::copy_n(element_levels_.begin(), num_stored_points_.load(), levels.begin());
+    std::copy_n(element_levels_.begin(), num_stored_points_, levels.begin());
     std::vector<std::mutex> locks(new_max_elements);
     auto pool = std::make_unique<VisitedSetPool>(1, new_max_elements);
 
@@ -1803,55 +1827,34 @@ std::vector<PID> HierarchicalNSW::add(
 
     // Prepare every code before publishing the slots. If quantization or worker
     // creation fails, the graph and point count are unchanged.
-    {
-        std::unique_lock<std::mutex> label_lookup_lock(label_lookup_lock_);
-        if (num_stored_points_ + num_points > max_elements_) {
-            throw std::runtime_error("HNSW add exceeds the remaining capacity");
-        }
-        const auto first = static_cast<PID>(num_stored_points_.load());
-        index_detail::parallel_for(0, num_points, num_threads, [&](size_t i, size_t) {
-            const auto id = static_cast<PID>(first + i);
-            labels[i] = id;
-            std::memset(
-                data_level0_memory_.get() + (id * level0_record_bytes_),
-                0,
-                level0_record_bytes_
-            );
-            set_external_label(id, id);
-            set_raw_cluster_id(id, assigned[i]);
-            std::vector<float> rotated_data(padded_dim_);
-            rotator_->rotate(data + (i * dim_), rotated_data.data());
-            quant::quantize_split_single(
-                rotated_data.data(),
-                reinterpret_cast<float*>(centroids_memory_.get()) +
-                    (assigned[i] * padded_dim_),
-                padded_dim_,
-                ex_bits_,
-                bin_data(id),
-                ex_data(id),
-                metric_type_,
-                config
-            );
-        });
-        size_t registered = 0;
-        try {
-            for (; registered < num_points; ++registered) {
-                label_lookup_[labels[registered]] = labels[registered];
-            }
-        } catch (...) {
-            for (size_t i = 0; i < registered; ++i) {
-                label_lookup_.erase(labels[i]);
-            }
-            throw;
-        }
-        // Unstarted inserts are valid level-0 nodes with owned codes. Their
-        // upper-layer lists remain under RAII until an insert takes ownership.
-        link_lists_.resize(num_stored_points_ + num_points);
-        for (size_t i = 0; i < num_points; ++i) {
-            element_levels_[labels[i]] = 0;
-        }
-        num_stored_points_ += num_points;
+    index_detail::parallel_for(0, num_points, num_threads, [&](size_t i, size_t) {
+        const auto id = static_cast<PID>(first_label + i);
+        labels[i] = id;
+        std::memset(
+            data_level0_memory_.get() + (id * level0_record_bytes_), 0, level0_record_bytes_
+        );
+        set_external_label(id, id);
+        set_raw_cluster_id(id, assigned[i]);
+        std::vector<float> rotated_data(padded_dim_);
+        rotator_->rotate(data + (i * dim_), rotated_data.data());
+        quant::quantize_split_single(
+            rotated_data.data(),
+            reinterpret_cast<float*>(centroids_memory_.get()) + (assigned[i] * padded_dim_),
+            padded_dim_,
+            ex_bits_,
+            bin_data(id),
+            ex_data(id),
+            metric_type_,
+            config
+        );
+    });
+    // Unstarted inserts are valid level-0 nodes with owned codes. Their
+    // upper-layer lists remain under RAII until an insert takes ownership.
+    link_lists_.resize(num_stored_points_ + num_points);
+    for (size_t i = 0; i < num_points; ++i) {
+        element_levels_[labels[i]] = 0;
     }
+    num_stored_points_ += num_points;
 
     index_detail::parallel_for(0, num_points, num_workers, [&](size_t i, size_t thread) {
         add_point_quant(labels[i], levels[i], link_lists[i], queries[thread]);
