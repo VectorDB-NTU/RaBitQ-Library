@@ -422,8 +422,8 @@ std::pair<size_t, double> LloydKMeans<Parameters, Assignment>::consolidate_centr
             state.centroids.data() + cluster * d, previous_centroids.data() + cluster * d, d
         );
     };
-    double shift = 0;
-#pragma omp parallel for num_threads(num_workers) reduction(+ : shift)
+    std::vector<double> cluster_shifts(k, 0.0);
+#pragma omp parallel for num_threads(num_workers)
     for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(k); ++index) {
         const size_t cluster = static_cast<size_t>(index);
         const double scale = cluster_sizes[cluster] == 0
@@ -438,9 +438,12 @@ std::pair<size_t, double> LloydKMeans<Parameters, Assignment>::consolidate_centr
         }
         // Empty centroids contribute only after their replacement is known.
         if (cluster_sizes[cluster] != 0) {
-            shift += cluster_shift(cluster);
+            cluster_shifts[cluster] = cluster_shift(cluster);
         }
     }
+    // Sum in cluster order: an OpenMP reduction combines the workers' sums in an
+    // unspecified order, so its result could vary between runs.
+    double shift = std::accumulate(cluster_shifts.begin(), cluster_shifts.end(), 0.0);
 
     const size_t nsplit = static_cast<size_t>(
         std::count(cluster_sizes.begin(), cluster_sizes.end(), size_t{0})
