@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 #include "lloyd_kmeans_internal.hpp"  // IWYU pragma: keep (members for this policy)
@@ -107,6 +108,51 @@ TEST(CentroidUpdateTest, ShiftIncludesNormalizedAndRefilledCentroids) {
                 ASSERT_EQ(model.iteration_stats.size(), 1U);
                 EXPECT_EQ(model.iteration_stats.front().nsplit, empty);
                 EXPECT_NEAR(model.iteration_stats.front().shift, expected, 1e-12);
+            }
+        }
+    }
+}
+
+TEST(CentroidUpdateTest, ShiftDoesNotDependOnThreadsOrRuns) {
+    constexpr size_t kDim = 64, kClusters = 61, kPoints = 4 * kClusters;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kPoints * kDim);
+    for (float& value : data) {
+        value = normal(rng);
+    }
+    for (bool spherical : {false, true}) {
+        for (size_t empty : {0U, 1U, 5U}) {
+            const auto train = [&](uint32_t threads) {
+                std::vector<float> initial;
+                RecordedParameters parameters;
+                parameters.niter = 1;
+                parameters.spherical = spherical;
+                parameters.num_threads = threads;
+                parameters.initial_centroids = &initial;
+                parameters.occupied_clusters = kClusters - empty;
+                LloydKMeans<RecordedParameters, RecordedAssignment> model(
+                    kDim, kClusters, parameters
+                );
+                model.train(kPoints, data.data());
+                return model;
+            };
+            const auto serial = train(1);
+            ASSERT_EQ(serial.iteration_stats.size(), 1U);
+            ASSERT_EQ(serial.iteration_stats.front().nsplit, empty);
+            // Repeat one team size: an unordered sum varies from run to run.
+            for (uint32_t threads : {2U, 3U, 8U, 8U, 8U, 8U}) {
+                SCOPED_TRACE(
+                    ::testing::Message() << spherical << '/' << empty << '/' << threads
+                );
+                const auto parallel = train(threads);
+                EXPECT_EQ(parallel.centroids, serial.centroids);
+                EXPECT_EQ(parallel.assignments, serial.assignments);
+                ASSERT_EQ(parallel.iteration_stats.size(), 1U);
+                EXPECT_EQ(
+                    parallel.iteration_stats.front().shift,
+                    serial.iteration_stats.front().shift
+                );
             }
         }
     }
