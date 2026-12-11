@@ -232,7 +232,6 @@ PID HnswIndex::cluster_id_of(Id id) const {
     if (id < 0 || static_cast<uint64_t>(id) >= index_->num_stored_points()) {
         throw std::invalid_argument("id must be in [0, num_stored_points)");
     }
-    // IDs are labels, which need not equal internal slots.
     return index_->cluster_id_of(static_cast<PID>(id));
 }
 

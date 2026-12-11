@@ -864,7 +864,9 @@ counts from capacity only after construction completes.
 **Point identity**
 
 `internal_id` for graph slots; `label` for a caller-visible HNSW label;
-`cluster_id` for centroid routing. Never assume an external label equals an internal slot.
+`cluster_id` for centroid routing. A point's HNSW label is its slot. Files from releases
+up to 0.9 can store points in other slots, so `load` moves each point to the slot of its
+label (`move_points_to_labels`) and rejects labels that are not a permutation of the slots.
 
 **Search outputs**
 
@@ -1179,8 +1181,8 @@ current saves. This mark is unrelated to the `SearchBuffer` ID marker. Keep thes
 
 - Read cluster IDs only through the masking accessors. Internal code (estimators,
   routing, and the `add` reconstruction) uses the unchecked private `stored_cluster_id`;
-  the public `cluster_id_of` looks the point up by label and adds storage and label
-  checks, so it must stay out of the per-candidate search kernels.
+  the public `cluster_id_of` adds storage and label checks, so it must stay out of the
+  per-candidate search kernels.
 - A removed point stays in the graph: base-layer search still inserts it into `search_pool`, and
   `add` may link to it. Only the result buffer skips it, including when it is the entry point.
 - `load` masks the bit before range-checking the cluster ID.

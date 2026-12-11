@@ -127,7 +127,7 @@ use the stored point count. Small clusters therefore increase padding overhead.
 Centroids, routing structures and cluster metadata are additional.
 
 HNSW-RaBitQ allocates base-layer records for its whole `capacity`, including unused capacity.
-Upper-layer edges, label maps, locks, visited lists and other bookkeeping are
+Upper-layer edges, locks, visited lists and other bookkeeping are
 additional. Removing points does not reclaim their storage in either IVF-RaBitQ or HNSW-RaBitQ.
 
 SymphonyQG stores a one-bit code and two factors **for each neighbor in each row**,

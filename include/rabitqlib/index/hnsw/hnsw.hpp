@@ -2,7 +2,6 @@
 #pragma once
 
 #include <array>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -13,7 +12,6 @@
 #include <mutex>
 #include <optional>
 #include <queue>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -79,9 +77,7 @@ class HierarchicalNSW {
     [[nodiscard]] std::optional<uint64_t> seed() const { return seed_; }
     // Logical capacity, nonremoved points, and stored records (including removals).
     [[nodiscard]] size_t max_elements() const { return max_elements_; }
-    [[nodiscard]] size_t num_points() const {
-        return num_stored_points_.load() - num_removed_;
-    }
+    [[nodiscard]] size_t num_points() const { return num_stored_points_ - num_removed_; }
     [[nodiscard]] size_t num_stored_points() const { return num_stored_points_; }
     // Centroids are set, by train, set_centroids or construct, or the index was loaded
     // with clusters.
@@ -258,7 +254,9 @@ class HierarchicalNSW {
     // The constructor clamps M to this value and load rejects files above it.
     static constexpr size_t kMaxM = 10000;
     size_t max_elements_{0};
-    std::atomic<size_t> num_stored_points_{0};
+    // Stored points have slots 0 through num_stored_points_ - 1, and a point's slot
+    // (internal ID) is its label; load moves the points of files that differ.
+    size_t num_stored_points_{0};
     size_t num_removed_{0};  // Recovered from stored cluster-ID markers when loading.
     size_t level0_record_bytes_{0};      // One complete level-0 record.
     size_t upper_layer_links_bytes_{0};  // One node's adjacency list at one upper level.
@@ -312,9 +310,6 @@ class HierarchicalNSW {
     size_t padded_dim_{0};
 
     AlignedStorage centroids_memory_;
-
-    std::mutex label_lookup_lock_;
-    std::unordered_map<PID, PID> label_lookup_;
 
     std::optional<uint64_t> seed_;  // the construction seed, when known
     // Loaded from a file with read-only-compatible features this release does not know:
@@ -424,9 +419,10 @@ class HierarchicalNSW {
     void read_format2(std::istream& input);
     void read_legacy(std::ifstream& input);
 
-    // Check the loaded records and link lists, and rebuild what they imply: the label
-    // lookup and the removed-point count.
+    // Check the loaded records and link lists, and count the removed points.
     void validate_graph();
+    // Check the labels of a validated graph and move each point to the slot of its label.
+    void move_points_to_labels();
 
     // Refuse an operation that would modify or save a read-only index.
     void check_writable(const char* operation) const;
@@ -512,16 +508,12 @@ class HierarchicalNSW {
 
     // Raw-vector distance used by construct; add scores links with quantized_distance.
     [[nodiscard]] float raw_distance(PID target, PID query) const {
-        PID target_label = external_label(target);
-        PID query_label = external_label(query);
         return raw_dist_func_(
-            construction_data_ + (target_label * dim_),
-            construction_data_ + (query_label * dim_),
-            dim_
+            construction_data_ + (target * dim_), construction_data_ + (query * dim_), dim_
         );
     }
 
-    void add_point(PID label, PID cluster_id, const quant::RabitqConfig& config);
+    void add_point(PID new_node_id, PID cluster_id, const quant::RabitqConfig& config);
 
     // Link validated points into an empty graph that has centroids, scoring with their
     // exact vectors. Labels are 0 through num_points - 1. A failure empties the graph.

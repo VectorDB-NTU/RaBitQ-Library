@@ -242,8 +242,8 @@ records still occupy capacity.
 `add` grows the capacity first when the batch does not fit, to at least
 double it, and `reserve(num_points)` preallocates it; `reserve` never shrinks the
 capacity, but `shrink_to_fit()` does. Reserving capacity avoids reallocating and copying the whole base-layer record storage during `add`.
-It does not make insertion allocation-free: batch scratch, upper-layer link lists,
-and label-map entries still require allocations, and the label map may rehash.
+It does not make insertion allocation-free: batch scratch and upper-layer link lists
+still require allocations.
 
 Growing the capacity rebuilds the base-layer storage and copies it, so it needs memory for
 both copies while it runs and costs time proportional to the whole index. It

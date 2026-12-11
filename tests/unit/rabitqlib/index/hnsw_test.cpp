@@ -15,6 +15,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <stdexcept>
@@ -32,6 +33,7 @@
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
+#include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -79,30 +81,24 @@ struct HnswTestAccess {
     }
 
     static PID entry_point_label(const HierarchicalNSW& index) {
-        return index.external_label(index.entry_point_id_);
-    }
-
-    static PID internal_id(const HierarchicalNSW& index, PID label) {
-        return index.label_lookup_.at(label);
+        return index.entry_point_id_;
     }
 
     static int level(const HierarchicalNSW& index, PID label) {
-        return index.element_levels_.at(index.label_lookup_.at(label));
+        return index.element_levels_.at(label);
     }
 
     static void set_raw_cluster_id(HierarchicalNSW& index, PID label, PID value) {
-        index.set_raw_cluster_id(index.label_lookup_.at(label), value);
+        index.set_raw_cluster_id(label, value);
     }
 
-    // Give internal slot i the label count - 1 - i, as parallel construction can
-    // when threads take slots out of order.
+    // Label the record in slot i count - 1 - i, so that a save gives a file like those of
+    // releases up to 0.9 in which points are not in the slots of their labels. Use the
+    // index only to save it.
     static void reverse_labels(HierarchicalNSW& index) {
         const size_t count = index.num_stored_points();
-        index.label_lookup_.clear();
         for (size_t i = 0; i < count; ++i) {
-            const auto label = static_cast<PID>(count - 1 - i);
-            index.set_external_label(static_cast<PID>(i), label);
-            index.label_lookup_.emplace(label, static_cast<PID>(i));
+            index.set_external_label(static_cast<PID>(i), static_cast<PID>(count - 1 - i));
         }
     }
 };
@@ -162,11 +158,15 @@ TEST(HnswSearchTest, EqualDistancesUseExternalLabelOrder) {
             SCOPED_TRACE(metric);
             SCOPED_TRACE(bits);
             std::vector<PID> clusters(kCount, 0);
-            HierarchicalNSW index(kCount, kDim, bits, 8, 32, 42, metric);
-            index.construct(
+            HierarchicalNSW built(kCount, kDim, bits, 8, 32, 42, metric);
+            built.construct(
                 1, centroid.data(), kCount, data.data(), clusters.data(), 1, true
             );
-            HnswTestAccess::reverse_labels(index);
+            HnswTestAccess::reverse_labels(built);
+            const rabitq_test::TempFile path_file("rabitq_hnsw_equal_distances.index");
+            built.save(path_file.path().c_str());
+            HierarchicalNSW index;
+            index.load(path_file.path().c_str());
             const PID removed = 3;
             index.remove(&removed, 1);
             for (size_t threads : {1U, 3U}) {
@@ -1030,9 +1030,57 @@ class HnswFormat2Test : public ::testing::Test {
         try {
             loaded.load(path_.c_str());
             ADD_FAILURE() << "accepted: " << message;
-        } catch (const std::runtime_error& error) {
+        } catch (const FormatError& error) {
             EXPECT_EQ(std::string(error.what()), message);
         }
+    }
+
+    // `file`, whose points are in the slots of their labels, with point `label` moved to
+    // slot_of[label].
+    [[nodiscard]] rabitq_test::Format2Contents with_moved_points(
+        rabitq_test::Format2Contents file, const std::vector<PID>& slot_of
+    ) const {
+        const auto move_links = [&slot_of](char* links) {
+            uint16_t degree = 0;
+            std::memcpy(&degree, links, sizeof(degree));
+            for (size_t edge = 1; edge <= degree; ++edge) {
+                PID neighbor = 0;
+                std::memcpy(&neighbor, links + (edge * sizeof(PID)), sizeof(PID));
+                std::memcpy(
+                    links + (edge * sizeof(PID)), &slot_of.at(neighbor), sizeof(PID)
+                );
+            }
+        };
+        const std::string records = file.bytes(514);
+        const std::string levels = file.bytes(515);
+        const std::string upper_links = file.bytes(516);
+        const size_t record_bytes = records.size() / kCount;
+        const size_t list_bytes = (index_.M() + 1) * sizeof(PID);
+        std::vector<std::string> lists(kCount);  // by slot
+        size_t offset = 0;
+        for (size_t label = 0; label < kCount; ++label) {
+            const size_t slot = slot_of[label];
+            std::string record = records.substr(label * record_bytes, record_bytes);
+            move_links(record.data());
+            file.bytes(514).replace(slot * record_bytes, record_bytes, record);
+            file.bytes(515).replace(slot * 4, 4, levels, label * 4, 4);
+            uint32_t level = 0;
+            std::memcpy(&level, levels.data() + (label * 4), sizeof(level));
+            lists[slot] = upper_links.substr(offset, level * list_bytes);
+            offset += lists[slot].size();
+            for (size_t list = 0; list < level; ++list) {
+                move_links(lists[slot].data() + (list * list_bytes));
+            }
+        }
+        file.bytes(516).clear();
+        for (const auto& list : lists) {
+            file.bytes(516) += list;
+        }
+        PID entry_point = 0;
+        char* stored_entry_point = file.bytes(512).data() + 64;
+        std::memcpy(&entry_point, stored_entry_point, sizeof(entry_point));
+        std::memcpy(stored_entry_point, &slot_of.at(entry_point), sizeof(entry_point));
+        return file;
     }
 };
 
@@ -1211,18 +1259,11 @@ TEST_F(HnswFormat2Test, UnknownReadOnlyFeaturesAllowSearchButNoChanges) {
     EXPECT_EQ(roomy.capacity(), kCount + 10);
 }
 
-// Labels can differ from internal slots in files of every release: a multi-threaded
-// first add takes slots in thread order. cluster_id_of looks a point up by label.
+// Releases up to 0.9 saved files in which points are not in the slots of their labels: a
+// multi-threaded first add took slots in thread order. cluster_id_of looks a point up by
+// label.
 TEST_F(HnswFormat2Test, ClusterIdOfLooksPointsUpByLabel) {
     const HnswIndex original = HnswIndex::load(path_.c_str());
-    HnswTestAccess::reverse_labels(index_);
-    // Clusters alternate by slot and kCount is even, so a lookup by slot always
-    // returns the other cluster.
-    for (size_t slot = 0; slot < kCount; ++slot) {
-        EXPECT_EQ(
-            index_.cluster_id_of(static_cast<PID>(kCount - 1 - slot)), cluster_ids_[slot]
-        );
-    }
     try {
         static_cast<void>(index_.cluster_id_of(static_cast<PID>(kCount)));
         ADD_FAILURE() << "a label not in the index was accepted";
@@ -1230,8 +1271,11 @@ TEST_F(HnswFormat2Test, ClusterIdOfLooksPointsUpByLabel) {
         EXPECT_STREQ(error.what(), "HNSW label is not in the index");
     }
 
+    HnswTestAccess::reverse_labels(index_);
     index_.save(path_.c_str());
     HnswIndex loaded = HnswIndex::load(path_.c_str());
+    // Clusters alternate by slot and kCount is even, so a lookup by the slot in the file
+    // always returns the other cluster.
     for (size_t slot = 0; slot < kCount; ++slot) {
         EXPECT_EQ(
             loaded.cluster_id_of(static_cast<Id>(kCount - 1 - slot)), cluster_ids_[slot]
@@ -1255,6 +1299,70 @@ TEST_F(HnswFormat2Test, ClusterIdOfLooksPointsUpByLabel) {
     EXPECT_EQ(distances, expected_distances);
     const Id removed[] = {kRemovedLabel};
     EXPECT_EQ(loaded.remove(removed, 1), 0U);
+}
+
+// Loading such a file gives the index whose points are in the slots of their labels: the
+// same saved bytes, upper layers and removals included, and the same results of later
+// changes.
+TEST_F(HnswFormat2Test, LoadMovesPointsToTheSlotsOfTheirLabels) {
+    const auto file_bytes = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    // Change an index and save it; returns the file and the results of a search.
+    const rabitq_test::TempFile changed_file("rabitq_hnsw_moved_points_changed.index");
+    const auto change = [&](HierarchicalNSW& index) {
+        const std::vector<PID> removed{HnswTestAccess::entry_point_label(index), 0};
+        EXPECT_EQ(index.remove(removed.data(), removed.size()), 2U);
+        index.resize(kCount + 20);
+        index.add(data_.data(), 20);
+        EXPECT_EQ(index.num_points(), kCount + 20 - 3);
+        index.save(changed_file.path().c_str());
+        return std::make_pair(
+            file_bytes(changed_file.path()), index.search(data_.data(), 8, 10, 64, 1)
+        );
+    };
+    const auto original = contents();
+    const std::string original_bytes = file_bytes(path_);
+    HierarchicalNSW unmoved;
+    unmoved.load(path_.c_str());
+    ASSERT_NE(HnswTestAccess::entry_point_label(unmoved), 0U);
+    const auto changed = change(unmoved);
+
+    std::vector<PID> slots(kCount);
+    std::iota(slots.begin(), slots.end(), PID{0});
+    std::vector<std::vector<PID>> cases(4, slots);
+    std::shuffle(cases[0].begin(), cases[0].end(), std::mt19937(5));
+    std::reverse(cases[1].begin(), cases[1].end());
+    std::rotate(cases[2].begin(), cases[2].begin() + 1, cases[2].end());
+    std::swap(cases[3][kCount - 2], cases[3][kCount - 1]);
+    for (size_t i = 0; i < cases.size(); ++i) {
+        SCOPED_TRACE(i);
+        rabitq_test::write_format2_file(path_, with_moved_points(original, cases[i]));
+        ASSERT_NE(file_bytes(path_), original_bytes);
+        HierarchicalNSW loaded;
+        loaded.load(path_.c_str());
+        loaded.save(path_.c_str());
+        EXPECT_TRUE(file_bytes(path_) == original_bytes);
+        EXPECT_TRUE(change(loaded) == changed);
+    }
+}
+
+TEST_F(HnswFormat2Test, RejectsLabelsThatAreNotAPermutationOfTheSlots) {
+    const auto saved = contents();
+    const size_t record_bytes =
+        rabitq_test::Format2Contents(saved).bytes(514).size() / kCount;
+    const size_t label_offset = ((2 * index_.M()) + 2) * sizeof(PID);
+    for (const PID label : {PID{4}, static_cast<PID>(kCount), kPidMax}) {
+        SCOPED_TRACE(label);
+        auto damaged = saved;
+        char* stored = damaged.bytes(514).data() + (3 * record_bytes) + label_offset;
+        PID previous = 0;
+        std::memcpy(&previous, stored, sizeof(previous));
+        ASSERT_EQ(previous, 3U);
+        std::memcpy(stored, &label, sizeof(label));
+        expect_rejected(damaged, "HNSW index file is invalid or truncated");
+    }
 }
 
 TEST_F(HnswSaveTest, RejectsTruncatedFileWithoutLosingExistingIndex) {
@@ -1637,27 +1745,6 @@ TEST(HnswRemoveTest, SearchReachesLivePointsThroughRemovedOnes) {
             search_everything(*index, fixture, kCount), without_removed(before, removed)
         );
     }
-}
-
-TEST(HnswRemoveTest, UsesLabelsNotInternalIds) {
-    constexpr size_t kCount = 256;
-    const RemoveCase config{METRIC_L2, 4};
-    AddFixture fixture(kCount, 71);
-    auto index = build_for_remove(fixture, kCount, kCount, config);
-    HnswTestAccess::reverse_labels(*index);
-    const Results before = search_everything(*index, fixture, 1);
-
-    // Every fifth label below kCount / 2: no removed label shares a slot with
-    // another removed label, so treating labels as slots would hide other points.
-    std::vector<PID> labels;
-    std::vector<bool> removed(kCount, false);
-    for (PID label = 0; label < kCount / 2; label += 5) {
-        labels.push_back(label);
-        removed[label] = true;
-    }
-    ASSERT_EQ(index->remove(labels.data(), labels.size()), labels.size());
-
-    EXPECT_EQ(search_everything(*index, fixture, 1), without_removed(before, removed));
 }
 
 TEST(HnswRemoveTest, SurvivesSaveLoadResizeAndLaterAdds) {
