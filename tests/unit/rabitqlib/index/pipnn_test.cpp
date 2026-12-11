@@ -98,6 +98,71 @@ TEST(QgPipnnTest, LocalSeedRetainsNearestNeighborsAndValidIds) {
     }
 }
 
+// Triangles of unit vectors, each in its own three dimensions: the angles AB, BC and AC
+// are about 10, 8 and 14 degrees. The rows of A and C drop the edge AC, because B is closer
+// to its other end, and B keeps both neighbors.
+TEST(QgPipnnTest, PruningDropsOnlyTheLongestEdgeUnderEveryMetric) {
+    constexpr size_t kGroups = 11, kCount = 3 * kGroups, kDim = 3 * kGroups;
+    const double degree = std::acos(-1.0) / 180;
+    std::vector<float> data(kCount * kDim);
+    for (size_t group = 0; group < kGroups; ++group) {
+        const auto set = [&](size_t point, double from_a, double direction) {
+            float* row = data.data() + (3 * group + point) * kDim + 3 * group;
+            row[0] = static_cast<float>(std::cos(from_a * degree));
+            row[1] = static_cast<float>(
+                std::sin(from_a * degree) * std::cos(direction * degree)
+            );
+            row[2] = static_cast<float>(
+                std::sin(from_a * degree) * std::sin(direction * degree)
+            );
+        };
+        set(0, 0, 0);
+        set(1, 10, 0);
+        set(2, 14, 33);
+    }
+    for (auto metric : {METRIC_L2, METRIC_IP}) {
+        const auto seed = build_initial_graph(data.data(), kCount, kDim, 32, metric, 1);
+        for (size_t i = 0; i < kCount; ++i) {
+            SCOPED_TRACE(
+                ::testing::Message() << (metric == METRIC_L2 ? "l2/" : "ip/") << i
+            );
+            std::vector<PID> row(
+                seed.neighbors.begin() + static_cast<ptrdiff_t>(seed.offsets[i]),
+                seed.neighbors.begin() + static_cast<ptrdiff_t>(seed.offsets[i + 1])
+            );
+            std::sort(row.begin(), row.end());
+            const PID a = static_cast<PID>(i - i % 3);
+            const std::vector<PID> expected =
+                i % 3 == 1 ? std::vector<PID>{a, a + 2} : std::vector<PID>{a + 1};
+            EXPECT_EQ(row, expected);
+        }
+    }
+}
+
+// Collinear groups of one large vector A and two small ones B and C, each group along
+// its own axis. A has the largest inner product with B, but C is much closer to B than
+// to A, so B must keep both.
+TEST(QgPipnnTest, InnerProductPruningKeepsCloseNeighborBesideLargeVector) {
+    constexpr size_t kGroups = 11, kCount = 3 * kGroups;
+    std::vector<float> data(kCount * kGroups);
+    for (size_t group = 0; group < kGroups; ++group) {
+        float* a = data.data() + 3 * group * kGroups;
+        a[group] = 10.0F;
+        a[kGroups + group] = 1.0F;
+        a[2 * kGroups + group] = 0.9F;
+    }
+    const auto seed = build_initial_graph(data.data(), kCount, kGroups, 32, METRIC_IP, 1);
+    for (PID a = 0; a < kCount; a += 3) {
+        SCOPED_TRACE(a);
+        std::vector<PID> row(
+            seed.neighbors.begin() + static_cast<ptrdiff_t>(seed.offsets[a + 1]),
+            seed.neighbors.begin() + static_cast<ptrdiff_t>(seed.offsets[a + 2])
+        );
+        std::sort(row.begin(), row.end());
+        EXPECT_EQ(row, (std::vector<PID>{a, a + 2}));
+    }
+}
+
 TEST(QgPipnnTest, LocalNeighborsMatchExactReferenceAndGlobalIdTies) {
     constexpr size_t kDim = 65;
     std::mt19937 generator(719);
