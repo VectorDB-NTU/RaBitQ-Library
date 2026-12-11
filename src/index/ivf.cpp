@@ -25,7 +25,9 @@
 #include "cosine.hpp"
 #include "file_replacement.hpp"
 #include "format2.hpp"
+#include "ivf_initializer.hpp"
 #include "ivf_search.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/data_layout.hpp"
@@ -40,10 +42,8 @@
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/parallel_exception.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/ivf/cluster.hpp"
-#include "rabitqlib/index/ivf/initializer.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
@@ -62,8 +62,6 @@ using index_detail::format2::put_u64;
 
 // remove() marks a point by this f_add; save and load keep the marker.
 constexpr float kRemovedFAdd = std::numeric_limits<float>::infinity();
-// Files without routing metadata used HNSW routing from this many clusters.
-constexpr size_t kHistoricalHnswMinClusters = 20000;
 // An index from the point-count constructor is built by construct, never trained.
 constexpr const char* kPointCountConstructOnly =
     "IVF index created with a point count must be built by construct";

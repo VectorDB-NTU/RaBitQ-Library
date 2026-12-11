@@ -16,14 +16,14 @@
 #include <vector>
 
 #include "cosine.hpp"
+#include "exact_nn.hpp"
+#include "parallel_for.hpp"
+#include "pipnn.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/exact_nn.hpp"
 #include "rabitqlib/index/detail/parallel_exception.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/detail/visited_set.hpp"
-#include "rabitqlib/index/symqg/detail/pipnn.hpp"
 #include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"

@@ -14,6 +14,24 @@ if(RABITQ_SOURCE_DIR)
 else()
     find_package(rabitqlib CONFIG REQUIRED)
     set(rabitq_options_target rabitqlib::compile_options)
+    # Check the installation the package was found in, however it was located.
+    get_target_property(rabitq_include rabitqlib::index INTERFACE_INCLUDE_DIRECTORIES)
+    list(GET rabitq_include 0 rabitq_include)
+    # Private since 0.10: the library compiles these, and no installed header needs them.
+    foreach(path IN ITEMS third/hnswlib index/ivf/initializer.hpp index/ivf/detail
+            index/detail/candidate.hpp index/detail/exact_nn.hpp
+            index/detail/parallel_for.hpp index/detail/visited_pool.hpp
+            index/detail/visited_set_epoch.hpp index/hnsw/hnsw_quant.hpp
+            index/symqg/detail/pipnn.hpp)
+        if(EXISTS "${rabitq_include}/rabitqlib/${path}")
+            message(FATAL_ERROR "Private header installed: ${path}")
+        endif()
+    endforeach()
+    # The compiled hnswlib keeps its license; this assumes the default install layout.
+    get_filename_component(rabitq_prefix "${rabitq_include}" DIRECTORY)
+    if(NOT EXISTS "${rabitq_prefix}/share/doc/rabitqlib/hnswlib-LICENSE")
+        message(FATAL_ERROR "hnswlib license not installed")
+    endif()
 endif()
 
 # Check the raw public interface as well as evaluated consumer options below.
@@ -36,14 +54,14 @@ add_executable(index_header_boundary
     index_headers_main.cpp hnsw_headers.cpp ivf_headers.cpp symqg_headers.cpp)
 target_link_libraries(index_header_boundary PRIVATE rabitqlib::index)
 # Ordinary index declarations must not parse encoding, scoring or persistence implementations.
+# hnswlib is no longer installed, but add_subdirectory consumers still see it in the source tree.
 foreach(header IN ITEMS
     core/encoder.hpp core/estimator.hpp core/query.hpp core/rotator.hpp
     fastscan/encoder.hpp fastscan/estimator.hpp fastscan/query.hpp
-    index/hnsw/hnsw_quant.hpp index/ivf/initializer.hpp
     index/detail/buffer.hpp index/detail/visited_set.hpp
-    index/detail/visited_set_hash.hpp index/detail/visited_set_epoch.hpp
+    index/detail/visited_set_hash.hpp
     index/symqg/detail/search_scratch.hpp
-    index/detail/parallel_for.hpp third/Eigen/Core third/Eigen/Dense
+    third/Eigen/Core third/Eigen/Dense
     third/hnswlib/hnswlib.h)
     get_filename_component(directory "${header}" DIRECTORY)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/forbidden/rabitqlib/${directory}")
@@ -69,8 +87,6 @@ foreach(header IN ITEMS index/ivf/ivf.hpp index/ivf/cluster.hpp index/hnsw/hnsw.
 endforeach()
 target_include_directories(index_api_header_boundary BEFORE PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/forbidden" "${CMAKE_CURRENT_BINARY_DIR}/index-api-forbidden")
-add_library(hnsw_quant_header_boundary OBJECT hnsw_quant_headers.cpp)
-target_link_libraries(hnsw_quant_header_boundary PRIVATE rabitqlib::index)
 add_library(symqg_scratch_header_boundary OBJECT symqg_scratch_headers.cpp)
 target_link_libraries(symqg_scratch_header_boundary PRIVATE rabitqlib::index)
 

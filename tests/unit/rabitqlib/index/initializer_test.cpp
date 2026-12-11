@@ -1,5 +1,3 @@
-#include "rabitqlib/index/ivf/initializer.hpp"
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -19,8 +17,9 @@
 #include <thread>
 #include <vector>
 
+#include "ivf_initializer.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"

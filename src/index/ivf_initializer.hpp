@@ -15,11 +15,11 @@
 #include <utility>
 #include <vector>
 
+#include "candidate.hpp"
+#include "hnsw_sidecar.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/candidate.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/ivf/detail/hnsw_sidecar.hpp"
 #include "rabitqlib/index/ivf/types.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/third/hnswlib/hnswlib.h"
@@ -27,10 +27,17 @@
 #include "rabitqlib/utils/space.hpp"
 
 namespace rabitqlib::ivf {
+// IVF cluster-count thresholds. IVF::train's switch from RaBitQKMeans to QGKMeans is
+// the public kMaxRaBitQKMeansClusters in rabitqlib/index/training.hpp.
+
+// Auto routes through the cheapest initializer that stays fast at this cluster count.
+inline constexpr size_t kFlatMaxClusters = 5000;
+inline constexpr size_t kFlatRaBitQMaxClusters = 60000;
+// A format rule, not a tuning knob: files without routing metadata used HNSW routing
+// from this many clusters, so loading them must keep this value.
+inline constexpr size_t kHistoricalHnswMinClusters = 20000;
+
 inline InitializerType resolve_initializer_type(InitializerType type, size_t num_clusters) {
-    // Auto routes through the cheapest initializer that stays fast at this cluster count.
-    constexpr size_t kFlatMaxClusters = 5000;
-    constexpr size_t kFlatRaBitQMaxClusters = 60000;
     switch (type) {
         case InitializerType::Auto:
             if (num_clusters < kFlatMaxClusters) {

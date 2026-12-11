@@ -7,9 +7,9 @@
 #include <limits>
 
 #include "../clustering/kmeans_internal.hpp"
+#include "candidate.hpp"
 #include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/candidate.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 

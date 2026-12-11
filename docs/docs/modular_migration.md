@@ -42,7 +42,8 @@ cmake --install build-core
 
 Enable FastScan separately if needed. ANN/Python still require OpenMP. A core-only
 installation contains core and its header dependencies, including bundled Eigen;
-it does not install FastScan, index, clustering or vendored hnswlib headers. Source-tree
+it does not install FastScan, index or clustering headers. Since 0.10 no installation
+contains the vendored hnswlib headers. Source-tree
 presence of disabled modules does not make them part of the installed component.
 
 Use a fresh install prefix during migration. CMake installation does not remove files
@@ -92,7 +93,8 @@ is a per-vector sign/extra representation and remains part of core.
 
 `index/types.hpp` supplies `PID`, `kPidMax` and `AnnCandidate` without importing Eigen.
 Identifier width, candidate layout and marker semantics are unchanged. The advanced
-`exact_nn` helper now requires `index/detail/exact_nn.hpp` instead of `utils/space.hpp`.
+`exact_nn` helper now requires `index/detail/exact_nn.hpp` instead of `utils/space.hpp`;
+0.10 no longer installs it ([see below](#headers-no-longer-installed)).
 Metric definitions move to `core/metric.hpp`; `ScalarQuantizerType` now resides in
 `core/types.hpp`. The unused `BIT_ID` macro and internal `LOWBIT` macro are removed.
 The new `core/api.hpp` exposes the stable v1 interface; it was not present in 0.6.0.
@@ -120,8 +122,8 @@ Include the types you use explicitly:
 | SymphonyQG query and buffer helpers | `fastscan/query.hpp`, `index/detail/buffer.hpp`, `index/detail/visited_set.hpp` |
 | Internal `SearchScratch` | `index/symqg/detail/search_scratch.hpp` |
 
-Explicit includes of `core/rotator.hpp`, `core/encoder.hpp` and
-`index/ivf/initializer.hpp` still expose their associated types. HNSW-RaBitQ backend
+Explicit includes of `core/rotator.hpp` and `core/encoder.hpp` still expose their
+associated types. HNSW-RaBitQ backend
 search templates are private in `src/index/hnsw_search_impl.hpp`.
 
 <a id="removed-hnsw-members"></a>
@@ -149,7 +151,8 @@ Internal headers have explicit ownership:
 | FastScan SIMD declarations and the `Lut` class declaration | `fastscan/detail/` |
 | FastScan LUT, query and code-packing implementations (compiled since 0.10) | `src/fastscan/` |
 | FastScan batch-encoder adapter (private since 0.10) | `src/fastscan/encoder_internal.hpp` |
-| HNSW-RaBitQ dispatch, search buffers, visited sets and shared scheduling | `index/detail/` |
+| HNSW-RaBitQ dispatch, search buffers and visited sets | `index/detail/` |
+| IVF initializers, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and shared scheduling (private since 0.10) | `src/index/` |
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |
 | QG batch correction shared by the FastScan backends (private since 0.10) | `src/fastscan/qg_estimator.hpp` |
@@ -198,9 +201,28 @@ visited-set or numerical utility headers (`clustering/qgemeans.hpp` also no long
 `core/metric.hpp`, `<iostream>`, `<random>` or `<algorithm>`), and `index/training.hpp`
 includes only `clustering/parameters.hpp`: include the headers whose declarations you use.
 
-HNSW-RaBitQ and IVF-RaBitQ share `index/detail/parallel_for.hpp`. Callers relying on HNSW-RaBitQ
-to import the IVF-RaBitQ initializer must include it explicitly. Scheduling behavior
-is unchanged; custom thread-pool and SIMD registration remain unsupported.
+<a id="headers-no-longer-installed"></a>
+
+0.10 also stops installing the headers that no installed header needs. The library still
+compiles them, from `src/index/`:
+
+- `index/ivf/initializer.hpp` (`ivf::Initializer`, `FlatInitializer`, `FlatRaBitQInitializer`,
+  `HNSWInitializer`, `resolve_initializer_type`) and `index/ivf/detail/hnsw_sidecar.hpp`.
+  `ivf::InitializerType` remains in `index/ivf/types.hpp`.
+- `index/hnsw/hnsw_quant.hpp` (`hnsw::detail::QuantQuery`).
+- `index/detail/exact_nn.hpp`, `parallel_for.hpp` (`index_detail::parallel_for`),
+  `candidate.hpp`, `visited_pool.hpp` (`VisitedSetPool`) and `visited_set_epoch.hpp`
+  (`EpochBasedVisitedSet`). `index/detail/visited_set.hpp` no longer includes the latter.
+- `index/symqg/detail/pipnn.hpp`.
+- The vendored hnswlib (`third/hnswlib/`). Index installations carry its license as
+  `share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
+  `add_subdirectory` and FetchContent builds still see it in the source tree.
+
+These served the library's own IVF routing, graph construction and scheduling and have no
+replacements. Use the IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG classes instead, or keep a
+copy of what you need (for hnswlib, the upstream project). Index behavior and file formats
+are unchanged; scheduling behavior is unchanged, and custom thread-pool and SIMD
+registration remain unsupported.
 
 ## Unified index counts
 

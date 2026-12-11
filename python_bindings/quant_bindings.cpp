@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "../src/core/rotator_traits.hpp"
+#include "../src/index/parallel_for.hpp"
 #include "bindings_common.hpp"
 #include "rabitqlib/core/api.hpp"
 #include "rabitqlib/core/detail/fast_scale_table.hpp"
@@ -42,7 +43,6 @@
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/provisional/quantize.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"

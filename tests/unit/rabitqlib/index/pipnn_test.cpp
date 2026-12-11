@@ -1,4 +1,4 @@
-#include "rabitqlib/index/symqg/detail/pipnn.hpp"
+#include "pipnn.hpp"
 
 #include <gtest/gtest.h>
 #include <omp.h>

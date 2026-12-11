@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "rabitqlib/index/detail/visited_set.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/memory.hpp"
 
@@ -44,4 +45,7 @@ class EpochBasedVisitedSet {
 
     void set(PID internal_id) { stamp_[internal_id] = cur_; }
 };
+
+// The installed visited_set.hpp checks only the backend the library uses.
+static_assert(detail::CheckVisitedSet<EpochBasedVisitedSet>::kValue, "");
 }  // namespace rabitqlib

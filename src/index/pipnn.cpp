@@ -1,4 +1,4 @@
-#include "rabitqlib/index/symqg/detail/pipnn.hpp"
+#include "pipnn.hpp"
 
 #include <omp.h>
 
@@ -15,13 +15,13 @@
 #include <utility>
 #include <vector>
 
+#include "parallel_for.hpp"
 #include "pipnn_internal.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/detail/buffer.hpp"
 #include "rabitqlib/index/detail/parallel_exception.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
