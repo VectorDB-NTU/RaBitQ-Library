@@ -318,7 +318,7 @@ void QGAssigner::search_points(
         }
         try {
             auto& worker_scratch = *scratch[static_cast<size_t>(thread_id)];
-            // Keep visited storage with the worker, as in QuantizedGraph::search.
+            // Keep visited storage with the worker, as QuantizedGraph::search_impl does.
             thread_local VisitedSet visited;
             thread_local size_t visited_size = 0;
             thread_local size_t visited_capacity = 0;

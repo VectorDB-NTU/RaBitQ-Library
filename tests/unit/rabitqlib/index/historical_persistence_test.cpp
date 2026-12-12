@@ -215,10 +215,10 @@ INSTANTIATE_TEST_SUITE_P(
     [](const auto& info) { return info.param.name; }
 );
 
-// Releases up to 0.8 built IVF-RaBitQ indexes with a point-count constructor and
-// construct, which 0.10 removes. Their files stay usable: points can be added to every
-// cluster and removed, the old points keep their search results, and saving keeps the seed
-// unknown.
+// Releases up to 0.9 offered a point-count IVF-RaBitQ constructor and construct, which
+// 0.10 removes; the frozen files up to 0.8 were built with them. They stay usable: points
+// can be added to every cluster and removed, the old points keep their search results, and
+// saving keeps the seed unknown.
 TEST(HistoricalPersistenceTest, EarlierIvfFilesAcceptAddRemoveSearchAndSave) {
     const struct {
         const char* directory;

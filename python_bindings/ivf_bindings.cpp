@@ -606,7 +606,7 @@ accompanying ``<path>.hnsw`` file.)doc"
         .def_property_readonly(
             "seed",
             &IvfIndex::seed,
-            R"doc(Rotation seed, or None for an index loaded from a file from a release up to 0.8.)doc"
+            R"doc(Rotation seed, or None for an index loaded from a file that does not record one: from a release up to 0.8 or re-saved from one, or written by the C++ ivf::IVF class of 0.9 created with a point count. Saving the index again keeps the seed unrecorded.)doc"
         )
         .def_property(
             "cp",

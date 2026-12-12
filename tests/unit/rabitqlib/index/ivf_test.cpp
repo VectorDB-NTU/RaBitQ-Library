@@ -31,8 +31,13 @@
 #include "kmeans_internal.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
+#include "rabitqlib/core/data_layout.hpp"
+#include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
+#include "rabitqlib/fastscan/data_layout.hpp"
+#include "rabitqlib/fastscan/encoder.hpp"
+#include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -631,6 +636,140 @@ std::vector<PID> nearest_centroids(
         }
     }
     return assigned;
+}
+
+// The cluster storage an independent encoder writes, after the quantize_cluster that
+// IVF::construct used before 0.10: it rotates the given centroids itself instead of reading
+// the ones add routes with, and quantizes each cluster's points, in the order of
+// `assigned`, in one pass. Only the rotator comes from the index.
+struct ReferenceCluster {
+    std::vector<PID> ids;
+    std::vector<char> batches;  // 1-bit codes and factors, fastscan::kBatchSize points each
+    std::vector<char> rerank;   // extra-bit codes and factors, or raw vectors
+};
+
+std::vector<ReferenceCluster> reference_encode(
+    IVF& index,
+    const float* data,
+    size_t count,
+    const float* centroids,
+    const PID* assigned,
+    bool fast_quantization
+) {
+    const size_t dim = index.dimension();
+    const size_t padded_dim = index.padded_dim();
+    const bool raw = index.nbits() == 32;
+    const size_t ex_bits = raw ? 0 : index.nbits() - 1;
+    const Rotator<float>& rotator = *IvfTestAccess::rotator(index);
+    const bool cosine = index.metric_type() == METRIC_COSINE;
+    const MetricType kernel = cosine ? METRIC_IP : index.metric_type();
+    // A cosine index stores unit vectors and scales given centroids to unit length, by the
+    // normalization the format specifies (tests/common/cosine.hpp).
+    std::vector<float> unit_data;
+    std::vector<float> unit_centroids;
+    if (cosine) {
+        unit_data = rabitq_test::normalized_rows({data, data + (count * dim)}, dim);
+        unit_centroids = rabitq_test::normalized_rows(
+            {centroids, centroids + (index.num_clusters() * dim)}, dim
+        );
+        data = unit_data.data();
+        centroids = unit_centroids.data();
+    }
+    quant::RabitqConfig config;
+    if (fast_quantization) {
+        config = quant::faster_config(padded_dim, ex_bits + 1);
+    }
+    const size_t batch_bytes = BatchDataMap<float>::data_bytes(padded_dim);
+    const size_t ex_record_bytes = ExDataMap<float>::data_bytes(padded_dim, ex_bits);
+    const size_t rerank_bytes = raw ? dim * sizeof(float) : ex_record_bytes;
+
+    std::vector<ReferenceCluster> clusters(index.num_clusters());
+    std::vector<float> rotated_centroid(padded_dim);
+    std::vector<float> rotated(fastscan::kBatchSize * padded_dim);
+    for (size_t c = 0; c < clusters.size(); ++c) {
+        auto& cluster = clusters[c];
+        for (size_t row = 0; row < count; ++row) {
+            if (assigned[row] == c) {
+                cluster.ids.push_back(static_cast<PID>(row));
+            }
+        }
+        const size_t num_points = cluster.ids.size();
+        const size_t num_batches =
+            (num_points + fastscan::kBatchSize - 1) / fastscan::kBatchSize;
+        cluster.batches.assign(num_batches * batch_bytes, 0);
+        cluster.rerank.assign(num_points * rerank_bytes, 0);
+        rotator.rotate(centroids + (c * dim), rotated_centroid.data());
+        char* batch_data = cluster.batches.data();
+        char* ex_data = cluster.rerank.data();
+        for (size_t i = 0; i < num_points; i += fastscan::kBatchSize) {
+            const size_t batch_size = std::min(fastscan::kBatchSize, num_points - i);
+            for (size_t j = 0; j < batch_size; ++j) {
+                const float* vector = data + (size_t{cluster.ids[i + j]} * dim);
+                rotator.rotate(vector, rotated.data() + (j * padded_dim));
+                if (raw) {
+                    std::memcpy(
+                        cluster.rerank.data() + ((i + j) * rerank_bytes),
+                        vector,
+                        rerank_bytes
+                    );
+                }
+            }
+            quant::quantize_split_batch(
+                rotated.data(),
+                rotated_centroid.data(),
+                batch_size,
+                padded_dim,
+                ex_bits,
+                batch_data,
+                ex_data,
+                kernel,
+                config
+            );
+            batch_data += batch_bytes;
+            if (ex_bits > 0) {
+                ex_data += ex_record_bytes * batch_size;
+            }
+        }
+    }
+    return clusters;
+}
+
+// Expect the cluster storage of `index` to hold exactly what the reference encoder writes.
+void expect_reference_storage(
+    const IVF& index, const std::vector<ReferenceCluster>& expected
+) {
+    ASSERT_EQ(index.num_clusters(), expected.size());
+    for (size_t c = 0; c < expected.size(); ++c) {
+        SCOPED_TRACE(::testing::Message() << "cluster " << c);
+        const Cluster cluster = IvfTestAccess::cluster_view(index, c);
+        const auto& reference = expected[c];
+        ASSERT_EQ(cluster.num(), reference.ids.size());
+        EXPECT_TRUE(std::equal(reference.ids.begin(), reference.ids.end(), cluster.ids()));
+        // std::equal, not memcmp: an empty cluster or one-bit storage has null data.
+        EXPECT_TRUE(
+            std::equal(
+                reference.batches.begin(), reference.batches.end(), cluster.batch_data()
+            )
+        ) << "1-bit codes and factors";
+        EXPECT_TRUE(
+            std::equal(reference.rerank.begin(), reference.rerank.end(), cluster.ex_data())
+        ) << "extra-bit codes or raw vectors";
+    }
+}
+
+// Overwrite the cluster storage of `index` with the reference encoding of the same points.
+void install_reference_storage(IVF& index, const std::vector<ReferenceCluster>& clusters) {
+    for (size_t c = 0; c < clusters.size(); ++c) {
+        Cluster cluster = IvfTestAccess::cluster_view(index, c);
+        ASSERT_EQ(cluster.num(), clusters[c].ids.size());
+        ASSERT_TRUE(
+            std::equal(clusters[c].ids.begin(), clusters[c].ids.end(), cluster.ids())
+        );
+        std::copy(
+            clusters[c].batches.begin(), clusters[c].batches.end(), cluster.batch_data()
+        );
+        std::copy(clusters[c].rerank.begin(), clusters[c].rerank.end(), cluster.ex_data());
+    }
 }
 
 std::string read_file(const std::string& path) {
@@ -1239,6 +1378,77 @@ TEST(IvfAddTest, OneAddMatchesIncrementalEncodingWithSkewedClustersAndTails) {
     }
 }
 
+// add writes exactly what an independent encoder writes, for every storage width, rotator
+// and metric, with exact and fixed-scale quantization, whether the points arrive in one add
+// or in several that extend existing clusters and repack their tail batches.
+TEST(IvfAddTest, MatchesAnIndependentEncoderByteForByte) {
+    // Cluster sizes 0, 1, 32 and 97 cover an empty cluster, a full batch and partial tails;
+    // the points of each cluster arrive interleaved with the others.
+    constexpr size_t kCount = 130, kSplit = 65;
+    const auto points = random_rows(kCount, 761);
+    const auto centroids = random_rows(kDynNumClusters, 762);
+    std::vector<PID> assigned(kCount, 3);
+    assigned[0] = 1;
+    std::fill(assigned.begin() + 1, assigned.begin() + 33, PID{2});
+    std::mt19937 order(763);
+    std::shuffle(assigned.begin(), assigned.end(), order);
+    for (auto metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        for (auto rotation :
+             {RotatorType::FhtBlockRotator,
+              RotatorType::FhtKacRotator,
+              RotatorType::MatrixRotator}) {
+            for (size_t bits : {1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL, 32UL}) {
+                for (bool fast : {false, true}) {
+                    SCOPED_TRACE(
+                        ::testing::Message() << "metric=" << static_cast<int>(metric)
+                                             << " rotator=" << static_cast<int>(rotation)
+                                             << " bits=" << bits << " fast=" << fast
+                    );
+                    IVF once(kDynDim, kDynNumClusters, bits, metric, 42, rotation);
+                    once.set_centroids(centroids.data(), 1);
+                    once.add(points.data(), kCount, assigned.data(), fast, 1);
+                    expect_reference_storage(
+                        once,
+                        reference_encode(
+                            once,
+                            points.data(),
+                            kCount,
+                            centroids.data(),
+                            assigned.data(),
+                            fast
+                        )
+                    );
+
+                    IVF parts(kDynDim, kDynNumClusters, bits, metric, 42, rotation);
+                    parts.set_centroids(centroids.data(), 2);
+                    parts.add(points.data(), 1, assigned.data(), fast, 2);
+                    parts.add(
+                        points.data() + kDynDim, kSplit - 1, assigned.data() + 1, fast, 2
+                    );
+                    parts.add(
+                        points.data() + kSplit * kDynDim,
+                        kCount - kSplit,
+                        assigned.data() + kSplit,
+                        fast,
+                        2
+                    );
+                    expect_reference_storage(
+                        parts,
+                        reference_encode(
+                            parts,
+                            points.data(),
+                            kCount,
+                            centroids.data(),
+                            assigned.data(),
+                            fast
+                        )
+                    );
+                }
+            }
+        }
+    }
+}
+
 TEST(IvfAddTest, KeepsExistingDistancesAndQuantizesNewPointsAccurately) {
     constexpr size_t kOld = 150;
     constexpr size_t kNew = 150;
@@ -1265,10 +1475,39 @@ TEST(IvfAddTest, KeepsExistingDistancesAndQuantizesNewPointsAccurately) {
 
             index.add(points.data() + (kOld * kDynDim), kNew, nullptr, false, 1);
 
+            // The reference: an index of every point whose storage the independent encoder
+            // wrote, so its estimates do not depend on add.
+            IVF reference(kDynDim, kDynNumClusters, bits, metric, 42);
+            reference.set_centroids(centroids.data(), 1);
+            reference.add(points.data(), kOld + kNew, assigned.data(), false, 1);
+            install_reference_storage(
+                reference,
+                reference_encode(
+                    reference,
+                    points.data(),
+                    kOld + kNew,
+                    centroids.data(),
+                    assigned.data(),
+                    false
+                )
+            );
+
+            double reference_error = 0;
             double old_error = 0;
             double new_error = 0;
             for (size_t q = 0; q < kNumQueries; ++q) {
                 const float* query = queries.data() + (q * kDynDim);
+                const auto encoded = search_everything(reference, query);
+                for (size_t r = 0; r < encoded.ids.size(); ++r) {
+                    reference_error += std::abs(
+                        encoded.distances[r] -
+                        exact_distance(
+                            query,
+                            points.data() + (size_t{encoded.ids[r]} * kDynDim),
+                            metric
+                        )
+                    );
+                }
                 const auto after = search_everything(index, query);
                 std::vector<float> by_id(kOld + kNew, std::nanf(""));
                 for (size_t r = 0; r < after.ids.size(); ++r) {
@@ -1287,10 +1526,14 @@ TEST(IvfAddTest, KeepsExistingDistancesAndQuantizesNewPointsAccurately) {
                     (id < kOld ? old_error : new_error) += error;
                 }
             }
+            reference_error /= kNumQueries * (kOld + kNew);
             old_error /= kNumQueries * kOld;
             new_error /= kNumQueries * kNew;
             // Mis-encoded points would be off by the spread of the data, not by a factor.
-            EXPECT_LT(new_error, 3 * old_error + 1e-4) << old_error << " vs " << new_error;
+            EXPECT_LT(old_error, 3 * reference_error + 1e-4)
+                << reference_error << " vs " << old_error;
+            EXPECT_LT(new_error, 3 * reference_error + 1e-4)
+                << reference_error << " vs " << new_error;
         }
     }
 }

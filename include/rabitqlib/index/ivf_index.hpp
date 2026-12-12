@@ -171,8 +171,10 @@ class IvfIndex {
     [[nodiscard]] MetricType metric() const;
     // Never Auto: the routing Auto resolved to.
     [[nodiscard]] ivf::Routing routing() const;
-    // No value for an index loaded from a file of a release up to 0.8. Always below
-    // 2^32, so it can be passed back as IvfOptions::seed.
+    // No value for an index loaded from a file that does not record its seed: from a
+    // release up to 0.8 or re-saved from one, or written by the C++ ivf::IVF class of 0.9
+    // created with a point count. Saving the index again keeps the seed unrecorded. Always
+    // below 2^32, so it can be passed back as IvfOptions::seed.
     [[nodiscard]] std::optional<uint64_t> seed() const;
     // Live, searchable points.
     [[nodiscard]] size_t num_points() const;

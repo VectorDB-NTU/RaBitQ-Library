@@ -286,8 +286,9 @@ class IVF {
     [[nodiscard]] size_t dimension() const { return dim_; }
     [[nodiscard]] size_t nbits() const { return raw_reranking_ ? 32 : ex_bits_ + 1; }
     [[nodiscard]] MetricType metric_type() const { return metric_.metric(); }
-    // The rotation seed of the constructor, or no value for a file from a release up to
-    // 0.8, which omits it.
+    // The rotation seed of the constructor, or no value for a file that does not record
+    // it: from a release up to 0.8 or re-saved from one, or written by a 0.9 index created
+    // with the point-count constructor. Saving such an index keeps the seed unrecorded.
     [[nodiscard]] std::optional<uint32_t> seed() const { return seed_; }
     [[nodiscard]] RotatorType rotator_type() const;
     [[nodiscard]] InitializerType initializer_type() const { return initializer_type_; }
