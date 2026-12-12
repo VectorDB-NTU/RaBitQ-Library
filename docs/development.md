@@ -1136,8 +1136,13 @@ Unreleased pad16 files whose stored dimension is not divisible by 32 are rejecte
 
 The library supports `METRIC_L2` and `METRIC_IP`. Some internal helpers represent inner-product
 distance as `1 - dot_product`, and estimator correction terms differ between metrics.
-`METRIC_COSINE` exists only at the ANN index boundary: an index stores `METRIC_IP` internally,
-normalizes inputs where they enter (`src/index/cosine.hpp`), and records the metric in its file.
+`METRIC_COSINE` exists only at the ANN index boundary: an index holds its metric as an
+`index_detail::StoredMetric` (`include/rabitqlib/index/detail/stored_metric.hpp`), whose
+`kernel()` is `METRIC_IP` for cosine and whose `metric()` is what callers see. It converts to
+neither implicitly, so every use names `kernel()` or `metric()` where it picks one. The index normalizes
+inputs where they enter (`src/index/cosine.hpp`) and records the metric in its file. Files before
+format 2 store the kernel metric only; readers keep it with `StoredMetric::from_kernel`, which
+leaves an invalid value for the existing checks to reject.
 The normalization arithmetic and which centroids are normalized are part of the file format
 ([Metrics](formats.md#metrics)); keep `cosine.hpp` and the `given` path of `set_centroids`
 consistent with it.

@@ -8,8 +8,9 @@
 #include <random>
 #include <vector>
 
-#include "rabitqlib/core/metric.hpp"                   // IWYU pragma: export
-#include "rabitqlib/core/types.hpp"                    // IWYU pragma: export
+#include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
+#include "rabitqlib/core/types.hpp"   // IWYU pragma: export
+#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/detail/visited_set_fwd.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/symqg/types.hpp"             // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"                   // IWYU pragma: export
@@ -82,8 +83,7 @@ class QuantizedGraph<float> {
     size_t padded_dim_ = 0;
     float (*raw_dist_func_)(const float*, const float*, size_t) = nullptr;
     PID entry_point_id_ = 0;
-    MetricType metric_type_ = METRIC_L2;  // METRIC_IP for the cosine metric
-    bool cosine_ = false;           // normalize data and queries; metric_type_ is METRIC_IP
+    index_detail::StoredMetric metric_;
     size_t quantization_bits_ = 0;  // 0: raw vectors, 4/8: packed RaBitQ vectors
     std::vector<float> centroid_;   // rotated global centroid for qg-quant
     float (*quantized_ip_func_)(const float*, const uint8_t*, size_t) = nullptr;

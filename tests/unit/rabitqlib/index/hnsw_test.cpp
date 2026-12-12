@@ -33,6 +33,7 @@
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
+#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/training.hpp"
@@ -1414,6 +1415,27 @@ TEST_F(HnswSaveTest, RejectsTruncatedFileWithoutLosingExistingIndex) {
         EXPECT_NE(std::string(error.what()).find("HNSW"), std::string::npos);
     }
     EXPECT_EQ(loaded.search(data_.data(), 1, 2, kCount, 1), expected);
+}
+
+// Every index holds its metric this way. The kernels must never see METRIC_COSINE, so the
+// value converts to MetricType only through kernel() or metric().
+TEST(StoredMetricTest, SeparatesTheCallerMetricFromTheKernelMetric) {
+    using index_detail::StoredMetric;
+    static_assert(!std::is_convertible_v<StoredMetric, MetricType>);
+    static_assert(!std::is_convertible_v<MetricType, StoredMetric>);
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        const StoredMetric stored(metric);
+        EXPECT_EQ(stored.metric(), metric);
+        EXPECT_EQ(stored.kernel(), metric == METRIC_COSINE ? METRIC_IP : metric);
+        EXPECT_EQ(stored.cosine(), metric == METRIC_COSINE);
+    }
+    EXPECT_EQ(StoredMetric().metric(), METRIC_L2);
+    // Files before format 2 store the kernel metric; an invalid one is kept for the
+    // readers to reject, and is never read as cosine.
+    const auto read = StoredMetric::from_kernel(METRIC_COSINE);
+    EXPECT_EQ(read.kernel(), METRIC_COSINE);
+    EXPECT_FALSE(read.cosine());
+    EXPECT_EQ(StoredMetric::from_kernel(METRIC_IP).metric(), METRIC_IP);
 }
 
 TEST(HnswCosineTest, MatchesInnerProductOverNormalizedVectors) {

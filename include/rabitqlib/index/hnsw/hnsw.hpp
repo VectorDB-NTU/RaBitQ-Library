@@ -18,6 +18,7 @@
 #include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/types.hpp"   // IWYU pragma: export
 #include "rabitqlib/index/detail/hnsw_search_layers.hpp"
+#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/types.hpp"  // IWYU pragma: export
 
 namespace rabitqlib {
@@ -69,9 +70,7 @@ class HierarchicalNSW {
     [[nodiscard]] size_t nbits() const { return ex_bits_ + 1; }
     [[nodiscard]] size_t M() const { return M_; }
     [[nodiscard]] size_t ef_construction() const { return ef_construction_; }
-    [[nodiscard]] MetricType metric_type() const {
-        return cosine_ ? METRIC_COSINE : metric_type_;
-    }
+    [[nodiscard]] MetricType metric_type() const { return metric_.metric(); }
     // The construction seed, or no value for an index loaded from a file that does not
     // record it (files from releases up to 0.8).
     [[nodiscard]] std::optional<uint64_t> seed() const { return seed_; }
@@ -268,8 +267,7 @@ class HierarchicalNSW {
     size_t upper_layer_max_degree_{0};
     size_t base_layer_max_degree_{0};
     size_t ef_construction_{0};
-    MetricType metric_type_{METRIC_L2};  // METRIC_IP for the cosine metric
-    bool cosine_{false};  // normalize data, queries, given centroids; metric_type_ is IP
+    index_detail::StoredMetric metric_;
 
     double level_multiplier_{0.0};
     // max_level_ == -1 and entry_point_id_ == kPidMax mark an empty graph.

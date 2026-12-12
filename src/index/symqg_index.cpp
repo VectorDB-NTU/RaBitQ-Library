@@ -12,11 +12,11 @@
 #include <utility>
 #include <vector>
 
-#include "cosine.hpp"
 #include "index_facade.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
+#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -35,7 +35,7 @@ SymqgIndex::SymqgIndex(size_t dim, const SymqgOptions& options)
     , max_degree_(options.max_degree)
     , ef_construction_(options.ef_construction)
     , init_(options.init) {
-    validate_metric_type(index_detail::stored_metric(options.metric));
+    validate_metric_type(index_detail::StoredMetric(options.metric).kernel());
     // Checked now; the graph is created only on add.
     if (!supported_dim(RotatorType::FhtBlockRotator, dim)) {
         throw std::invalid_argument("Unsupported dimension for FhtBlockRotator");

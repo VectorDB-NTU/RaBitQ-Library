@@ -99,6 +99,8 @@ IVF::~IVF() = default;
 // Every member must be nothrow move-assignable: a throwing move would terminate.
 IVF& IVF::operator=(IVF&& other) noexcept = default;
 
+IVF::ClusterStorage::ClusterStorage(RerankKind rerank) : rerank_(rerank) {}
+
 bool IVF::exceeds_storage(size_t num_points) const {
     const size_t max_size = std::numeric_limits<size_t>::max();
     const size_t rerank_bytes = rerank_vector_bytes();
@@ -185,8 +187,7 @@ IVF::IVF(
     , num_clusters_(num_clusters)
     , raw_reranking_(total_bits == 32)
     , ex_bits_(total_bits == 32 ? 0 : total_bits - 1)
-    , metric_type_(index_detail::stored_metric(metric_type))
-    , cosine_(metric_type == METRIC_COSINE) {
+    , metric_(metric_type) {
     configure(total_bits, rotator_type);
     if (num_points == 0 || num_points > buffer::kSearchBufferMaxPointCount) {
         throw std::invalid_argument("IVF point count exceeds the supported ID range");
@@ -213,8 +214,7 @@ IVF::IVF(
     , raw_reranking_(total_bits == 32)
     , seed_(seed)
     , ex_bits_(total_bits == 32 ? 0 : total_bits - 1)
-    , metric_type_(index_detail::stored_metric(metric_type))
-    , cosine_(metric_type == METRIC_COSINE) {
+    , metric_(metric_type) {
     configure(total_bits, rotator_type);
     rotator_.reset(choose_rotator<float>(dim, rotator_type, padded_dim_, seed));
 }
@@ -225,7 +225,7 @@ RotatorType IVF::rotator_type() const {
 }
 
 void IVF::configure(size_t total_bits, RotatorType rotator_type) {
-    validate_metric_type(metric_type_);
+    validate_metric_type(metric_.kernel());
     if ((total_bits < 1 || total_bits > 9) && total_bits != 32) {
         throw std::invalid_argument("IVF bits must be in [1, 9] or 32 for raw reranking");
     }
@@ -246,14 +246,16 @@ void IVF::configure(size_t total_bits, RotatorType rotator_type) {
 
 std::unique_ptr<Initializer> IVF::make_initializer() const {
     if (initializer_type_ == InitializerType::Flat) {
-        return std::make_unique<FlatInitializer>(padded_dim_, num_clusters_, metric_type_);
+        return std::make_unique<FlatInitializer>(
+            padded_dim_, num_clusters_, metric_.kernel()
+        );
     }
     if (initializer_type_ == InitializerType::FlatRaBitQ) {
         return std::make_unique<FlatRaBitQInitializer>(
-            padded_dim_, num_clusters_, metric_type_
+            padded_dim_, num_clusters_, metric_.kernel()
         );
     }
-    return std::make_unique<HNSWInitializer>(padded_dim_, num_clusters_, metric_type_);
+    return std::make_unique<HNSWInitializer>(padded_dim_, num_clusters_, metric_.kernel());
 }
 
 void IVF::set_centroids(const float* centroids, size_t num_threads) {
@@ -275,7 +277,7 @@ void IVF::set_centroids_impl(const float* centroids, size_t num_threads, bool gi
     }
     check_coordinates(centroids, num_clusters_ * dim_, dim_, "IVF centroids");
     std::vector<float> scaled;
-    if (cosine_ && given) {
+    if (metric_.cosine() && given) {
         scaled = index_detail::normalized_rows(centroids, num_clusters_, dim_, num_threads);
         centroids = scaled.data();
     }
@@ -296,14 +298,12 @@ void IVF::set_centroids_impl(const float* centroids, size_t num_threads, bool gi
         rotated_centroids.data(), std::min(resolve_num_threads(num_threads), num_clusters_)
     );
     std::vector<ClusterStorage> cluster_storage(
-        num_clusters_, ClusterStorage(raw_reranking_)
+        num_clusters_, ClusterStorage(rerank_kind())
     );
     std::vector<Cluster> clusters;
     clusters.reserve(num_clusters_);
     for (auto& cs : cluster_storage) {
-        clusters.emplace_back(
-            0, cs.batch_data(), has_rerank_data() ? cs.rerank_data() : nullptr, cs.ids()
-        );
+        clusters.emplace_back(0, cs.batch_data(), cs.rerank_data(), cs.ids());
     }
     const auto ip_func = select_excode_ipfunc(ex_bits_);
 
@@ -341,7 +341,7 @@ void IVF::train(
     // the bound check_coordinates uses; set_centroids checks its centroids. The cosine
     // metric checks the data before normalizing it, as add does.
     std::vector<float> normalized;
-    if (cosine_) {
+    if (metric_.cosine()) {
         check_coordinates(data, num_points * dim_, dim_, "IVF training data");
         normalized = index_detail::normalized_rows(data, num_points, dim_, cp.num_threads);
         data = normalized.data();
@@ -390,7 +390,7 @@ void IVF::construct(
     check_coordinates(centroids, num_clusters_ * dim_, dim_, "IVF construction centroids");
     std::vector<float> normalized;
     std::vector<float> scaled_centroids;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, max_elements_, dim_, num_threads);
         data = normalized.data();
         scaled_centroids =
@@ -444,7 +444,7 @@ void IVF::allocate_storage(const std::vector<size_t>& cluster_sizes) {
     clusters_.clear();
 
     initializer_ = make_initializer();
-    cluster_storage_.assign(num_clusters_, ClusterStorage(raw_reranking_));
+    cluster_storage_.assign(num_clusters_, ClusterStorage(rerank_kind()));
     for (size_t i = 0; i < num_clusters_; ++i) {
         resize_storage(cluster_storage_[i], cluster_sizes[i]);
     }
@@ -457,7 +457,7 @@ void IVF::create_cluster_views(const std::vector<size_t>& cluster_sizes) {
     clusters_.reserve(num_clusters_);
     for (size_t i = 0; i < num_clusters_; ++i) {
         ClusterStorage& cs = cluster_storage_[i];
-        char* rerank_data = has_rerank_data() ? cs.rerank_data() : nullptr;
+        char* rerank_data = cs.rerank_data();
         clusters_.emplace_back(cluster_sizes[i], cs.batch_data(), rerank_data, cs.ids());
     }
 }
@@ -500,7 +500,7 @@ void IVF::quantize_cluster(
             ex_bits_,
             batch_data,
             ex_data,
-            metric_type_,
+            metric_.kernel(),
             config
         );
 
@@ -539,7 +539,7 @@ void IVF::add(
     }
     check_coordinates(data, num_points * dim_, dim_, "IVF add data");
     std::vector<float> normalized;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, num_points, dim_, num_threads);
         data = normalized.data();
     }
@@ -591,7 +591,7 @@ void IVF::add(
                 rows,
                 padded_dim_,
                 num_clusters_,
-                metric_type_ == METRIC_IP,
+                metric_.kernel() == METRIC_IP,
                 num_workers,
                 assigned.data() + first,
                 distances.data(),
@@ -653,7 +653,7 @@ void IVF::add(
                 batch_data_bytes(addition.new_size) - (full_batches * batch_bytes())
             );
         } else {
-            addition.staged.emplace(raw_reranking_);
+            addition.staged.emplace(rerank_kind());
             resize_storage(*addition.staged, addition.new_size);
         }
     }
@@ -684,7 +684,7 @@ void IVF::add(
                 initializer_->centroid(cluster_id),
                 first_pid,
                 cs.batch_data(),
-                has_rerank_data() ? cs.rerank_data() : nullptr,
+                cs.rerank_data(),
                 cs.ids(),
                 tail,
                 config
@@ -717,10 +717,7 @@ void IVF::add(
             );
         }
         clusters_[cluster_id].reset(
-            addition.new_size,
-            cs.batch_data(),
-            has_rerank_data() ? cs.rerank_data() : nullptr,
-            cs.ids()
+            addition.new_size, cs.batch_data(), cs.rerank_data(), cs.ids()
         );
     }
     max_elements_ = new_num_points;
@@ -793,7 +790,7 @@ void IVF::extend_cluster(
             f_add[lane],
             f_rescale[lane],
             f_error[lane],
-            metric_type_
+            metric_.kernel()
         );
         char* rerank = rerank_dst + ((old_size + j) * rerank_bytes);
         if (raw_reranking_) {
@@ -805,7 +802,7 @@ void IVF::extend_cluster(
                 padded_dim_,
                 ex_bits_,
                 rerank,
-                metric_type_,
+                metric_.kernel(),
                 config
             );
         }
@@ -850,7 +847,7 @@ void IVF::reserve(PID cluster_id, size_t num_points) {
 
     const Cluster& old_cluster = clusters_[cluster_id];
     const size_t old_size = old_cluster.num();
-    ClusterStorage grown(raw_reranking_);
+    ClusterStorage grown(rerank_kind());
     reserve_storage(grown, num_points);
     resize_storage(grown, old_size);
     std::copy_n(old_cluster.batch_data(), batch_data_bytes(old_size), grown.batch_data());
@@ -863,9 +860,7 @@ void IVF::reserve(PID cluster_id, size_t num_points) {
 
     // Commit. Only this cluster's storage moved, so only its view changes.
     cs = std::move(grown);
-    clusters_[cluster_id].reset(
-        old_size, cs.batch_data(), has_rerank_data() ? cs.rerank_data() : nullptr, cs.ids()
-    );
+    clusters_[cluster_id].reset(old_size, cs.batch_data(), cs.rerank_data(), cs.ids());
 }
 
 size_t IVF::remove(const PID* ids_to_remove, size_t num_points) {
@@ -1111,7 +1106,9 @@ void IVF::read_legacy(std::ifstream& input, const char* filename) {
     input.read(reinterpret_cast<char*>(&ex_bits_), sizeof(size_t));
     RotatorType rotator_type{};
     input.read(reinterpret_cast<char*>(&rotator_type), sizeof(rotator_type));
-    input.read(reinterpret_cast<char*>(&metric_type_), sizeof(metric_type_));
+    MetricType stored_metric = METRIC_L2;
+    input.read(reinterpret_cast<char*>(&stored_metric), sizeof(stored_metric));
+    metric_ = index_detail::StoredMetric::from_kernel(stored_metric);
     check_read();
     // Missing routing metadata means a historical file. Its payload layout must
     // follow the original threshold, independently of the current Auto policy.
@@ -1120,10 +1117,11 @@ void IVF::read_legacy(std::ifstream& input, const char* filename) {
                                 ? InitializerType::Flat
                                 : InitializerType::HNSW;
     }
-    if ((metric_type_ != METRIC_L2 && metric_type_ != METRIC_IP) || max_elements_ == 0 ||
-        max_elements_ > buffer::kSearchBufferMaxPointCount || dim_ == 0 ||
-        num_clusters_ == 0 || num_clusters_ > buffer::kSearchBufferMaxPointCount ||
-        ex_bits_ > 8 || (raw_reranking_ && ex_bits_ != 0) ||
+    if ((metric_.kernel() != METRIC_L2 && metric_.kernel() != METRIC_IP) ||
+        max_elements_ == 0 || max_elements_ > buffer::kSearchBufferMaxPointCount ||
+        dim_ == 0 || num_clusters_ == 0 ||
+        num_clusters_ > buffer::kSearchBufferMaxPointCount || ex_bits_ > 8 ||
+        (raw_reranking_ && ex_bits_ != 0) ||
         dim_ > (std::numeric_limits<size_t>::max() / 32) - 64) {
         throw FormatError("Invalid IVF index metadata");
     }
@@ -1288,8 +1286,7 @@ void IVF::read_format2(std::istream& input) {
         }
     });
     const f2::Header& header = reader.header();
-    metric_type_ = index_detail::stored_metric(f2::metric_type(header.metric));
-    cosine_ = header.metric == f2::Metric::Cosine;
+    metric_ = index_detail::StoredMetric(f2::metric_type(header.metric));
     dim_ = static_cast<size_t>(header.dim);
     padded_dim_ = static_cast<size_t>(header.padded_dim);
     raw_reranking_ = header.raw_type == f2::RawType::Float32;
@@ -1482,7 +1479,7 @@ void IVF::search_validated(
     bool use_hacc
 ) const {
     std::vector<float> normalized_query;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized_query.resize(dim_);
         index_detail::normalize_vector(query, normalized_query.data(), dim_);
         query = normalized_query.data();
@@ -1521,7 +1518,7 @@ inline void IVF::search_preassigned(
     buffer::SearchBuffer result_pool(std::min(k, max_elements_));
 
     SplitBatchQuery<float> query_wrapper(
-        rotated_query, padded_dim_, ex_bits_, metric_type_, use_hacc
+        rotated_query, padded_dim_, ex_bits_, metric_.kernel(), use_hacc
     );
 
     for (size_t i = 0; i < nprobe; ++i) {
@@ -1529,7 +1526,7 @@ inline void IVF::search_preassigned(
         float dist = centroid_candidates[i].distance;
         const Cluster& cluster = clusters_[cluster_id];
 
-        if (metric_type_ == METRIC_L2) {
+        if (metric_.kernel() == METRIC_L2) {
             query_wrapper.set_g_add(dist);
         } else {
             const float residual_norm = std::sqrt(euclidean_sqr(
@@ -1610,7 +1607,7 @@ void IVF::search_batch(
         };
         std::vector<QueryScratch> scratch(workers);
         for (auto& worker : scratch) {
-            if (cosine_) {
+            if (metric_.cosine()) {
                 worker.normalized.resize(query_block * dim_);
             }
             worker.rotated.resize(query_block * padded_dim_);
@@ -1643,7 +1640,7 @@ void IVF::search_batch(
                     const size_t first = first_query + slot * query_block;
                     const size_t rows = std::min(query_block, num_queries - first);
                     const float* block_queries = queries + first * dim_;
-                    if (cosine_) {
+                    if (metric_.cosine()) {
                         for (size_t row = 0; row < rows; ++row) {
                             index_detail::normalize_vector(
                                 block_queries + row * dim_,
@@ -1666,7 +1663,7 @@ void IVF::search_batch(
                         padded_dim_,
                         num_clusters_,
                         nprobe,
-                        metric_type_ == METRIC_IP,
+                        metric_.kernel() == METRIC_IP,
                         centroid_norms.data(),
                         tile.candidates.data(),
                         tile.assignment
@@ -1679,7 +1676,8 @@ void IVF::search_batch(
                     const size_t row = offset % query_block;
                     const size_t i = first_query + offset;
                     search_preassigned(
-                        cosine_ ? tile.normalized.data() + row * dim_ : queries + i * dim_,
+                        metric_.cosine() ? tile.normalized.data() + row * dim_
+                                         : queries + i * dim_,
                         tile.rotated.data() + row * padded_dim_,
                         tile.candidates.data() + row * nprobe,
                         k,
@@ -1835,7 +1833,7 @@ inline void IVF::scan_one_batch(
             float refined_distance;
             if (raw_reranking_) {
                 const auto* vector = reinterpret_cast<const float*>(record);
-                refined_distance = metric_type_ == METRIC_L2
+                refined_distance = metric_.kernel() == METRIC_L2
                                        ? euclidean_sqr(query, vector, dim_)
                                        : dot_product_dis(query, vector, dim_);
             } else {
