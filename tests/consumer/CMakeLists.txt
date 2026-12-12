@@ -104,9 +104,13 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/types-forbidden/rabitqlib/third/Eigen/De
 target_include_directories(index_types_boundary BEFORE PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/types-forbidden")
 
+add_executable(hnswlib_interposition hnswlib_interposition.cpp)
+target_link_libraries(hnswlib_interposition PRIVATE rabitqlib::index)
+
 enable_testing()
 add_test(NAME rabitqlib_consumer COMMAND rabitqlib_consumer)
 add_test(NAME index_api_header_boundary COMMAND index_api_header_boundary)
+add_test(NAME hnswlib_interposition COMMAND hnswlib_interposition)
 
 # Inspect evaluated, transitive usage requirements rather than just the direct
 # properties of the public interface target. This works with multi-config builds.

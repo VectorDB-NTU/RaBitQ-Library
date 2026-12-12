@@ -230,7 +230,9 @@ compiles them, from `src/`:
   kernels).
 - The vendored hnswlib (`third/hnswlib/`). Index installations carry its license as
   `share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
-  `add_subdirectory` and FetchContent builds still see it in the source tree.
+  `add_subdirectory` and FetchContent builds still see it in the source tree. The library
+  compiles its copy under a namespace of its own, so a program that links
+  `rabitqlib::index` can also use upstream hnswlib.
 
 These headers served the library's own encoding, IVF routing, search, graph construction
 and scheduling and have no replacements. Use the IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG

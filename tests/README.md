@@ -287,7 +287,11 @@ Core and FastScan consumption must also work from a full installation; the stand
 with implementation and vendored headers (including hnswlib) deliberately unavailable and index
 value types compile with Eigen deliberately unavailable. Against an installation, it also fails
 when a header that is private since 0.10 or the vendored hnswlib is installed, or the hnswlib
-license is not. Numerical consumers forbid the removed `defines.hpp`.
+license is not. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
+in the program and fails if HNSW routing calls it instead of the library's renamed copy;
+with a non-MSVC `nm`, `IndexVendoredSymbols` in the main suite also requires that
+`librabitq_index.a` has no symbol under `hnswlib`. Numerical consumers forbid the removed
+`defines.hpp`.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
 index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/`.
 `CoreModuleBoundary` also rejects format-specific declarations/constants in core and

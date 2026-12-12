@@ -17,12 +17,12 @@
 
 #include "candidate.hpp"
 #include "hnsw_sidecar.hpp"
+#include "hnswlib.hpp"
 #include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/ivf/types.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"
-#include "rabitqlib/third/hnswlib/hnswlib.h"
 #include "rabitqlib/utils/memory.hpp"
 #include "rabitqlib/utils/space.hpp"
 

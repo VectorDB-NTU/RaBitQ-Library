@@ -10,8 +10,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "hnswlib.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/third/hnswlib/hnswlib.h"
 
 namespace rabitqlib::ivf::detail {
 

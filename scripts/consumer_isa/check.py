@@ -93,10 +93,11 @@ EXTERNAL = {"std", "__gnu_cxx", "__cxxabiv1", ""}
 # The generated coverage units emit every vendored inline function their headers
 # define, called by RaBitQ-Library code or not, so vendored functions count only
 # where a probe or a library source emits them.
-VENDORED = {"Eigen", "hnswlib"}
+VENDORED = {"Eigen"}
 # Namespaces the installed headers define. Library sources may wrap vendored code in
 # private namespaces (src/simd/matrix_kernels.hpp and src/core/rotator.cpp rename
-# Eigen), which no consumer can emit.
+# Eigen, src/index/hnswlib.hpp renames the uninstalled hnswlib), which no consumer can
+# emit.
 INSTALLED_NAMESPACES = {"rabitqlib"} | VENDORED
 
 

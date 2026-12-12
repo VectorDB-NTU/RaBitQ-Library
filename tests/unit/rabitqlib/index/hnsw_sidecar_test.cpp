@@ -22,6 +22,7 @@
 
 namespace {
 using namespace rabitqlib;
+namespace hnswlib = ivf::hnswlib;
 constexpr size_t kCount = 64, kDim = 64;
 constexpr size_t kEntryOffset = 6 * sizeof(size_t) + sizeof(int);
 constexpr size_t kMaxMOffset = kEntryOffset + sizeof(hnswlib::tableint);
