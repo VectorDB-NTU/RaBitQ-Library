@@ -91,8 +91,6 @@ struct IvfTestAccess {
 
     static std::unique_ptr<Rotator<float>>& rotator(IVF& index) { return index.rotator_; }
 
-    static std::optional<uint32_t>& seed(IVF& index) { return index.seed_; }
-
     // Rotated centroid as the initializer routes with it.
     static std::vector<float> centroid(const IVF& index, PID i) {
         const float* centroid = index.initializer_->centroid(i);
@@ -117,9 +115,10 @@ TEST(IvfSearchTest, BatchSearchMatchesIndividualQueries) {
     }
     for (auto metric : {METRIC_L2, METRIC_IP}) {
         for (size_t bits : {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 32U}) {
-            IVF index(kCount, kDim, kNumClusters, bits, metric);
+            IVF index(kDim, kNumClusters, bits, metric, 42);
             EXPECT_EQ(index.padded_dim(), 96U);
-            index.construct(data.data(), centroids.data(), labels.data(), false, 1);
+            index.set_centroids(centroids.data(), 1);
+            index.add(data.data(), kCount, labels.data(), false, 1);
             std::array<PID, kNumQueries * kTopK> expected{}, actual{}, ids_only{};
             std::array<float, kNumQueries * kTopK> expected_distances{}, actual_distances{};
             for (size_t nprobe : {1U, 99U}) {
@@ -231,41 +230,28 @@ TEST(IvfSearchTest, BatchCandidatesPreserveTiesAndTailCount) {
 
 TEST(IvfConfigurationTest, RejectsUnsupportedMetric) {
     EXPECT_THROW(
-        (IVF(8, 64, 1, 1, static_cast<MetricType>(255), RotatorType::MatrixRotator)),
+        (IVF(64, 1, 1, static_cast<MetricType>(255), 42, RotatorType::MatrixRotator)),
         std::invalid_argument
     );
 }
 
-TEST(IvfConfigurationTest, RejectsUnsupportedCountsAndNullConstructionInputs) {
+TEST(IvfConfigurationTest, RejectsUnsupportedCountsAndNullInputs) {
     constexpr size_t kDim = 64;
-    EXPECT_THROW((IVF(0, kDim, 1, 1)), std::invalid_argument);
+    EXPECT_THROW((IVF(kDim, 0, 1, METRIC_L2, 42)), std::invalid_argument);
     EXPECT_THROW(
-        (IVF(buffer::kSearchBufferMaxPointCount + 1, kDim, 1, 1)), std::invalid_argument
-    );
-    EXPECT_THROW((IVF(1, kDim, 0, 1)), std::invalid_argument);
-    EXPECT_THROW(
-        (IVF(1, kDim, buffer::kSearchBufferMaxPointCount + 1, 1)), std::invalid_argument
-    );
-
-    IVF index(1, kDim, 1, 1);
-    std::array<float, kDim> vector{};
-    const PID cluster = 0;
-    EXPECT_THROW(
-        index.construct(nullptr, vector.data(), &cluster, false, 1), std::invalid_argument
-    );
-    EXPECT_THROW(
-        index.construct(vector.data(), nullptr, &cluster, false, 1), std::invalid_argument
-    );
-    EXPECT_THROW(
-        index.construct(vector.data(), vector.data(), nullptr, false, 1),
+        (IVF(kDim, buffer::kSearchBufferMaxPointCount + 1, 1, METRIC_L2, 42)),
         std::invalid_argument
     );
 
+    IVF index(kDim, 1, 1, METRIC_L2, 42);
+    std::array<float, kDim> vector{};
+    const PID cluster = 0;
+    EXPECT_THROW(index.set_centroids(nullptr, 1), std::invalid_argument);
+    index.set_centroids(vector.data(), 1);
+    EXPECT_THROW(index.add(nullptr, 1, &cluster, false, 1), std::invalid_argument);
+
     IVF unconfigured;
-    EXPECT_THROW(
-        unconfigured.construct(vector.data(), vector.data(), &cluster, false, 1),
-        std::logic_error
-    );
+    EXPECT_THROW(unconfigured.set_centroids(vector.data(), 1), std::logic_error);
     const std::string path = ::testing::TempDir() + "rabitq_unconfigured_ivf.index";
     EXPECT_THROW(unconfigured.save(path.c_str()), std::logic_error);
 }
@@ -285,9 +271,10 @@ TEST(IvfSearchTest, RawRerankingUsesOriginalCoordinates) {
              {RotatorType::FhtBlockRotator,
               RotatorType::FhtKacRotator,
               RotatorType::MatrixRotator}) {
-            IVF index(kCount, kDim, 1, 32, metric, rotator);
+            IVF index(kDim, 1, 32, metric, 42, rotator);
             EXPECT_EQ(index.nbits(), 32);
-            index.construct(data.data(), centroid.data(), clusters.data(), false, 1);
+            index.set_centroids(centroid.data(), 1);
+            index.add(data.data(), kCount, clusters.data(), false, 1);
             for (bool hacc : {false, true}) {
                 std::vector<PID> ids(kCount);
                 std::vector<float> distances(kCount);
@@ -325,8 +312,9 @@ TEST(IvfSearchTest, AutomaticHighAccuracyMatchesBitPolicy) {
         query[i] = static_cast<float>(i % 13) / 13.0F;
     }
     for (size_t bits : {1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL, 32UL}) {
-        IVF index(kCount, kDim, 1, bits);
-        index.construct(data.data(), centroid.data(), clusters.data(), false, 1);
+        IVF index(kDim, 1, bits, METRIC_L2, 42);
+        index.set_centroids(centroid.data(), 1);
+        index.add(data.data(), kCount, clusters.data(), false, 1);
         std::array<PID, 7> ids{}, expected_ids{}, ids_only{};
         std::array<float, 7> distances{}, expected_distances{};
         index.search(query.data(), ids.size(), 1, ids.data(), distances.data());
@@ -353,14 +341,15 @@ TEST(IvfSearchTest, RejectsUnbuiltStateAndInvalidArguments) {
     IVF empty;
     EXPECT_THROW(empty.search(query.data(), 1, 1, &result), std::logic_error);
 
-    IVF index(1, kDim, 1, 1);
+    IVF index(kDim, 1, 1, METRIC_L2, 42);
     EXPECT_THROW(index.search(query.data(), 1, 1, &result), std::logic_error);
 
     std::array<float, kDim> data;
     data.fill(1.0F);
     std::array<float, kDim> centroid{};
     const PID cluster = 0;
-    index.construct(data.data(), centroid.data(), &cluster, false, 1);
+    index.set_centroids(centroid.data(), 1);
+    index.add(data.data(), 1, &cluster, false, 1);
 
     EXPECT_THROW(index.search(query.data(), 0, 1, &result), std::invalid_argument);
     // k beyond the point count is padded, not rejected.
@@ -386,8 +375,9 @@ TEST(IvfSearchTest, FillsSentinelsWhenProbedClustersCannotFillK) {
     std::fill(data.begin(), data.end(), 1.0F);
     std::fill(centroids.begin() + static_cast<ptrdiff_t>(kDim), centroids.end(), 1.0F);
 
-    IVF index(kCount, kDim, kCount, 32, MetricType::METRIC_L2, RotatorType::MatrixRotator);
-    index.construct(data.data(), centroids.data(), clusters.data(), false, 1);
+    IVF index(kDim, kCount, 32, MetricType::METRIC_L2, 42, RotatorType::MatrixRotator);
+    index.set_centroids(centroids.data(), 1);
+    index.add(data.data(), kCount, clusters.data(), false, 1);
 
     PID result = kPidMax;
     float distance = -123.0F;
@@ -407,8 +397,9 @@ TEST(IvfSearchTest, RoutesInnerProductQueriesByInnerProduct) {
     data[kDim] = centroids[kDim] = 100.0F;
     query[0] = 1.0F;
 
-    IVF index(kCount, kDim, kCount, 32, METRIC_IP);
-    index.construct(data.data(), centroids.data(), clusters.data(), false, 1);
+    IVF index(kDim, kCount, 32, METRIC_IP, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(data.data(), kCount, clusters.data(), false, 1);
 
     PID result = kPidMax;
     float distance = 0.0F;
@@ -431,9 +422,10 @@ TEST(IvfSearchTest, RoutesInnerProductQueriesWithHNSWCentroids) {
     const PID cluster = 0;
 
     IVF index(
-        1, kDim, kCount, 32, METRIC_IP, RotatorType::FhtKacRotator, InitializerType::HNSW
+        kDim, kCount, 32, METRIC_IP, 42, RotatorType::FhtKacRotator, InitializerType::HNSW
     );
-    index.construct(data.data(), centroids.data(), &cluster, false, 4);
+    index.set_centroids(centroids.data(), 4);
+    index.add(data.data(), 1, &cluster, false, 4);
     PID result = kPidMax;
     float distance = std::numeric_limits<float>::infinity();
     index.search(query.data(), 1, 1, &result, &distance);
@@ -463,8 +455,9 @@ TEST(IvfSearchTest, InnerProductRawRerankingUsesResidualNormForPruning) {
     }
     data[32 * kDim] = 1000.0F;
 
-    IVF index(kCount, kDim, 2, 32, METRIC_IP);
-    index.construct(data.data(), centroids.data(), clusters.data(), false, 1);
+    IVF index(kDim, 2, 32, METRIC_IP, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(data.data(), kCount, clusters.data(), false, 1);
     for (bool use_hacc : {false, true}) {
         std::array<PID, kTopK> ids{};
         std::array<float, kTopK> distances{};
@@ -488,8 +481,9 @@ TEST(IvfPersistenceTest, ReloadsRawAndQuantizedStorage) {
           RotatorType::FhtKacRotator,
           RotatorType::MatrixRotator}) {
         for (size_t bits : {32UL, 1UL, 2UL, 3UL, 4UL, 5UL, 6UL, 7UL, 8UL, 9UL}) {
-            IVF index(kCount, kDim, 1, bits, METRIC_L2, rotator);
-            index.construct(data.data(), centroid.data(), clusters.data(), false, 1);
+            IVF index(kDim, 1, bits, METRIC_L2, 42, rotator);
+            index.set_centroids(centroid.data(), 1);
+            index.add(data.data(), kCount, clusters.data(), false, 1);
             index.save(path.c_str());
             loaded.load(path.c_str());
             EXPECT_EQ(loaded.nbits(), bits);
@@ -521,10 +515,9 @@ TEST(IvfPersistenceTest, FailedLoadPreservesExistingIndex) {
     const rabitq_test::TempFile path_file("rabitq_ivf_truncated.index");
     const std::string& path = path_file.path();
 
-    IVF target(kTargetCount, kTargetDim, 1, 32, METRIC_IP, RotatorType::MatrixRotator);
-    target.construct(
-        target_data.data(), target_centroid.data(), target_clusters.data(), false, 1
-    );
+    IVF target(kTargetDim, 1, 32, METRIC_IP, 42, RotatorType::MatrixRotator);
+    target.set_centroids(target_centroid.data(), 1);
+    target.add(target_data.data(), kTargetCount, target_clusters.data(), false, 1);
     std::array<PID, kTargetCount> expected_ids{};
     std::array<float, kTargetCount> expected_distances{};
     target.search(
@@ -540,10 +533,9 @@ TEST(IvfPersistenceTest, FailedLoadPreservesExistingIndex) {
     std::vector<float> source_data(kSourceCount * kSourceDim, 0.25F);
     std::vector<float> source_centroid(kSourceDim, 0.5F);
     std::vector<PID> source_clusters(kSourceCount, 0);
-    IVF source(kSourceCount, kSourceDim, 1, 4, METRIC_L2, RotatorType::FhtKacRotator);
-    source.construct(
-        source_data.data(), source_centroid.data(), source_clusters.data(), false, 1
-    );
+    IVF source(kSourceDim, 1, 4, METRIC_L2, 42, RotatorType::FhtKacRotator);
+    source.set_centroids(source_centroid.data(), 1);
+    source.add(source_data.data(), kSourceCount, source_clusters.data(), false, 1);
     source.save(path.c_str());
 
     std::ifstream input(path, std::ios::binary);
@@ -582,8 +574,9 @@ TEST(IvfPersistenceTest, RejectsPointIdsUsingTheSearchBufferMarker) {
     const rabitq_test::TempFile path_file("rabitq_ivf_bad_id.index");
     const std::string& path = path_file.path();
 
-    IVF source(kCount, kDim, 1, 4);
-    source.construct(data.data(), centroid.data(), clusters.data(), false, 1);
+    IVF source(kDim, 1, 4, METRIC_L2, 42);
+    source.set_centroids(centroid.data(), 1);
+    source.add(data.data(), kCount, clusters.data(), false, 1);
     source.save(path.c_str());
 
     std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
@@ -695,8 +688,9 @@ TEST(IvfLifecycleTest, BatchTailSurvivesAddRemoveAndReload) {
         for (size_t bits : {1U, 4U, 9U, 32U}) {
             for (bool hacc : {false, true}) {
                 SCOPED_TRACE(::testing::Message() << metric << "/" << bits << "/" << hacc);
-                IVF index(kOld, kDynDim, 1, bits, metric);
-                index.construct(points.data(), centroid.data(), assigned.data(), false, 1);
+                IVF index(kDynDim, 1, bits, metric, 42);
+                index.set_centroids(centroid.data(), 1);
+                index.add(points.data(), kOld, assigned.data(), false, 1);
                 index.add(
                     points.data() + kOld * kDynDim,
                     kCount - kOld,
@@ -783,8 +777,9 @@ TEST(IvfAddTest, EveryWayOfAddingTheSamePointsGivesByteIdenticalIndexes) {
                 ::testing::Message()
                 << "metric=" << (metric == METRIC_L2 ? "l2" : "ip") << " bits=" << bits
             );
-            IVF base(kOld, kDynDim, kDynNumClusters, bits, metric);
-            base.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+            IVF base(kDynDim, kDynNumClusters, bits, metric, 42);
+            base.set_centroids(centroids.data(), 1);
+            base.add(points.data(), kOld, assigned.data(), false, 1);
             base.save(base_path.c_str());
 
             // Every index below starts from the same file, so they share one rotator.
@@ -893,8 +888,10 @@ TEST(IvfAddTest, FlatRoutingIsIndependentOfBatchingAndReloads) {
     for (const auto* file : {&first_file, &second_file}) {
         const auto& centroids = file == &first_file ? first_centroids : second_centroids;
         const auto assigned = nearest_centroids(centroids, points.data(), kOld, METRIC_L2);
-        IVF base(kOld, kDynDim, kDynNumClusters, 4, METRIC_L2);
-        base.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+        // Each file has its own rotation, so a reload that kept the old one would show.
+        IVF base(kDynDim, kDynNumClusters, 4, METRIC_L2, file == &first_file ? 41 : 42);
+        base.set_centroids(centroids.data(), 1);
+        base.add(points.data(), kOld, assigned.data(), false, 1);
         base.save(file->path().c_str());
     }
 
@@ -955,8 +952,9 @@ TEST(IvfAddTest, AddingToOneClusterLeavesOtherClustersUntouched) {
     assigned[0] = 1;
     std::fill(assigned.begin() + 1, assigned.begin() + 33, PID{2});
 
-    IVF index(kOld, kDynDim, kDynNumClusters, 4, METRIC_L2);
-    index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    IVF index(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(points.data(), kOld, assigned.data(), false, 1);
 
     std::vector<Cluster> before;
     before.reserve(kDynNumClusters);
@@ -994,8 +992,9 @@ TEST(IvfAddTest, SparseInterleavedClustersPreserveRowOrderAndMatchRebuild) {
     const std::string& path = path_file.path();
     for (auto metric : {METRIC_L2, METRIC_IP}) {
         for (size_t bits : {1U, 4U, 32U}) {
-            IVF index(kOld, kDynDim, kNumClusters, bits, metric);
-            index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+            IVF index(kDynDim, kNumClusters, bits, metric, 42);
+            index.set_centroids(centroids.data(), 1);
+            index.add(points.data(), kOld, assigned.data(), false, 1);
             index.reserve(256, 32);
             const Cluster reserved = IvfTestAccess::cluster_view(index, 256);
             index.add(
@@ -1020,9 +1019,10 @@ TEST(IvfAddTest, SparseInterleavedClustersPreserveRowOrderAndMatchRebuild) {
                 }
             }
             const auto expected = saved_bytes(index, path);
-            IVF rebuilt;
-            rebuilt.load(path.c_str());
-            rebuilt.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+            // Adding every point in one call gives the same file.
+            IVF rebuilt(kDynDim, kNumClusters, bits, metric, 42);
+            rebuilt.set_centroids(centroids.data(), 1);
+            rebuilt.add(points.data(), kCount, assigned.data(), false, 1);
             EXPECT_EQ(saved_bytes(rebuilt, path), expected);
         }
     }
@@ -1036,8 +1036,9 @@ TEST(IvfAddTest, UnreservedClustersGrowToExactlyTheirNewSize) {
 
     for (size_t bits : {1UL, 4UL, 32UL}) {
         SCOPED_TRACE(::testing::Message() << "bits=" << bits);
-        IVF index(kOld, kDynDim, kDynNumClusters, bits, METRIC_L2);
-        index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+        IVF index(kDynDim, kDynNumClusters, bits, METRIC_L2, 42);
+        index.set_centroids(centroids.data(), 1);
+        index.add(points.data(), kOld, assigned.data(), false, 1);
         const PID route_to_zero = 0;
         index.add(points.data() + (kOld * kDynDim), 1, &route_to_zero, false, 1);
         EXPECT_EQ(IvfTestAccess::cluster_view(index, 0).num(), kOld + 1);
@@ -1055,8 +1056,9 @@ TEST(IvfReserveTest, ReservedClusterGrowsInPlaceUntilItsCapacityIsUsed) {
 
     for (size_t bits : {1UL, 4UL, 32UL}) {
         SCOPED_TRACE(::testing::Message() << "bits=" << bits);
-        IVF index(kOld, kDynDim, kDynNumClusters, bits, METRIC_L2);
-        index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+        IVF index(kDynDim, kDynNumClusters, bits, METRIC_L2, 42);
+        index.set_centroids(centroids.data(), 1);
+        index.add(points.data(), kOld, assigned.data(), false, 1);
         index.reserve(0, kReserved);
         const Cluster reserved = IvfTestAccess::cluster_view(index, 0);
         EXPECT_EQ(reserved.num(), kOld);
@@ -1093,15 +1095,15 @@ TEST(IvfReserveTest, RejectsBadInputAndLeavesSavedBytesUnchanged) {
         } catch (const std::exception& error) { EXPECT_STREQ(error.what(), message); }
     };
 
-    IVF unbuilt(kOld, kDynDim, kDynNumClusters, 4);
+    IVF unbuilt(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
     EXPECT_THROW(unbuilt.reserve(0, 1), std::logic_error);
     expect_message(
-        [&] { unbuilt.reserve(0, 1); },
-        "IVF index must be constructed or loaded before reserve"
+        [&] { unbuilt.reserve(0, 1); }, "IVF index must be trained or loaded before reserve"
     );
 
-    IVF index(kOld, kDynDim, kDynNumClusters, 4);
-    index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    IVF index(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(points.data(), kOld, assigned.data(), false, 1);
     const std::string expected = saved_bytes(index, path);
     const Cluster constructed = IvfTestAccess::cluster_view(index, 0);
 
@@ -1156,8 +1158,9 @@ TEST(IvfAddTest, FailedAddLeavesClustersGrowingInPlaceUnchanged) {
 
     for (size_t bits : {1UL, 4UL, 32UL}) {
         SCOPED_TRACE(::testing::Message() << "bits=" << bits);
-        IVF index(kOld, kDynDim, kDynNumClusters, bits, METRIC_L2);
-        index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+        IVF index(kDynDim, kDynNumClusters, bits, METRIC_L2, 42);
+        index.set_centroids(centroids.data(), 1);
+        index.add(points.data(), kOld, assigned.data(), false, 1);
         index.save(base_path.c_str());
         index.reserve(0, 64);
         const std::string expected = saved_bytes(index, path);
@@ -1185,9 +1188,11 @@ TEST(IvfAddTest, FailedAddLeavesClustersGrowingInPlaceUnchanged) {
     }
 }
 
-TEST(IvfConstructionTest, RebuildMatchesIncrementalEncodingWithSkewedClustersAndTails) {
-    // Cluster sizes 0, 1, 32, 97 cover empty rows and multiple physical tail batches.
-    constexpr size_t kCount = 130;
+TEST(IvfAddTest, OneAddMatchesIncrementalEncodingWithSkewedClustersAndTails) {
+    // Cluster sizes 0, 1, 32, 97 cover empty rows and multiple physical tail batches. The
+    // incremental index fills cluster 3 in two adds, 32 points and then 65, so its tail
+    // batch is repacked.
+    constexpr size_t kCount = 130, kSplit = 65;
     const auto points = random_rows(kCount, 731);
     const auto centroids = random_rows(kDynNumClusters, 732);
     std::vector<PID> assigned(kCount, 3);
@@ -1204,20 +1209,24 @@ TEST(IvfConstructionTest, RebuildMatchesIncrementalEncodingWithSkewedClustersAnd
                 SCOPED_TRACE(
                     ::testing::Message() << "bits=" << bits << " metric=" << metric
                 );
-                IVF incremental(1, kDynDim, kDynNumClusters, bits, metric, rotation);
-                incremental.construct(
-                    points.data(), centroids.data(), assigned.data(), false, 1
+                IVF incremental(kDynDim, kDynNumClusters, bits, metric, 42, rotation);
+                incremental.set_centroids(centroids.data(), 1);
+                incremental.add(points.data(), 1, assigned.data(), false, 1);
+                incremental.add(
+                    points.data() + kDynDim, kSplit - 1, assigned.data() + 1, false, 1
                 );
                 incremental.add(
-                    points.data() + kDynDim, kCount - 1, assigned.data() + 1, false, 1
+                    points.data() + kSplit * kDynDim,
+                    kCount - kSplit,
+                    assigned.data() + kSplit,
+                    false,
+                    1
                 );
                 const std::string expected = saved_bytes(incremental, path);
-                IVF rebuilt;
-                rebuilt.load(path.c_str());
                 for (size_t threads : {1UL, 4UL}) {
-                    rebuilt.construct(
-                        points.data(), centroids.data(), assigned.data(), false, threads
-                    );
+                    IVF rebuilt(kDynDim, kDynNumClusters, bits, metric, 42, rotation);
+                    rebuilt.set_centroids(centroids.data(), threads);
+                    rebuilt.add(points.data(), kCount, assigned.data(), false, threads);
                     EXPECT_EQ(saved_bytes(rebuilt, path), expected);
                     const auto actual_hits = search_everything(rebuilt, points.data());
                     const auto expected_hits =
@@ -1246,8 +1255,9 @@ TEST(IvfAddTest, KeepsExistingDistancesAndQuantizesNewPointsAccurately) {
                 ::testing::Message()
                 << "metric=" << (metric == METRIC_L2 ? "l2" : "ip") << " bits=" << bits
             );
-            IVF index(kOld, kDynDim, kDynNumClusters, bits, metric);
-            index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+            IVF index(kDynDim, kDynNumClusters, bits, metric, 42);
+            index.set_centroids(centroids.data(), 1);
+            index.add(points.data(), kOld, assigned.data(), false, 1);
             std::vector<Hits> before;
             for (size_t q = 0; q < kNumQueries; ++q) {
                 before.push_back(search_everything(index, queries.data() + (q * kDynDim)));
@@ -1292,9 +1302,10 @@ TEST(IvfAddTest, AddedRawVectorsAreRerankedExactly) {
     const auto centroids = random_rows(kDynNumClusters, 32);
     const auto queries = random_rows(3, 33);
     for (auto metric : {METRIC_L2, METRIC_IP}) {
-        IVF index(kOld, kDynDim, kDynNumClusters, 32, metric);
+        IVF index(kDynDim, kDynNumClusters, 32, metric, 42);
         const auto assigned = nearest_centroids(centroids, points.data(), kOld, metric);
-        index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+        index.set_centroids(centroids.data(), 1);
+        index.add(points.data(), kOld, assigned.data(), false, 1);
         index.add(points.data() + (kOld * kDynDim), kNew, nullptr, false, 1);
         for (size_t q = 0; q < 3; ++q) {
             const float* query = queries.data() + (q * kDynDim);
@@ -1323,8 +1334,9 @@ TEST(IvfAddTest, FasterQuantizationIsSupportedAndDeterministic) {
     const rabitq_test::TempFile path_file("rabitq_ivf_add_faster.index");
     const std::string& path = path_file.path();
 
-    IVF base(kOld, kDynDim, kDynNumClusters, 5);
-    base.construct(points.data(), centroids.data(), assigned.data(), true, 1);
+    IVF base(kDynDim, kDynNumClusters, 5, METRIC_L2, 42);
+    base.set_centroids(centroids.data(), 1);
+    base.add(points.data(), kOld, assigned.data(), true, 1);
     base.save(base_path.c_str());
     IVF first;
     IVF second;
@@ -1353,9 +1365,10 @@ TEST(IvfAddTest, RoutesNewPointsWithHNSWCentroids) {
     first[0] = 1.0F;
     const PID cluster = 0;
     IVF index(
-        1, kDim, kCount, 32, METRIC_IP, RotatorType::FhtKacRotator, InitializerType::HNSW
+        kDim, kCount, 32, METRIC_IP, 42, RotatorType::FhtKacRotator, InitializerType::HNSW
     );
-    index.construct(first.data(), centroids.data(), &cluster, false, 4);
+    index.set_centroids(centroids.data(), 4);
+    index.add(first.data(), 1, &cluster, false, 4);
 
     std::array<float, kDim> second{};
     second[0] = 2.0F;
@@ -1379,13 +1392,14 @@ TEST(IvfAddTest, RejectsBadInputAndLeavesTheIndexUnchanged) {
     const rabitq_test::TempFile path_file("rabitq_ivf_add_reject.index");
     const std::string& path = path_file.path();
 
-    IVF unbuilt(kCount, kDynDim, kDynNumClusters, 4);
+    IVF unbuilt(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
     EXPECT_THROW(unbuilt.add(points.data(), 1), std::logic_error);
     IVF unconfigured;
     EXPECT_THROW(unconfigured.add(points.data(), 1), std::logic_error);
 
-    IVF index(kCount, kDynDim, kDynNumClusters, 4);
-    index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    IVF index(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(points.data(), kCount, assigned.data(), false, 1);
     const std::string expected = saved_bytes(index, path);
 
     const std::array<PID, 2> bad_clusters{0, static_cast<PID>(kDynNumClusters)};
@@ -1429,8 +1443,9 @@ TEST(IvfRemoveTest, ExcludesRemovedPointsOnEveryScanPath) {
                     ::testing::Message() << "metric=" << (metric == METRIC_L2 ? "l2" : "ip")
                                          << " bits=" << bits << " hacc=" << hacc
                 );
-                IVF index(kCount, kDynDim, kDynNumClusters, bits, metric);
-                index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+                IVF index(kDynDim, kDynNumClusters, bits, metric, 42);
+                index.set_centroids(centroids.data(), 1);
+                index.add(points.data(), kCount, assigned.data(), false, 1);
                 std::vector<Hits> before;
                 for (size_t q = 0; q < kNumQueries; ++q) {
                     before.push_back(
@@ -1522,8 +1537,9 @@ TEST(IvfRemoveTest, SurvivesSaveLoadAndLaterAdds) {
                     ::testing::Message() << "metric=" << (metric == METRIC_L2 ? "l2" : "ip")
                                          << " bits=" << bits << " hacc=" << hacc
                 );
-                IVF index(kOld, kDynDim, kDynNumClusters, bits, metric);
-                index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+                IVF index(kDynDim, kDynNumClusters, bits, metric, 42);
+                index.set_centroids(centroids.data(), 1);
+                index.add(points.data(), kOld, assigned.data(), false, 1);
                 ASSERT_EQ(index.remove(removed.data(), removed.size()), removed.size());
                 index.save(path.c_str());
 
@@ -1568,11 +1584,12 @@ TEST(IvfRemoveTest, RejectsBadInputAndRemovesNothingOnFailure) {
     const std::string& path = path_file.path();
 
     const PID id = 0;
-    IVF unbuilt(kCount, kDynDim, kDynNumClusters, 4);
+    IVF unbuilt(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
     EXPECT_THROW(unbuilt.remove(&id, 1), std::logic_error);
 
-    IVF index(kCount, kDynDim, kDynNumClusters, 4);
-    index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    IVF index(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(points.data(), kCount, assigned.data(), false, 1);
     const std::string expected = saved_bytes(index, path);
 
     const std::array<PID, 2> out_of_range{3, static_cast<PID>(kCount)};
@@ -1620,33 +1637,27 @@ TEST(IvfInputTest, RejectsNonFiniteAndOversizedCoordinatesBeforeMutation) {
         } catch (const std::invalid_argument& error) { EXPECT_EQ(error.what(), message); }
     };
 
-    IVF index(kCount, kDynDim, kDynNumClusters, 4);
+    IVF index(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
+    for (float value : rejected) {
+        auto bad_centroids = centroids;
+        bad_centroids.back() = value;
+        expect_message(
+            [&] { index.set_centroids(bad_centroids.data(), 1); },
+            message_for(value, "IVF centroids")
+        );
+        EXPECT_FALSE(index.is_trained());
+    }
+    ASSERT_NO_THROW(index.set_centroids(centroids.data(), 1));
     for (float value : rejected) {
         auto bad_points = points;
         bad_points[kDynDim + 3] = value;
         expect_message(
-            [&] {
-                index.construct(
-                    bad_points.data(), centroids.data(), assigned.data(), false, 1
-                );
-            },
-            message_for(value, "IVF construction data")
-        );
-        auto bad_centroids = centroids;
-        bad_centroids.back() = value;
-        expect_message(
-            [&] {
-                index.construct(
-                    points.data(), bad_centroids.data(), assigned.data(), false, 1
-                );
-            },
-            message_for(value, "IVF construction centroids")
+            [&] { index.add(bad_points.data(), kCount, assigned.data(), false, 1); },
+            message_for(value, "IVF add data")
         );
         EXPECT_EQ(index.num_points(), 0U);
     }
-    ASSERT_NO_THROW(
-        index.construct(points.data(), centroids.data(), assigned.data(), false, 1)
-    );
+    ASSERT_NO_THROW(index.add(points.data(), kCount, assigned.data(), false, 1));
     ASSERT_EQ(index.num_points(), kCount);
 
     const auto extra = random_rows(2, 903);
@@ -1704,8 +1715,9 @@ TEST(IvfPersistenceTest, RejectsTrailingBytesAndReportsUnopenableDestination) {
     for (size_t i = 0; i < kCount; ++i) {
         assigned[i] = static_cast<PID>(i % kDynNumClusters);
     }
-    IVF index(kCount, kDynDim, kDynNumClusters, 4);
-    index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    IVF index(kDynDim, kDynNumClusters, 4, METRIC_L2, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(points.data(), kCount, assigned.data(), false, 1);
     const rabitq_test::TempFile path_file("rabitq_ivf_trailing.index");
     const std::string& path = path_file.path();
     index.save(path.c_str());
@@ -1756,18 +1768,14 @@ TEST(IvfTrainTest, UntrainedIndexRejectsAddSearchAndSaveWithoutChangingState) {
         index.add(points.data(), kCount, nullptr, false, 1);
         FAIL() << "adding to an untrained index succeeded";
     } catch (const std::logic_error& error) {
-        EXPECT_STREQ(
-            error.what(), "IVF index must be trained, constructed or loaded before add"
-        );
+        EXPECT_STREQ(error.what(), "IVF index must be trained or loaded before add");
     }
     PID id = 0;
     try {
         index.search(points.data(), 1, 1, &id);
         FAIL() << "searching an untrained index succeeded";
     } catch (const std::logic_error& error) {
-        EXPECT_STREQ(
-            error.what(), "IVF index must be trained, constructed or loaded before search"
-        );
+        EXPECT_STREQ(error.what(), "IVF index must be trained or loaded before search");
     }
     const rabitq_test::TempFile path_file("rabitq_ivf_untrained.index");
     EXPECT_THROW(index.save(path_file.path().c_str()), std::logic_error);
@@ -1783,41 +1791,7 @@ TEST(IvfTrainTest, UntrainedIndexRejectsAddSearchAndSaveWithoutChangingState) {
     EXPECT_EQ(index.num_points(), kCount);
 }
 
-TEST(IvfTrainTest, ConstructIsOnlyForPointCountIndexesUntilPointsAreAdded) {
-    constexpr size_t kCount = 64;
-    const auto points = random_rows(kCount, 33);
-    const auto centroids = random_rows(kDynNumClusters, 34);
-    const auto assigned = nearest_centroids(centroids, points.data(), kCount, METRIC_L2);
-    const auto cp = default_training_parameters(METRIC_L2, 7);
-
-    IVF counted(kCount, kDynDim, kDynNumClusters, 4, METRIC_L2);
-    try {
-        counted.set_centroids(centroids.data(), 1);
-        FAIL() << "setting centroids on a point-count index succeeded";
-    } catch (const std::logic_error& error) {
-        EXPECT_STREQ(
-            error.what(), "IVF index created with a point count must be built by construct"
-        );
-    }
-    EXPECT_THROW(counted.train(kCount, points.data(), cp), std::logic_error);
-    EXPECT_FALSE(counted.is_trained());
-    EXPECT_EQ(counted.max_elements(), kCount);
-    counted.construct(points.data(), centroids.data(), assigned.data(), false, 1);
-    EXPECT_EQ(counted.num_points(), kCount);
-
-    IVF uncounted(kDynDim, kDynNumClusters, 4, METRIC_L2, 7);
-    uncounted.set_centroids(centroids.data(), 1);
-    try {
-        uncounted.construct(points.data(), centroids.data(), assigned.data(), false, 1);
-        FAIL() << "constructing an index without a point count succeeded";
-    } catch (const std::logic_error& error) {
-        EXPECT_STREQ(error.what(), "IVF must be configured before construction");
-    }
-    EXPECT_TRUE(uncounted.is_trained());
-    EXPECT_EQ(uncounted.num_stored_points(), 0U);
-}
-
-TEST(IvfTrainTest, SetCentroidsAndAddMatchConstructByteForByte) {
+TEST(IvfTrainTest, RoutedAddMatchesExplicitNearestClusterIdsByteForByte) {
     constexpr size_t kCount = 200;
     constexpr uint32_t kSeed = 17;
     const auto points = random_rows(kCount, 41);
@@ -1832,30 +1806,12 @@ TEST(IvfTrainTest, SetCentroidsAndAddMatchConstructByteForByte) {
                 ::testing::Message()
                 << "metric=" << (metric == METRIC_L2 ? "l2" : "ip") << " bits=" << bits
             );
-            IVF constructed(kCount, kDynDim, kDynNumClusters, bits, metric);
-            // Give the point-count constructor the rotation the seed selects, and the
-            // seed itself, which the file records.
-            IvfTestAccess::rotator(constructed)
-                .reset(
-                    choose_rotator<float>(
-                        kDynDim,
-                        RotatorType::FhtBlockRotator,
-                        constructed.padded_dim(),
-                        kSeed
-                    )
-                );
-            IvfTestAccess::seed(constructed) = kSeed;
-            constructed.construct(
-                points.data(), centroids.data(), assigned.data(), false, 1
-            );
-            const std::string expected = saved_bytes(constructed, path);
-
             IVF explicit_ids(kDynDim, kDynNumClusters, bits, metric, kSeed);
             explicit_ids.set_centroids(centroids.data(), 1);
             EXPECT_TRUE(explicit_ids.is_trained());
             EXPECT_EQ(explicit_ids.num_points(), 0U);
             explicit_ids.add(points.data(), kCount, assigned.data(), false, 1);
-            EXPECT_TRUE(saved_bytes(explicit_ids, path) == expected) << "explicit IDs";
+            const std::string expected = saved_bytes(explicit_ids, path);
 
             IVF routed(kDynDim, kDynNumClusters, bits, metric, kSeed);
             routed.set_centroids(centroids.data());  // Rotates on every thread.
@@ -2183,8 +2139,9 @@ TEST(IvfCosineTest, ZeroVectorsHaveDistanceOne) {
     const auto centroids = random_rows(kDynNumClusters, 34);
     const std::vector<PID> assigned(kCount, 0);
     // Raw reranking returns exact distances.
-    IVF index(kCount, kDynDim, kDynNumClusters, 32, METRIC_COSINE);
-    index.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    IVF index(kDynDim, kDynNumClusters, 32, METRIC_COSINE, 42);
+    index.set_centroids(centroids.data(), 1);
+    index.add(points.data(), kCount, assigned.data(), false, 1);
     const std::vector<float> zero(kDynDim, 0.0F);
     const auto from_zero = search_everything(index, zero.data());
     EXPECT_EQ(from_zero.distances, std::vector<float>(kCount, 1.0F));
@@ -2198,7 +2155,7 @@ TEST(IvfCosineTest, ZeroVectorsHaveDistanceOne) {
 
 // Given centroids are scaled to unit length, as data and queries are: a cosine index given
 // centroids far from the unit sphere matches an inner-product index given the scaled
-// centroids, and construct estimates distances as accurately.
+// centroids, and its estimates stay close to the exact cosine distances.
 TEST(IvfCosineTest, ScalesGivenCentroidsToUnitLength) {
     constexpr size_t kCount = 300;
     constexpr size_t kQueries = 4;
@@ -2265,9 +2222,10 @@ TEST(IvfCosineTest, ScalesGivenCentroidsToUnitLength) {
         }
     }
 
-    // construct draws its rotation, so compare its estimates with exact distances.
-    IVF built(kCount, kDynDim, kDynNumClusters, 5, METRIC_COSINE);
-    built.construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    // Compare the estimates of a cosine index given the far centroids with exact distances.
+    IVF built(kDynDim, kDynNumClusters, 5, METRIC_COSINE, 42);
+    built.set_centroids(centroids.data(), 1);
+    built.add(points.data(), kCount, assigned.data(), false, 1);
     double worst = 0;
     for (size_t q = 0; q < kQueries; ++q) {
         const auto hits = search_everything(built, queries.data() + (q * kDynDim));
@@ -2281,7 +2239,7 @@ TEST(IvfCosineTest, ScalesGivenCentroidsToUnitLength) {
             worst = std::max(worst, std::abs(hits.distances[r] - (1.0 - dot)));
         }
     }
-    // Scaled centroids keep the worst error below 0.06 over many rotations; unscaled
+    // Scaled centroids keep the worst error below 0.06 over many rotation seeds; unscaled
     // centroids give errors near 19.
     EXPECT_LT(worst, 0.5);
 }
@@ -2310,9 +2268,10 @@ std::unique_ptr<IVF> saved_format2_index(
     const auto centroids = random_rows(kDynNumClusters, 952);
     const auto assigned = nearest_centroids(centroids, points.data(), kCount, metric);
     auto index = std::make_unique<IVF>(
-        kCount, kDynDim, kDynNumClusters, total_bits, metric, rotator, initializer
+        kDynDim, kDynNumClusters, total_bits, metric, 42, rotator, initializer
     );
-    index->construct(points.data(), centroids.data(), assigned.data(), false, 1);
+    index->set_centroids(centroids.data(), 1);
+    index->add(points.data(), kCount, assigned.data(), false, 1);
     const PID removed = 3;
     index->remove(&removed, 1);
     index->save(path.c_str());
@@ -2369,7 +2328,8 @@ TEST(IvfFormat2Test, WritesOneFileWithTheSpecifiedHeaderAndSections) {
         EXPECT_EQ(header.code_bits, c.code_bits);
         EXPECT_EQ(header.raw_type, c.raw_type);
         EXPECT_EQ(header.id_bits, 32U);
-        EXPECT_FALSE(header.seed.has_value());
+        ASSERT_TRUE(header.seed.has_value());
+        EXPECT_EQ(*header.seed, 42U);
         EXPECT_EQ(header.num_points, 33U);
         std::vector<uint32_t> kinds;
         for (const auto& entry : contents.sections) {
@@ -2584,12 +2544,8 @@ TEST(IvfFormat2Test, UnknownReadOnlyFeaturesAllowSearchButNoChanges) {
     expect_refused([&] { loaded.save((path + ".copy").c_str()); }, "save");
     EXPECT_EQ(loaded.num_points(), 32U);
 
-    // Rebuilding replaces the data the unknown features described, so it is writable.
-    const auto points = random_rows(33, 951);
-    const auto centroids = random_rows(kDynNumClusters, 952);
-    const auto assigned = nearest_centroids(centroids, points.data(), 33, METRIC_L2);
-    loaded.construct(points.data(), centroids.data(), assigned.data(), false, 1);
-    EXPECT_NO_THROW(loaded.save(path.c_str()));
+    // Write the file again without the unknown feature for the next check.
+    saved_format2_index(path, 5, METRIC_L2, InitializerType::Flat);
 
     // An unknown incompatible feature is rejected outright.
     rabitq_test::patch_format2_header(path, 16, 2, 8);
@@ -2669,9 +2625,10 @@ TEST(IvfRoutingGraphValidationTest, RejectsMismatchedVectorStorage) {
             std::vector<float> data(96, 1.0F), center(128, 0.0F);
             PID cluster = 0;
             ivf::IVF original(
-                1, 96, 1, 4, metric, RotatorType::FhtKacRotator, ivf::InitializerType::HNSW
+                96, 1, 4, metric, 42, RotatorType::FhtKacRotator, ivf::InitializerType::HNSW
             );
-            original.construct(data.data(), center.data(), &cluster, false, 1);
+            original.set_centroids(center.data(), 1);
+            original.add(data.data(), 1, &cluster, false, 1);
             original.save(path.c_str());
             ivf::HNSWInitializer other(sidecar_dim, 1, metric);
             other.add_vectors(center.data(), 1);

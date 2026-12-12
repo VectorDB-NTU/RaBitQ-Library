@@ -97,17 +97,17 @@ class IVF {
     // the initializer.
     std::vector<double> flat_centroid_norms_;
     std::vector<ClusterStorage> cluster_storage_;  // one entry per cluster
-    size_t max_elements_ = 0;  // Logical capacity; construct fills it, add grows it.
-    size_t num_removed_ = 0;   // Recovered from removal markers when loading.
+    size_t max_elements_ = 0;                      // Logical capacity; add and load set it.
+    size_t num_removed_ = 0;  // Recovered from removal markers when loading.
     size_t dim_ = 0;
     size_t padded_dim_ = 0;
     size_t num_clusters_ = 0;
     bool raw_reranking_ = false;  // raw vectors replace extra-bit codes
-    bool ready_ = false;          // centroids set, construction or loading completed
+    bool ready_ = false;          // centroids set or loading completed
     // Loaded from a file with read-only-compatible features this release does not know:
     // search works, but add, reserve, remove and save refuse the index.
     bool read_only_ = false;
-    std::optional<uint32_t> seed_;  // the construction seed, when known
+    std::optional<uint32_t> seed_;  // the rotation seed, when known
     size_t ex_bits_ = 0;            // total bits = ex_bits_ + 1; 0 with raw reranking
     std::unique_ptr<Rotator<float>> rotator_;
     std::vector<Cluster> clusters_;
@@ -118,16 +118,6 @@ class IVF {
     static constexpr uint32_t kRawFormatVersion = 1;
     static constexpr uint64_t kFormatMagic = 0x3158444951424152ULL;  // "RABQIDX1"
     static constexpr uint32_t kFormatVersion = 2;
-
-    void quantize_cluster(
-        Cluster& cluster,
-        const std::vector<PID>& point_ids,
-        const float* data,
-        const float* centroid,
-        float* rotated_centroid,
-        float* rotated_data,
-        const quant::RabitqConfig& config
-    );
 
     void extend_cluster(
         const Cluster& old_cluster,
@@ -176,7 +166,7 @@ class IVF {
 
     [[nodiscard]] bool has_capacity(const ClusterStorage& cs, size_t num_points) const;
 
-    // Validate the settings both constructors share and derive padded_dim_
+    // Validate the constructor settings and derive padded_dim_
     void configure(size_t total_bits, RotatorType rotator_type);
 
     [[nodiscard]] std::unique_ptr<Initializer> make_initializer() const;
@@ -260,26 +250,10 @@ class IVF {
 
    public:
     explicit IVF() noexcept;
-    // dim is the original input dimension; total_bits is 1-9 for quantized
-    // storage (including the sign bit), or 32 for raw-vector reranking.
-    explicit IVF(
-        size_t num_points,
-        size_t dim,
-        size_t num_clusters,
-        size_t total_bits,
-        MetricType metric_type = METRIC_L2,
-        RotatorType rotator_type = RotatorType::FhtBlockRotator,
-        InitializerType initializer_type = InitializerType::Auto
-    );
-
     /**
      * @brief Create an empty index to fill with train or set_centroids, then add.
      *
-     * The index starts with no point storage. construct rebuilds an index from
-     * max_elements() rows, so it fails here until add has stored points.
-     * Pass the seed: four arguments such as (dim, num_clusters, 4, METRIC_IP)
-     * select the point-count constructor instead, which converts the metric to
-     * total_bits.
+     * The index starts with no point storage.
      *
      * @param dim Original input dimension
      * @param num_clusters Number of centroids that train or set_centroids provides
@@ -312,12 +286,12 @@ class IVF {
     [[nodiscard]] size_t dimension() const { return dim_; }
     [[nodiscard]] size_t nbits() const { return raw_reranking_ ? 32 : ex_bits_ + 1; }
     [[nodiscard]] MetricType metric_type() const { return metric_.metric(); }
-    // The rotation seed of the seeded constructor, or no value when it is unknown: the
-    // point-count constructor draws one, and files from releases up to 0.8 omit it.
+    // The rotation seed of the constructor, or no value for a file from a release up to
+    // 0.8, which omits it.
     [[nodiscard]] std::optional<uint32_t> seed() const { return seed_; }
     [[nodiscard]] RotatorType rotator_type() const;
     [[nodiscard]] InitializerType initializer_type() const { return initializer_type_; }
-    // Centroids are set, by train, set_centroids, construct or load.
+    // Centroids are set, by train, set_centroids or load.
     [[nodiscard]] bool is_trained() const { return ready_; }
 
     /**
@@ -326,8 +300,7 @@ class IVF {
      * Uses RaBitQKMeans up to kMaxRaBitQKMeansClusters clusters, and QGKMeans with the
      * fields the two parameter types share and default graph parameters above that.
      * Only centroids are trained: points are not assigned until add. Requires a
-     * configured index without stored points that was not created with a point
-     * count; the index is unchanged if this throws.
+     * configured index without stored points; the index is unchanged if this throws.
      *
      * @param num_points Number of training points, at least num_clusters()
      * @param data Training points (num_points * dim)
@@ -342,9 +315,8 @@ class IVF {
      * @brief Replace the centroids of an index without stored points.
      *
      * Builds the centroid initializer and empty clusters, so the index can add points.
-     * An index created with a point count is built by construct instead, so this
-     * throws std::logic_error for it. The index is unchanged if this throws. A cosine
-     * index scales the centroids to unit length, as it does data.
+     * The index is unchanged if this throws. A cosine index scales the centroids to
+     * unit length, as it does data.
      *
      * @param centroids Centroid vectors (num_clusters() * dim)
      * @param num_threads Threads used to build the centroid initializer
@@ -354,29 +326,7 @@ class IVF {
     );
 
     /**
-     * @brief Quantize every point into its cluster and build the centroid initializer.
-     *
-     * Replaces any existing contents of the index. A cosine index scales the data and
-     * the centroids to unit length.
-     *
-     * @param data Data points (max_elements() * dim)
-     * @param centroids Centroid vectors (num_clusters() * dim)
-     * @param cluster_ids Cluster ID of each data point
-     * @param fast_quantization Select fixed-scale extra-bit quantization instead of exact
-     * scale search, trading quantization accuracy for speed; one-bit and raw storage are
-     * unaffected
-     * @param num_threads Threads used for quantization and initializer construction
-     */
-    void construct(
-        const float* data,
-        const float* centroids,
-        const PID* cluster_ids,
-        bool fast_quantization = false,
-        size_t num_threads = std::numeric_limits<size_t>::max()
-    );
-
-    /**
-     * @brief Append points to a trained, constructed or loaded index.
+     * @brief Append points to a trained or loaded index.
      *
      * Points are quantized against the centroids and rotator the index already holds, so
      * the centroids never move: recall can degrade if the added data drifts away from the
@@ -386,8 +336,7 @@ class IVF {
      * Only clusters that receive points are touched. Each one is rebuilt next to its old
      * storage, so a call needs extra memory for, and takes time proportional to, those
      * clusters plus `num_points`; prefer a few large calls to many small ones. A cluster
-     * with enough capacity from `reserve` grows in place instead. `construct` expects
-     * `max_elements()` rows afterwards.
+     * with enough capacity from `reserve` grows in place instead.
      * Not safe to call while another thread searches, adds or removes.
      *
      * @param data New points (num_points * dim)

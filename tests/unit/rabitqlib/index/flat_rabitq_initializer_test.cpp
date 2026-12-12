@@ -36,23 +36,23 @@ TEST(IvfInitializerTest, ExplicitChoiceOverridesAutomaticThreshold) {
         {60000, InitializerType::HNSW},
     }};
     for (const auto& [clusters, expected] : cases) {
-        IVF automatic(1, 64, clusters, 1);
+        IVF automatic(64, clusters, 1, METRIC_L2, 42);
         EXPECT_EQ(automatic.initializer_type(), expected);
         for (auto type :
              {InitializerType::Flat, InitializerType::FlatRaBitQ, InitializerType::HNSW}) {
             IVF explicit_type(
-                1, 64, clusters, 1, METRIC_L2, RotatorType::FhtKacRotator, type
+                64, clusters, 1, METRIC_L2, 42, RotatorType::FhtKacRotator, type
             );
             EXPECT_EQ(explicit_type.initializer_type(), type);
         }
     }
     EXPECT_THROW(
         (
-            IVF(1,
-                64,
+            IVF(64,
                 1,
                 1,
                 METRIC_L2,
+                42,
                 RotatorType::FhtKacRotator,
                 static_cast<InitializerType>(99))
         ),
@@ -71,15 +71,16 @@ TEST(IvfInitializerTest, MatrixRotationAndExplicitRoutingRoundTrip) {
     const std::string& path = path_file.path();
     for (auto metric : {METRIC_L2, METRIC_IP}) {
         IVF index(
-            kCount,
             kDim,
             kCount,
             32,
             metric,
+            42,
             RotatorType::MatrixRotator,
             InitializerType::FlatRaBitQ
         );
-        index.construct(data.data(), data.data(), labels.data(), false, 1);
+        index.set_centroids(data.data(), 1);
+        index.add(data.data(), kCount, labels.data(), false, 1);
         index.save(path.c_str());
         IVF loaded;
         loaded.load(path.c_str());
@@ -109,13 +110,17 @@ TEST(IvfInitializerTest, ReloadChangesRoutingAndFailedLoadPreservesExistingIndex
     const rabitq_test::TempFile path_file("ivf_initializer_reload.index");
     const std::string& path = path_file.path();
     IVF target;
+    // Each source has its own rotation seed, so a reload that kept the previous rotation
+    // would change the results.
+    uint32_t seed = 40;
     for (auto type :
          {InitializerType::Flat,
           InitializerType::FlatRaBitQ,
           InitializerType::HNSW,
           InitializerType::Flat}) {
-        IVF source(kCount, kDim, kCount, 5, METRIC_L2, RotatorType::FhtKacRotator, type);
-        source.construct(data.data(), data.data(), labels.data(), false, 1);
+        IVF source(kDim, kCount, 5, METRIC_L2, ++seed, RotatorType::FhtKacRotator, type);
+        source.set_centroids(data.data(), 1);
+        source.add(data.data(), kCount, labels.data(), false, 1);
         std::array<PID, kTopK> expected_ids{}, actual_ids{};
         std::array<float, kTopK> expected_distances{}, actual_distances{};
         source.search(

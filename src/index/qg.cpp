@@ -255,22 +255,6 @@ std::optional<QGInitialization> QuantizedGraph<float>::initialization() const {
     return initialization_;
 }
 
-void QuantizedGraph<float>::set_ef(size_t ef_search) {
-    if (ef_search == 0) {
-        throw std::invalid_argument("QuantizedGraph ef must be positive");
-    }
-    default_ef_search_ = ef_search;
-}
-
-void QuantizedGraph<float>::search(
-    const float* __restrict__ query,
-    uint32_t k,
-    uint32_t* __restrict__ result_ids,
-    float* __restrict__ distances
-) const {
-    search_batch_with_ef(query, 1, k, result_ids, distances, default_ef_search_, 1);
-}
-
 void QuantizedGraph<float>::search_impl(
     const float* query, uint32_t k, uint32_t* result_ids, float* distances, size_t ef_search
 ) const {
@@ -290,19 +274,6 @@ void QuantizedGraph<float>::search_impl(
     }
     search_with_scratch_impl(
         query, k, result_ids, distances, scratch.view(visited), kPidMax, nullptr
-    );
-}
-
-void QuantizedGraph<float>::search_batch(
-    const float* queries,
-    size_t num_queries,
-    uint32_t k,
-    uint32_t* result_ids,
-    float* distances,
-    size_t num_threads
-) const {
-    search_batch_with_ef(
-        queries, num_queries, k, result_ids, distances, default_ef_search_, num_threads
     );
 }
 

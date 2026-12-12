@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -152,8 +153,9 @@ TEST_P(HistoricalPersistenceTest, LoadsSearchesResavesAndPreservesStateAfterFail
             // Earlier layouts do not record the construction settings either.
             EXPECT_FALSE(index.ef_construction().has_value());
             EXPECT_FALSE(index.initialization().has_value());
-            index.set_ef(64);
-            index.search_batch(queries.data(), nq, k, ids.data(), distances.data(), 1);
+            index.search_batch_with_ef(
+                queries.data(), nq, k, ids.data(), distances.data(), 64, 1
+            );
         });
     }
 }
@@ -212,6 +214,125 @@ INSTANTIATE_TEST_SUITE_P(
     ),
     [](const auto& info) { return info.param.name; }
 );
+
+// Releases up to 0.8 built IVF-RaBitQ indexes with a point-count constructor and
+// construct, which 0.10 removes. Their files stay usable: points can be added to every
+// cluster and removed, the old points keep their search results, and saving keeps the seed
+// unknown.
+TEST(HistoricalPersistenceTest, EarlierIvfFilesAcceptAddRemoveSearchAndSave) {
+    const struct {
+        const char* directory;
+        const char* name;
+    } cases[] = {
+        {"v0.5.2", "ivf4_l2"},
+        {"v0.5.2", "ivf32_ip"},
+        {"pre-ivf-per-cluster-storage", "ivf4_l2"},
+        {"v0.8.3", "ivf4_flat_l2"},
+        {"v0.8.3", "ivf7_flatrabitq_ip"},
+        {"v0.8.3", "ivf4_hnsw_l2"},
+        {"v0.8.3", "ivf32_hnsw_ip"},
+        {"v0.8.3", "ivf1_flat_matrix_l2"},
+    };
+    const rabitq_test::TempFile output_file("historical_ivf_add_remove.index");
+    const std::string& output = output_file.path();
+    for (const auto& c : cases) {
+        SCOPED_TRACE(std::string(c.directory) + "/" + c.name);
+        const auto directory =
+            std::filesystem::path(RABITQ_TEST_FIXTURE_ROOT) / c.directory;
+        std::ifstream expected(directory / (std::string(c.name) + ".expected"));
+        ASSERT_TRUE(expected.is_open());
+        size_t count = 0, dim = 0, nq = 0, k = 0;
+        expected >> count >> dim >> nq >> k;
+        std::vector<float> queries(nq * dim);
+        for (auto& value : queries) {
+            expected >> value;
+        }
+        ASSERT_TRUE(expected.good());
+
+        ivf::IVF index;
+        index.load((directory / (std::string(c.name) + ".index")).string().c_str());
+        ASSERT_FALSE(index.seed().has_value());
+        const size_t stored = index.num_stored_points();
+        const size_t live = index.num_points();
+        const size_t clusters = index.num_clusters();
+        // Search every cluster with room for every point, so each query returns all live
+        // points in order and no estimate depends on what else is stored.
+        const auto search_all = [&](const ivf::IVF& target) {
+            const size_t width = target.num_stored_points();
+            std::vector<PID> ids(nq * width);
+            std::vector<float> distances(nq * width);
+            target.search_batch(
+                queries.data(), nq, width, clusters, ids.data(), distances.data()
+            );
+            return std::make_tuple(width, ids, distances);
+        };
+        // The results among the points the file stored, in order.
+        const auto old_results = [&](const auto& results, PID excluded) {
+            const auto& [width, ids, distances] = results;
+            std::vector<std::vector<std::pair<PID, float>>> out(nq);
+            for (size_t q = 0; q < nq; ++q) {
+                for (size_t r = 0; r < width; ++r) {
+                    const PID id = ids[q * width + r];
+                    if (id < stored && id != excluded) {
+                        out[q].emplace_back(id, distances[q * width + r]);
+                    }
+                }
+            }
+            return out;
+        };
+        const auto before = search_all(index);
+        const PID removed_old = std::get<1>(before)[0];
+        ASSERT_LT(removed_old, stored);
+        const auto expected_old = old_results(before, removed_old);
+
+        // A copy of every query in every cluster extends each cluster the file stored.
+        std::vector<float> added;
+        std::vector<PID> added_clusters;
+        for (size_t cluster = 0; cluster < clusters; ++cluster) {
+            added.insert(added.end(), queries.begin(), queries.end());
+            added_clusters.insert(added_clusters.end(), nq, static_cast<PID>(cluster));
+        }
+        index.add(added.data(), added_clusters.size(), added_clusters.data(), false, 1);
+        EXPECT_EQ(index.num_stored_points(), stored + added_clusters.size());
+        const auto removed_new = static_cast<PID>(stored);  // query 0 in cluster 0
+        const std::array<PID, 2> removed{removed_old, removed_new};
+        EXPECT_EQ(index.remove(removed.data(), removed.size()), 2U);
+        EXPECT_EQ(index.num_points(), live + added_clusters.size() - 2);
+
+        const auto after = search_all(index);
+        EXPECT_EQ(old_results(after, kPidMax), expected_old);
+        const auto& [width, ids, distances] = after;
+        for (size_t q = 0; q < nq; ++q) {
+            const auto begin = ids.begin() + static_cast<std::ptrdiff_t>(q * width);
+            const auto end = begin + static_cast<std::ptrdiff_t>(width);
+            EXPECT_EQ(std::find(begin, end, removed_old), end);
+            EXPECT_EQ(std::find(begin, end, removed_new), end);
+            // An unremoved copy of the query is among its first k results. With one
+            // cluster, query 0's only copy is the removed one.
+            if (clusters == 1 && q == 0) {
+                continue;
+            }
+            const auto top = begin + static_cast<std::ptrdiff_t>(k);
+            EXPECT_TRUE(std::any_of(begin, top, [&](PID id) {
+                return id >= stored && id != removed_new && (id - stored) % nq == q;
+            }));
+        }
+
+        index.save(output.c_str());
+        EXPECT_FALSE(
+            rabitq_test::read_format2_file(
+                output, rabitq_test::format2::IndexKind::Ivf, rabitq_test::kIvfSections
+            )
+                .header.seed.has_value()
+        );
+        ivf::IVF reloaded;
+        reloaded.load(output.c_str());
+        EXPECT_FALSE(reloaded.seed().has_value());
+        EXPECT_EQ(reloaded.num_stored_points(), index.num_stored_points());
+        EXPECT_EQ(reloaded.num_points(), index.num_points());
+        EXPECT_EQ(search_all(reloaded), after);
+    }
+}
 
 // Index format 2 as release v0.9.0 wrote it, read through the supported index classes.
 // The metric ends each name; IVF-RaBitQ and HNSW-RaBitQ files have points 0 and 32 removed.
@@ -821,20 +942,6 @@ TEST(HistoricalPersistenceTest, LoadsReplaceAllOfAnIndexOrNothing) {
             return std::make_pair(ids, distances);
         }
     );
-
-    // The default ef_search belongs to the graph object, not to a file.
-    const auto graph_file =
-        (std::filesystem::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3" / "qg4_l2.index")
-            .string();
-    symqg::QuantizedGraph<float> graph;
-    graph.set_ef(64);
-    graph.load(graph_file.c_str());
-    graph.search_batch(queries.data(), kQueries, kTop, ids.data(), distances.data(), 1);
-    const auto expected_ids = ids;
-    graph.search_batch_with_ef(
-        queries.data(), kQueries, kTop, ids.data(), distances.data(), 64, 1
-    );
-    EXPECT_EQ(ids, expected_ids);
 }
 
 // Releases up to 0.9 saved files in which points are not in the slots of their labels: a

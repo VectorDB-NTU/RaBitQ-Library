@@ -254,10 +254,10 @@ without a compatibility promise:
   `index/symqg/qg_builder.hpp` (`symqg::QGBuilder`).
 - `index/detail/stored_metric.hpp` (`index_detail::StoredMetric`), `hnsw_search_layers.hpp`
   (`hnsw::detail::SearchLayersFn`), `visited_set.hpp`, `visited_set_fwd.hpp` and
-  `visited_set_hash.hpp` (`HashBasedVisitedSet`, `VisitedSet`), and `hashset.hpp`
-  (`HashBasedBooleanSet`).
+  `visited_set_hash.hpp` (`HashBasedVisitedSet`, `VisitedSet`).
 
-No `index/detail/` or `index/hnsw/` directory is installed any more; `index/ivf/types.hpp`
+`index/detail/hashset.hpp` and its `HashBasedBooleanSet` alias of `HashBasedVisitedSet` are
+deleted. No `index/detail/` or `index/hnsw/` directory is installed any more; `index/ivf/types.hpp`
 and `index/symqg/types.hpp` remain. Use the supported classes in `index/ivf_index.hpp`,
 `index/hnsw_index.hpp` and `index/symqg_index.hpp` ([IVF-RaBitQ](index/ivf.md),
 [HNSW-RaBitQ](index/hnsw.md), [SymphonyQG](index/qg.md)). They read every file the removed

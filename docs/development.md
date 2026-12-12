@@ -562,7 +562,7 @@ The supported index classes (`IvfIndex`, `HnswIndex`, `SymqgIndex`) document a f
 contract per operation in their headers. For example, a failed IVF `add` leaves the index
 unchanged, while a failed HNSW `add` may leave part of the batch in the index, which stays
 safe to search, save and destroy. The Python classes are bindings over these classes and
-keep no index data of their own, only a copy of the training parameters and an access lock. Inside, the unsupported `construct` of `ivf::IVF` and
+keep no index data of their own, only a copy of the training parameters and an access lock. Inside, the unsupported `construct` of
 `hnsw::HierarchicalNSW` can fail early, keeping the old index, or later, invalidating it.
 IVF checks IDs against the stored count, not the live count, because all points may have
 been removed. Do not promise rollback for every index mutation. When changing these paths,
@@ -870,8 +870,8 @@ for those input counts. A partial encoding batch uses `batch_size`.
 **Index state**
 
 `max_elements_` for configured logical capacity; HNSW uses `num_stored_points_` for stored
-records, including removals. IVF derives stored count from capacity after construction
-completes. The public `num_points()` counts live records. QG has no removal and derives both
+records, including removals. IVF derives stored count from capacity once it is trained or
+loaded. The public `num_points()` counts live records. QG has no removal and derives both
 counts from capacity only after construction completes.
 
 **Point identity**
@@ -896,8 +896,7 @@ preprocessing objects, `visited` for visited state.
 
 **Search windows**
 
-`ef_search` for a per-call graph window, `default_ef_search_` for QG's stored default,
-`kDefaultEfSearch` for HNSW's fixed fallback, and
+`ef_search` for a per-call graph window, `kDefaultEfSearch` for HNSW's fixed fallback, and
 `ef_construction` for graph-building search breadth. IVF's `nprobe` counts clusters and
 remains distinct.
 
@@ -933,8 +932,7 @@ its upper and base layers use `upper_layer_max_degree_` and
 of 32. These settings are not interchangeable.
 
 Public names and Python keywords are compatibility contracts. For example,
-`Cluster::num()`, QG's `degree_bound()` and its
-`set_ef()` retain their existing spellings, as do the Python vocabulary `seed`, `train`,
+`Cluster::num()` and QG's `degree_bound()` retain their existing spellings, as do the Python vocabulary `seed`, `train`,
 `obj`, `nsplit`, `final_obj` and `niter`. Since 0.9, Python
 spells each concept one way on the index and k-means classes: `ef_search`,
 `ef_construction`, `max_degree`, `nbits` (32 for raw storage), `routing` and `capacity`

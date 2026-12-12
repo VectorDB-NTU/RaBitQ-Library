@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "hashset.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "visited_pool.hpp"
 #include "visited_set_epoch.hpp"
@@ -19,7 +18,6 @@
 namespace {
 
 using rabitqlib::EpochBasedVisitedSet;
-using rabitqlib::HashBasedBooleanSet;
 using rabitqlib::HashBasedVisitedSet;
 using rabitqlib::PID;
 using rabitqlib::VisitedSet;
@@ -27,10 +25,6 @@ using rabitqlib::VisitedSet;
 static_assert(
     std::is_same_v<VisitedSet, HashBasedVisitedSet>,
     "HashBasedVisitedSet must remain the default visited-set implementation"
-);
-static_assert(
-    std::is_same_v<HashBasedBooleanSet, HashBasedVisitedSet>,
-    "HashBasedBooleanSet must remain available as a compatibility alias"
 );
 
 TEST(VisitedSetPoolTest, TransfersOwnershipAndClearsReusedStorage) {

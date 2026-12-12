@@ -64,15 +64,16 @@ struct Fixture {
             ids[i] = static_cast<PID>(i);
         }
         ivf::IVF index(
-            kCount,
             kDim,
             kCount,
             4,
             metric,
+            42,
             RotatorType::FhtKacRotator,
             ivf::InitializerType::HNSW
         );
-        index.construct(data.data(), data.data(), ids.data(), false, 1);
+        index.set_centroids(data.data(), 1);
+        index.add(data.data(), kCount, ids.data(), false, 1);
         index.save(path.c_str());
         // The routing graph is the HNSW-routing section of the format-2 index file.
         const std::string graph = rabitq_test::read_format2_section(

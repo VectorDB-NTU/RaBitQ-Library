@@ -34,7 +34,6 @@
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
-#include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
@@ -49,9 +48,6 @@
 namespace rabitqlib::ivf {
 
 namespace {
-// An index from the point-count constructor is built by construct, never trained.
-constexpr const char* kPointCountConstructOnly =
-    "IVF index created with a point count must be built by construct";
 // Scratch for the rows that flat routing in add rotates at a time.
 constexpr size_t kRoutingBlockBytes = size_t{128} << 20;
 
@@ -117,33 +113,6 @@ void IVF::free_storage() {
     initializer_.reset();
     std::vector<double>().swap(flat_centroid_norms_);
     std::vector<ClusterStorage>().swap(cluster_storage_);
-}
-
-IVF::IVF(
-    size_t num_points,
-    size_t dim,
-    size_t num_clusters,
-    size_t total_bits,
-    MetricType metric_type,
-    RotatorType rotator_type,
-    InitializerType initializer_type
-)
-    : initializer_type_(resolve_initializer_type(initializer_type, num_clusters))
-    , max_elements_(num_points)
-    , dim_(dim)
-    , padded_dim_(dim)
-    , num_clusters_(num_clusters)
-    , raw_reranking_(total_bits == 32)
-    , ex_bits_(total_bits == 32 ? 0 : total_bits - 1)
-    , metric_(metric_type) {
-    configure(total_bits, rotator_type);
-    if (num_points == 0 || num_points > buffer::kSearchBufferMaxPointCount) {
-        throw std::invalid_argument("IVF point count exceeds the supported ID range");
-    }
-    if (exceeds_storage(num_points)) {
-        throw std::invalid_argument("IVF configuration exceeds addressable storage");
-    }
-    rotator_.reset(choose_rotator<float>(dim, rotator_type, padded_dim_));
 }
 
 IVF::IVF(
@@ -217,9 +186,6 @@ void IVF::set_centroids_impl(const float* centroids, size_t num_threads, bool gi
     if (num_stored_points() != 0) {
         throw std::logic_error("IVF cannot replace the centroids of an index with points");
     }
-    if (!ready_ && max_elements_ != 0) {
-        throw std::logic_error(kPointCountConstructOnly);
-    }
     if (centroids == nullptr) {
         throw std::invalid_argument("IVF centroids must not be null");
     }
@@ -230,7 +196,6 @@ void IVF::set_centroids_impl(const float* centroids, size_t num_threads, bool gi
         centroids = scaled.data();
     }
 
-    // construct rotates centroids the same way, so both paths route identically.
     std::vector<float> rotated_centroids(num_clusters_ * padded_dim_);
     index_detail::parallel_for(
         0,
@@ -273,9 +238,6 @@ void IVF::train(
     if (num_stored_points() != 0) {
         throw std::logic_error("IVF cannot retrain an index with points");
     }
-    if (!ready_ && max_elements_ != 0) {
-        throw std::logic_error(kPointCountConstructOnly);
-    }
     if (data == nullptr) {
         throw std::invalid_argument("IVF training data must not be null");
     }
@@ -309,81 +271,6 @@ void IVF::train(
     set_centroids_impl(centroids.data(), cp.num_threads, /*given=*/false);
 }
 
-void IVF::construct(
-    const float* data,
-    const float* centroids,
-    const PID* cluster_ids,
-    bool fast_quantization,
-    size_t num_threads
-) {
-    if (max_elements_ == 0 || dim_ == 0 || num_clusters_ == 0 || rotator_ == nullptr) {
-        throw std::logic_error("IVF must be configured before construction");
-    }
-    if (data == nullptr || centroids == nullptr || cluster_ids == nullptr) {
-        throw std::invalid_argument("IVF construction inputs must not be null");
-    }
-
-    // Collect the point IDs of each cluster
-    std::vector<size_t> cluster_sizes(num_clusters_, 0);
-    std::vector<std::vector<PID>> id_lists(num_clusters_);
-    for (size_t i = 0; i < max_elements_; ++i) {
-        PID cluster_id = cluster_ids[i];
-        if (cluster_id >= num_clusters_) {
-            throw std::invalid_argument("IVF cluster ID is out of range");
-        }
-        id_lists[cluster_id].push_back(static_cast<PID>(i));
-        cluster_sizes[cluster_id] += 1;
-    }
-    check_coordinates(data, max_elements_ * dim_, dim_, "IVF construction data");
-    check_coordinates(centroids, num_clusters_ * dim_, dim_, "IVF construction centroids");
-    std::vector<float> normalized;
-    std::vector<float> scaled_centroids;
-    if (metric_.cosine()) {
-        normalized = index_detail::normalized_rows(data, max_elements_, dim_, num_threads);
-        data = normalized.data();
-        scaled_centroids =
-            index_detail::normalized_rows(centroids, num_clusters_, dim_, num_threads);
-        centroids = scaled_centroids.data();
-    }
-
-    allocate_storage(cluster_sizes);
-    create_cluster_views(cluster_sizes);
-
-    // Rotated centroids, one row per cluster
-    std::vector<float> rotated_centroids(num_clusters_ * padded_dim_);
-
-    quant::RabitqConfig config;
-    if (fast_quantization) {
-        config = quant::faster_config(padded_dim_, ex_bits_ + 1);
-    }
-
-    const size_t num_workers = std::min(resolve_num_threads(num_threads), num_clusters_);
-    const size_t scratch_points = std::min(
-        fastscan::kBatchSize, *std::max_element(cluster_sizes.begin(), cluster_sizes.end())
-    );
-    // Each worker reuses one batch, independently of the largest cluster size.
-    // Allocate before entering OpenMP so allocation failures reach the caller.
-    std::vector<std::vector<float>> rotated_blocks(num_workers);
-    for (auto& block : rotated_blocks) {
-        block.resize(scratch_points * padded_dim_);
-    }
-    // Quantize each cluster
-    index_detail::omp_for_dynamic(num_clusters_, num_workers, [&](size_t i, size_t thread) {
-        quantize_cluster(
-            clusters_[i],
-            id_lists[i],
-            data,
-            centroids + (i * dim_),
-            &rotated_centroids[i * padded_dim_],
-            rotated_blocks[thread].data(),
-            config
-        );
-    });
-
-    initializer_->add_vectors(rotated_centroids.data(), num_workers);
-    ready_ = true;
-}
-
 void IVF::allocate_storage(const std::vector<size_t>& cluster_sizes) {
     ready_ = false;
     read_only_ = false;
@@ -410,55 +297,6 @@ void IVF::create_cluster_views(const std::vector<size_t>& cluster_sizes) {
     }
 }
 
-void IVF::quantize_cluster(
-    Cluster& cluster,
-    const std::vector<PID>& point_ids,
-    const float* data,
-    const float* centroid,
-    float* rotated_centroid,
-    float* rotated_data,
-    const quant::RabitqConfig& config
-) {
-    size_t num_points = point_ids.size();
-    assert(cluster.num() == num_points);
-    std::copy(point_ids.begin(), point_ids.end(), cluster.ids());
-    rotator_->rotate(centroid, rotated_centroid);
-
-    char* batch_data = cluster.batch_data();
-    char* ex_data = cluster.ex_data();
-    for (size_t i = 0; i < num_points; i += fastscan::kBatchSize) {
-        size_t batch_size = std::min(fastscan::kBatchSize, num_points - i);
-        for (size_t j = 0; j < batch_size; ++j) {
-            const float* vector = data + (point_ids[i + j] * dim_);
-            rotator_->rotate(vector, rotated_data + (j * padded_dim_));
-            if (raw_reranking_) {
-                std::memcpy(
-                    cluster.ex_data() + ((i + j) * rerank_vector_bytes()),
-                    vector,
-                    rerank_vector_bytes()
-                );
-            }
-        }
-
-        quant::quantize_split_batch(
-            rotated_data,
-            rotated_centroid,
-            batch_size,
-            padded_dim_,
-            ex_bits_,
-            batch_data,
-            ex_data,
-            metric_.kernel(),
-            config
-        );
-
-        batch_data += batch_bytes();
-        if (ex_bits_ > 0) {
-            ex_data += ExDataMap<float>::data_bytes(padded_dim_, ex_bits_) * batch_size;
-        }
-    }
-}
-
 void IVF::add(
     const float* data,
     size_t num_points,
@@ -467,9 +305,7 @@ void IVF::add(
     size_t num_threads
 ) {
     if (!ready_) {
-        throw std::logic_error(
-            "IVF index must be trained, constructed or loaded before add"
-        );
+        throw std::logic_error("IVF index must be trained or loaded before add");
     }
     check_writable("add");
     if (num_points == 0) {
@@ -675,8 +511,8 @@ void IVF::add(
 //
 // Full batches, rerank data and IDs are copied unchanged, unless they are already in place.
 // The old partial tail batch is unpacked and repacked together with the new points into
-// `tail_dst`, so the result is byte-identical to quantizing the same points in the same
-// order in one construct call.
+// `tail_dst`, so the result is byte-identical to adding the same points in the same
+// order in one call.
 void IVF::extend_cluster(
     const Cluster& old_cluster,
     const std::vector<PID>& rows,
@@ -776,7 +612,7 @@ void IVF::extend_cluster(
 
 void IVF::reserve(PID cluster_id, size_t num_points) {
     if (!ready_) {
-        throw std::logic_error("IVF index must be constructed or loaded before reserve");
+        throw std::logic_error("IVF index must be trained or loaded before reserve");
     }
     check_writable("reserve");
     if (cluster_id >= num_clusters_) {
@@ -813,7 +649,7 @@ void IVF::reserve(PID cluster_id, size_t num_points) {
 
 size_t IVF::remove(const PID* ids_to_remove, size_t num_points) {
     if (!ready_) {
-        throw std::logic_error("IVF index must be constructed or loaded before remove");
+        throw std::logic_error("IVF index must be trained or loaded before remove");
     }
     check_writable("remove");
     if (num_points == 0) {
@@ -1151,9 +987,7 @@ inline void IVF::validate_search(
     const float* query, size_t k, size_t nprobe, const PID* result_ids
 ) const {
     if (!ready_) {
-        throw std::logic_error(
-            "IVF index must be trained, constructed or loaded before search"
-        );
+        throw std::logic_error("IVF index must be trained or loaded before search");
     }
     if (query == nullptr) {
         throw std::invalid_argument("IVF search query must not be null");

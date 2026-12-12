@@ -598,7 +598,6 @@ TEST(QgSearchTest, ScratchSearchMatchesRegularSearch) {
                 // Graph construction is setup here; cache vectors to avoid repeated
                 // reconstruction. CachedResetMatchesFreshConstruction checks parity.
                 QGBuilder builder(graph, kDegree, data.data(), 1, 42, true);
-                graph.set_ef(kEfSearch);
 
                 std::vector<float> rotated_query(graph.padded_dim());
                 std::vector<float> estimated_distances(kDegree);
@@ -636,7 +635,9 @@ TEST(QgSearchTest, ScratchSearchMatchesRegularSearch) {
                     });
                     PID regular_label = kPidMax;
                     float regular_distance = 0.0F;
-                    graph.search(query.data(), 1, &regular_label, &regular_distance);
+                    graph.search_batch_with_ef(
+                        query.data(), 1, 1, &regular_label, &regular_distance, kEfSearch
+                    );
 
                     PID scratch_label = kPidMax;
                     float scratch_distance = 0.0F;
@@ -716,7 +717,6 @@ TEST(QgSearchTest, SingleResultMatchesTopKWithTiesAndHints) {
                     );
                     QGBuilder builder(graph, 64, data.data(), 1, 42, true);
                     builder.build();
-                    graph.set_ef(kCount);
                     std::vector<float> rotated(graph.padded_dim());
                     std::vector<float> estimates(graph.degree_bound());
                     std::vector<float> lut(graph.padded_dim() * 4);
@@ -781,7 +781,6 @@ TEST(QgSearchTest, ScratchSearchRejectsDefaultVisitedSet) {
     QuantizedGraph<float> graph(kCount, kDim, kDegree);
     QGBuilder builder(graph, kDegree, data.data(), 1, 42);
     builder.build(2);
-    graph.set_ef(kEfSearch);
 
     std::vector<float> rotated_query(graph.padded_dim());
     std::vector<float> estimated_distances(kDegree);
@@ -819,7 +818,9 @@ TEST(QgSearchTest, ScratchSearchRejectsDefaultVisitedSet) {
         PID scratch_label = kPidMax;
         float regular_distance = 0.0F;
         float scratch_distance = 0.0F;
-        graph.search(query, 1, &regular_label, &regular_distance);
+        graph.search_batch_with_ef(
+            query, 1, 1, &regular_label, &regular_distance, kEfSearch
+        );
         graph.search_with_scratch(
             query,
             1,
@@ -1214,14 +1215,15 @@ TEST(QgConstructionTest, SupportsExplicitRandomInitialization) {
     builder.build();
     EXPECT_FLOAT_EQ(builder.avg_degree(), 32);
     EXPECT_FALSE(builder.check_dup());
-    graph.set_ef(64);
     std::array<PID, 4> before{}, after{};
     std::array<float, 4> before_distances{}, after_distances{};
-    graph.search(data.data(), 4, before.data(), before_distances.data());
+    graph.search_batch_with_ef(
+        data.data(), 1, 4, before.data(), before_distances.data(), 64
+    );
     EXPECT_THROW(builder.build(0), std::invalid_argument);
     EXPECT_THROW(builder.build(1), std::invalid_argument);
     // Rejected pass counts must not invalidate an already searchable graph.
-    graph.search(data.data(), 4, after.data(), after_distances.data());
+    graph.search_batch_with_ef(data.data(), 1, 4, after.data(), after_distances.data(), 64);
     EXPECT_EQ(before, after);
     EXPECT_EQ(before_distances, after_distances);
     EXPECT_THROW(
@@ -1389,10 +1391,11 @@ TEST(QgConstructionTest, RefinesPartialSeedOnceAfterReleasingInputs) {
                     }
                 }
             }
-            graph.set_ef(96);
             std::array<PID, 10> ids{}, loaded_ids{};
             std::array<float, 10> distances{}, loaded_distances{};
-            graph.search(query.data(), 10, ids.data(), distances.data());
+            graph.search_batch_with_ef(
+                query.data(), 1, 10, ids.data(), distances.data(), 96
+            );
             for (size_t j = 0; j < ids.size(); ++j) {
                 EXPECT_LT(ids[j], kCount);
                 EXPECT_TRUE(std::isfinite(distances[j]));
@@ -1402,8 +1405,9 @@ TEST(QgConstructionTest, RefinesPartialSeedOnceAfterReleasingInputs) {
             graph.save(path.c_str());
             QuantizedGraph<float> loaded;
             loaded.load(path.c_str());
-            loaded.set_ef(96);
-            loaded.search(query.data(), 10, loaded_ids.data(), loaded_distances.data());
+            loaded.search_batch_with_ef(
+                query.data(), 1, 10, loaded_ids.data(), loaded_distances.data(), 96
+            );
             EXPECT_EQ(ids, loaded_ids);
             EXPECT_EQ(distances, loaded_distances);
             EXPECT_EQ(graph.entry_point(), loaded.entry_point());
@@ -1549,10 +1553,12 @@ TEST(QgFormat2Test, RecordsTheSeedAndConstructionSettings) {
         EXPECT_EQ(loaded.quantization_bits(), bits);
         std::vector<PID> expected(5), actual(5);
         std::vector<float> expected_distances(5), actual_distances(5);
-        source.set_ef(64);
-        loaded.set_ef(64);
-        source.search(data.data(), 5, expected.data(), expected_distances.data());
-        loaded.search(data.data(), 5, actual.data(), actual_distances.data());
+        source.search_batch_with_ef(
+            data.data(), 1, 5, expected.data(), expected_distances.data(), 64
+        );
+        loaded.search_batch_with_ef(
+            data.data(), 1, 5, actual.data(), actual_distances.data(), 64
+        );
         EXPECT_EQ(actual, expected);
         EXPECT_EQ(actual_distances, expected_distances);
 
@@ -1624,8 +1630,9 @@ TEST(QgCosineTest, MatchesInnerProductOverNormalizedVectors) {
                 );
                 EXPECT_EQ(ids, expected);
                 EXPECT_EQ(distances, expected_distances);
-                index->set_ef(64);
-                index->search(queries.data(), kTopK, ids.data(), distances.data());
+                index->search_batch_with_ef(
+                    queries.data(), 1, kTopK, ids.data(), distances.data(), 64
+                );
                 EXPECT_TRUE(std::equal(ids.begin(), ids.begin() + kTopK, expected.begin()));
                 EXPECT_TRUE(
                     std::equal(
@@ -1791,8 +1798,9 @@ TEST(QgFormat2Test, UnknownReadOnlyFeaturesAllowSearchUntilRebuilt) {
     ASSERT_NO_THROW(loaded.load(path.c_str()));
     std::vector<PID> ids(5);
     std::vector<float> distances(5);
-    loaded.set_ef(64);
-    ASSERT_NO_THROW(loaded.search(data.data(), 5, ids.data(), distances.data()));
+    ASSERT_NO_THROW(
+        loaded.search_batch_with_ef(data.data(), 1, 5, ids.data(), distances.data(), 64)
+    );
     try {
         loaded.save(path.c_str());
         ADD_FAILURE() << "save was allowed";
@@ -1920,11 +1928,15 @@ TEST(QgPersistenceTest, PreservesNewAndLegacyPaddedDomains) {
                     }
                     QGBuilder builder(source, kDegree, data.data(), 1);
                     builder.build(2);
-                    source.set_ef(kCount);
                     std::array<PID, 5> expected_ids{}, actual_ids{};
                     std::array<float, 5> expected_distances{}, actual_distances{};
-                    source.search(
-                        data.data(), 5, expected_ids.data(), expected_distances.data()
+                    source.search_batch_with_ef(
+                        data.data(),
+                        1,
+                        5,
+                        expected_ids.data(),
+                        expected_distances.data(),
+                        kCount
                     );
                     source.save(path.c_str());
                     QuantizedGraph<float> loaded;
@@ -1934,9 +1946,13 @@ TEST(QgPersistenceTest, PreservesNewAndLegacyPaddedDomains) {
                         QGConstructionTestAccess::rows(source),
                         QGConstructionTestAccess::rows(loaded)
                     );
-                    loaded.set_ef(kCount);
-                    loaded.search(
-                        data.data(), 5, actual_ids.data(), actual_distances.data()
+                    loaded.search_batch_with_ef(
+                        data.data(),
+                        1,
+                        5,
+                        actual_ids.data(),
+                        actual_distances.data(),
+                        kCount
                     );
                     EXPECT_EQ(actual_ids, expected_ids);
                     EXPECT_EQ(actual_distances, expected_distances);
@@ -1964,14 +1980,17 @@ TEST(QgLifecycleTest, RejectsSearchAndSaveBeforeBuild) {
     QuantizedGraph<float> empty;
     EXPECT_THROW(empty.save(path.c_str()), std::logic_error);
     EXPECT_THROW(
-        empty.search(query.data(), 1, ids.data(), distances.data()), std::logic_error
+        empty.search_batch_with_ef(query.data(), 1, 1, ids.data(), distances.data(), 1),
+        std::logic_error
     );
 
     QuantizedGraph<float> configured(33, 64, 32);
-    configured.set_ef(1);
     EXPECT_THROW(configured.save(path.c_str()), std::logic_error);
     EXPECT_THROW(
-        configured.search(query.data(), 1, ids.data(), distances.data()), std::logic_error
+        configured.search_batch_with_ef(
+            query.data(), 1, 1, ids.data(), distances.data(), 1
+        ),
+        std::logic_error
     );
     EXPECT_FALSE(std::filesystem::exists(path));
 }
@@ -1991,13 +2010,17 @@ TEST(QgLifecycleTest, BuilderDoesNotPublishPartialGraph) {
         const std::string& path = path_file.path();
         QuantizedGraph<float> graph(kCount, kDim, kDegree);
         QGBuilder builder(graph, kDegree, data.data(), 1, init);
-        graph.set_ef(1);
         EXPECT_THROW(graph.save(path.c_str()), std::logic_error);
-        EXPECT_THROW(graph.search(query.data(), 1, &result, &distance), std::logic_error);
+        EXPECT_THROW(
+            graph.search_batch_with_ef(query.data(), 1, 1, &result, &distance, 1),
+            std::logic_error
+        );
         EXPECT_FALSE(std::filesystem::exists(path));
 
         builder.build(2);
-        EXPECT_NO_THROW(graph.search(query.data(), 1, &result, &distance));
+        EXPECT_NO_THROW(
+            graph.search_batch_with_ef(query.data(), 1, 1, &result, &distance, 1)
+        );
         EXPECT_NO_THROW(graph.save(path.c_str()));
         EXPECT_TRUE(std::filesystem::exists(path));
     }
@@ -2082,11 +2105,12 @@ TEST(QgQuantTest, SearchesAndRoundTripsFourAndEightBitIndexes) {
             QGBuilder builder(graph, kDegree, data.data(), 1);
             builder.build(2);
         }
-        graph.set_ef(kCount);
 
         std::array<PID, 5> ids{};
         std::array<float, 5> distances{};
-        graph.search(data.data(), ids.size(), ids.data(), distances.data());
+        graph.search_batch_with_ef(
+            data.data(), 1, ids.size(), ids.data(), distances.data(), kCount
+        );
         for (size_t i = 0; i < ids.size(); ++i) {
             EXPECT_LT(ids[i], kCount);
             EXPECT_TRUE(std::isfinite(distances[i]));
@@ -2098,15 +2122,19 @@ TEST(QgQuantTest, SearchesAndRoundTripsFourAndEightBitIndexes) {
         const std::string& path = path_file.path();
         graph.save(path.c_str());
         QuantizedGraph<float> loaded;
-        loaded.set_ef(kCount);
         loaded.load(path.c_str());
         EXPECT_TRUE(loaded.is_quantized());
         EXPECT_EQ(loaded.quantization_bits(), bits);
 
         std::array<PID, 5> loaded_ids{};
         std::array<float, 5> loaded_distances{};
-        loaded.search(
-            data.data(), loaded_ids.size(), loaded_ids.data(), loaded_distances.data()
+        loaded.search_batch_with_ef(
+            data.data(),
+            1,
+            loaded_ids.size(),
+            loaded_ids.data(),
+            loaded_distances.data(),
+            kCount
         );
         EXPECT_EQ(loaded_ids, ids);
         EXPECT_EQ(loaded_distances, distances);
@@ -2125,30 +2153,45 @@ TEST(QgSearchTest, RejectsInvalidKAndEfAndPadsPartialResults) {
 
     std::array<PID, kCount + 1> ids{};
     std::array<float, kCount + 1> distances{};
-    EXPECT_THROW(graph.set_ef(0), std::invalid_argument);
-    graph.set_ef(4);
     EXPECT_THROW(
-        graph.search(data.data(), 5, ids.data(), distances.data()), std::invalid_argument
-    );
-    graph.set_ef(kCount);
-    EXPECT_THROW(
-        graph.search(data.data(), 0, ids.data(), distances.data()), std::invalid_argument
+        graph.search_batch_with_ef(data.data(), 1, 1, ids.data(), distances.data(), 0),
+        std::invalid_argument
     );
     EXPECT_THROW(
-        graph.search(
-            data.data(), static_cast<uint32_t>(kCount + 1), ids.data(), distances.data()
+        graph.search_batch_with_ef(data.data(), 1, 5, ids.data(), distances.data(), 4),
+        std::invalid_argument
+    );
+    EXPECT_THROW(
+        graph.search_batch_with_ef(data.data(), 1, 0, ids.data(), distances.data(), kCount),
+        std::invalid_argument
+    );
+    EXPECT_THROW(
+        graph.search_batch_with_ef(
+            data.data(),
+            1,
+            static_cast<uint32_t>(kCount + 1),
+            ids.data(),
+            distances.data(),
+            kCount
         ),
         std::invalid_argument
     );
     EXPECT_THROW(
-        graph.search(nullptr, 1, ids.data(), distances.data()), std::invalid_argument
+        graph.search_batch_with_ef(nullptr, 1, 1, ids.data(), distances.data(), kCount),
+        std::invalid_argument
     );
     EXPECT_THROW(
-        graph.search(data.data(), 1, nullptr, distances.data()), std::invalid_argument
+        graph.search_batch_with_ef(data.data(), 1, 1, nullptr, distances.data(), kCount),
+        std::invalid_argument
     );
-    EXPECT_THROW(graph.search(data.data(), 1, ids.data(), nullptr), std::invalid_argument);
+    EXPECT_THROW(
+        graph.search_batch_with_ef(data.data(), 1, 1, ids.data(), nullptr, kCount),
+        std::invalid_argument
+    );
 
-    graph.search(data.data(), static_cast<uint32_t>(kCount), ids.data(), distances.data());
+    graph.search_batch_with_ef(
+        data.data(), 1, static_cast<uint32_t>(kCount), ids.data(), distances.data(), kCount
+    );
     for (size_t i = 0; i < kCount; ++i) {
         EXPECT_LT(ids[i], kCount);
         EXPECT_TRUE(std::isfinite(distances[i]));
@@ -2161,10 +2204,9 @@ TEST(QgSearchTest, RejectsInvalidKAndEfAndPadsPartialResults) {
     }
     // Every edge now leads to point 0, so a search reaches fewer than k points and
     // pads the remaining slots.
-    graph.set_ef(3);
     ids.fill(0);
     distances.fill(-123.0F);
-    graph.search(data.data(), 3, ids.data(), distances.data());
+    graph.search_batch_with_ef(data.data(), 1, 3, ids.data(), distances.data(), 3);
     const auto found = static_cast<size_t>(std::count_if(
         distances.begin(), distances.begin() + 3, [](float d) { return std::isfinite(d); }
     ));
@@ -2203,15 +2245,16 @@ TEST(QgSearchTest, BatchAndParallelQueriesMatchSerialAcrossIndexesAndSettings) {
                     builder.build(2);
                 }
                 for (size_t ef : {16U, 64U, 128U}) {
-                    graph.set_ef(ef);
                     std::array<PID, kNumQueries * kTopK> serial_ids{};
                     std::array<float, kNumQueries * kTopK> serial_distances{};
                     for (size_t i = 0; i < kNumQueries; ++i) {
-                        graph.search(
+                        graph.search_batch_with_ef(
                             queries.data() + (i * dim),
+                            1,
                             kTopK,
                             serial_ids.data() + (i * kTopK),
-                            serial_distances.data() + (i * kTopK)
+                            serial_distances.data() + (i * kTopK),
+                            ef
                         );
                     }
                     for (int threads : {2, 4}) {
@@ -2223,11 +2266,13 @@ TEST(QgSearchTest, BatchAndParallelQueriesMatchSerialAcrossIndexesAndSettings) {
                              query_index < static_cast<std::ptrdiff_t>(kNumQueries);
                              ++query_index) {
                             const size_t i = static_cast<size_t>(query_index);
-                            graph.search(
+                            graph.search_batch_with_ef(
                                 queries.data() + (i * dim),
+                                1,
                                 kTopK,
                                 ids.data() + (i * kTopK),
-                                distances.data() + (i * kTopK)
+                                distances.data() + (i * kTopK),
+                                ef
                             );
                         }
                         EXPECT_EQ(ids, serial_ids);
@@ -2237,20 +2282,27 @@ TEST(QgSearchTest, BatchAndParallelQueriesMatchSerialAcrossIndexesAndSettings) {
                         SCOPED_TRACE(threads);
                         std::array<PID, kNumQueries * kTopK> ids{};
                         std::array<float, kNumQueries * kTopK> distances{};
-                        graph.search_batch(
+                        graph.search_batch_with_ef(
                             queries.data(),
                             kNumQueries,
                             kTopK,
                             ids.data(),
                             distances.data(),
+                            ef,
                             threads
                         );
                         EXPECT_EQ(ids, serial_ids);
                         EXPECT_EQ(distances, serial_distances);
                         std::fill_n(ids.data(), kTopK, kPidMax);
                         std::fill_n(distances.data(), kTopK, -123.0F);
-                        graph.search_batch(
-                            queries.data(), 1, kTopK, ids.data(), distances.data(), threads
+                        graph.search_batch_with_ef(
+                            queries.data(),
+                            1,
+                            kTopK,
+                            ids.data(),
+                            distances.data(),
+                            ef,
+                            threads
                         );
                         EXPECT_EQ(ids, serial_ids);
                         EXPECT_EQ(distances, serial_distances);
@@ -2265,13 +2317,14 @@ TEST(QgSearchTest, BatchSearchValidatesBuffersSizesAndState) {
     QuantizedGraph<float> graph(97, 65, 32, METRIC_L2, RotatorType::FhtKacRotator, 0, 42);
     std::vector<float> data(97 * 65, 0.1F), distances(97);
     std::vector<PID> ids(97);
-    EXPECT_NO_THROW(graph.search_batch(nullptr, 0, 0, nullptr, nullptr));
+    EXPECT_NO_THROW(graph.search_batch_with_ef(nullptr, 0, 0, nullptr, nullptr, 0));
     EXPECT_THROW(
-        graph.search_batch(data.data(), 1, 1, ids.data(), distances.data()),
+        graph.search_batch_with_ef(data.data(), 1, 1, ids.data(), distances.data(), 64),
         std::logic_error
     );
     QGBuilder builder(graph, 64, data.data(), 1);
     builder.build();
+    size_t ef = 0;
     const auto reject = [&](const float* queries,
                             size_t count,
                             uint32_t k,
@@ -2279,7 +2332,7 @@ TEST(QgSearchTest, BatchSearchValidatesBuffersSizesAndState) {
                             float* output_distances,
                             const char* message) {
         try {
-            graph.search_batch(queries, count, k, output, output_distances, 4);
+            graph.search_batch_with_ef(queries, count, k, output, output_distances, ef, 4);
             FAIL() << "Invalid batch search accepted";
         } catch (const std::invalid_argument& error) {
             EXPECT_STREQ(error.what(), message);
@@ -2293,7 +2346,7 @@ TEST(QgSearchTest, BatchSearchValidatesBuffersSizesAndState) {
         distances.data(),
         "QuantizedGraph ef must be at least k"
     );
-    graph.set_ef(64);
+    ef = 64;
     reject(
         nullptr,
         2,
@@ -2326,7 +2379,7 @@ TEST(QgSearchTest, BatchSearchValidatesBuffersSizesAndState) {
         distances.data(),
         "QuantizedGraph k must be between 1 and 2^31"
     );
-    graph.set_ef(1);
+    ef = 1;
     reject(
         data.data(),
         2,
@@ -2336,18 +2389,24 @@ TEST(QgSearchTest, BatchSearchValidatesBuffersSizesAndState) {
         "QuantizedGraph ef must be at least k"
     );
     try {
-        graph.search_batch(
-            data.data(), std::numeric_limits<size_t>::max(), 1, ids.data(), distances.data()
+        graph.search_batch_with_ef(
+            data.data(),
+            std::numeric_limits<size_t>::max(),
+            1,
+            ids.data(),
+            distances.data(),
+            1
         );
         FAIL() << "Oversized batch search accepted";
     } catch (const std::length_error& error) {
         EXPECT_STREQ(error.what(), "QuantizedGraph query batch is too large");
     }
-    graph.set_ef(97);
     const size_t oversized_output =
         std::numeric_limits<size_t>::max() / sizeof(float) / 97 + 1;
     EXPECT_THROW(
-        graph.search_batch(data.data(), oversized_output, 97, ids.data(), distances.data()),
+        graph.search_batch_with_ef(
+            data.data(), oversized_output, 97, ids.data(), distances.data(), 97
+        ),
         std::length_error
     );
 }
@@ -2363,24 +2422,26 @@ TEST(QgSearchTest, ConcurrentBatchCallsMatchIndividualQueries) {
     );
     QGBuilder builder(graph, 64, data.data(), 1);
     builder.build();
-    graph.set_ef(48);
     std::vector<PID> expected(2 * kNumQueries * kTopK), actual(expected.size(), kPidMax);
     std::vector<float> expected_distances(expected.size()), distances(expected.size());
     for (size_t i = 0; i < 2 * kNumQueries; ++i) {
-        graph.search(
+        graph.search_batch_with_ef(
             data.data() + i * kDim,
+            1,
             kTopK,
             expected.data() + i * kTopK,
-            expected_distances.data() + i * kTopK
+            expected_distances.data() + i * kTopK,
+            48
         );
     }
     const auto search = [&](size_t start) {
-        graph.search_batch(
+        graph.search_batch_with_ef(
             data.data() + start * kDim,
             kNumQueries,
             kTopK,
             actual.data() + start * kTopK,
             distances.data() + start * kTopK,
+            48,
             2
         );
     };
@@ -2404,7 +2465,6 @@ TEST(QgSearchTest, ScratchSearchRequiresAResultPoolOfCapacityK) {
     }
     QGBuilder builder(graph, 66, data.data(), 1, 42);
     builder.build(2);
-    graph.set_ef(64);
     std::vector<PID> ids(10, 0);
     std::vector<float> distances(10, -1.0F), rotated(64), estimates(32), lut(256);
     BatchQuery<float> query;
@@ -2442,7 +2502,6 @@ TEST(QgSearchTest, SearchPadsIncompleteResults) {
     QGBuilder builder(graph, 66, data.data(), 1, 42);
     builder.build(2);
     QGConstructionTestAccess::disconnect(graph);
-    graph.set_ef(66);
     const auto expect_padded = [](const PID* ids, const float* distances) {
         for (size_t i = 0; i < 66; ++i) {
             SCOPED_TRACE(i);
@@ -2457,7 +2516,7 @@ TEST(QgSearchTest, SearchPadsIncompleteResults) {
     };
     std::vector<PID> ids(66, 0);
     std::vector<float> distances(66, -1.0F), rotated(64), estimates(32), lut(256);
-    graph.search(data.data(), 66, ids.data(), distances.data());
+    graph.search_batch_with_ef(data.data(), 1, 66, ids.data(), distances.data(), 66);
     expect_padded(ids.data(), distances.data());
 
     std::fill(ids.begin(), ids.end(), 0);
@@ -2484,8 +2543,8 @@ TEST(QgSearchTest, SearchPadsIncompleteResults) {
         SCOPED_TRACE(threads);
         std::vector<PID> batch_ids(2 * 66, 0);
         std::vector<float> batch_distances(2 * 66, -1.0F);
-        graph.search_batch(
-            data.data(), 2, 66, batch_ids.data(), batch_distances.data(), threads
+        graph.search_batch_with_ef(
+            data.data(), 2, 66, batch_ids.data(), batch_distances.data(), 66, threads
         );
         expect_padded(batch_ids.data(), batch_distances.data());
         expect_padded(batch_ids.data() + 66, batch_distances.data() + 66);
@@ -2505,7 +2564,7 @@ TEST(QgSearchTest, ScratchSearchTakesEfFromTheSearchPool) {
     );
     QGBuilder builder(graph, 64, data.data(), 1, 42);
     builder.build();
-    // No set_ef: the window is the search pool's capacity.
+    // The window is the search pool's capacity.
     std::vector<float> rotated(graph.padded_dim()), estimates(graph.degree_bound());
     std::vector<float> lut(graph.padded_dim() * 4);
     BatchQuery<float> query;
@@ -2553,7 +2612,6 @@ TEST(QgSearchTest, ScratchSearchTakesEfFromTheSearchPool) {
         }
     }
 
-    graph.set_ef(64);
     std::array<PID, kTopK> ids{};
     std::array<float, kTopK> distances{};
     buffer::SearchBuffer<float> small_pool(kTopK - 1);
@@ -2576,7 +2634,7 @@ TEST(QgSearchTest, ScratchSearchTakesEfFromTheSearchPool) {
 }  // namespace rabitqlib::symqg
 
 namespace rabitqlib::symqg {
-TEST(QgSearchTest, ExplicitWindowsAreIndependentOfDefaultAndConcurrentCalls) {
+TEST(QgSearchTest, ExplicitWindowsAreIndependentAcrossConcurrentCalls) {
     constexpr size_t kCount = 129, kDim = 65, kNumQueries = 13, kTopK = 5;
     std::mt19937 random(314);
     std::normal_distribution<float> value;
@@ -2598,15 +2656,17 @@ TEST(QgSearchTest, ExplicitWindowsAreIndependentOfDefaultAndConcurrentCalls) {
             builder.build();
             std::vector<PID> narrow(kNumQueries * kTopK), wide(narrow.size());
             std::vector<float> narrow_distances(narrow.size()), wide_distances(wide.size());
-            graph.set_ef(kTopK);
-            graph.search_batch(
-                queries.data(), kNumQueries, kTopK, narrow.data(), narrow_distances.data()
+            graph.search_batch_with_ef(
+                queries.data(),
+                kNumQueries,
+                kTopK,
+                narrow.data(),
+                narrow_distances.data(),
+                kTopK
             );
-            graph.set_ef(96);
-            graph.search_batch(
-                queries.data(), kNumQueries, kTopK, wide.data(), wide_distances.data()
+            graph.search_batch_with_ef(
+                queries.data(), kNumQueries, kTopK, wide.data(), wide_distances.data(), 96
             );
-            graph.set_ef(1);
             std::promise<void> start;
             const auto ready = start.get_future().share();
             const auto run = [&](size_t ef,
@@ -2661,12 +2721,13 @@ TEST(QgSearchTest, ExplicitWindowsAreIndependentOfDefaultAndConcurrentCalls) {
             EXPECT_TRUE(first.get());
             EXPECT_TRUE(second.get());
             EXPECT_THROW(
-                graph.search_batch(
+                graph.search_batch_with_ef(
                     queries.data(),
                     kNumQueries,
                     kTopK,
                     narrow.data(),
-                    narrow_distances.data()
+                    narrow_distances.data(),
+                    1
                 ),
                 std::invalid_argument
             );
@@ -2729,7 +2790,6 @@ TEST(QgInputTest, RejectsNonFiniteAndOversizedCoordinatesBeforeMutation) {
     QuantizedGraph<float> graph(kCount, kDim, 32);
     QGBuilder builder(graph, 32, data.data(), 1, QGInitialization::Random);
     builder.build(2);
-    graph.set_ef(10);
     const std::vector<float> queries(data.begin(), data.begin() + 2 * kDim);
     std::vector<uint32_t> result_ids(2 * 3);
     std::vector<float> distances(2 * 3);
@@ -2737,15 +2797,19 @@ TEST(QgInputTest, RejectsNonFiniteAndOversizedCoordinatesBeforeMutation) {
         auto bad_query = queries;
         bad_query[0] = value;
         expect_message(
-            [&] { graph.search(bad_query.data(), 3, result_ids.data(), distances.data()); },
+            [&] {
+                graph.search_batch_with_ef(
+                    bad_query.data(), 1, 3, result_ids.data(), distances.data(), 10
+                );
+            },
             message_for(value, "QuantizedGraph search query")
         );
         auto bad_batch = queries;
         bad_batch[kDim + 1] = value;
         expect_message(
             [&] {
-                graph.search_batch(
-                    bad_batch.data(), 2, 3, result_ids.data(), distances.data(), 1
+                graph.search_batch_with_ef(
+                    bad_batch.data(), 2, 3, result_ids.data(), distances.data(), 10, 1
                 );
             },
             message_for(value, "QuantizedGraph search queries")
@@ -2753,12 +2817,12 @@ TEST(QgInputTest, RejectsNonFiniteAndOversizedCoordinatesBeforeMutation) {
     }
     auto edge_query = queries;
     edge_query[0] = bound;
-    ASSERT_NO_THROW(
-        graph.search(edge_query.data(), 3, result_ids.data(), distances.data())
-    );
-    ASSERT_NO_THROW(
-        graph.search_batch(edge_query.data(), 2, 3, result_ids.data(), distances.data(), 1)
-    );
+    ASSERT_NO_THROW(graph.search_batch_with_ef(
+        edge_query.data(), 1, 3, result_ids.data(), distances.data(), 10
+    ));
+    ASSERT_NO_THROW(graph.search_batch_with_ef(
+        edge_query.data(), 2, 3, result_ids.data(), distances.data(), 10, 1
+    ));
 }
 }  // namespace rabitqlib::symqg
 
