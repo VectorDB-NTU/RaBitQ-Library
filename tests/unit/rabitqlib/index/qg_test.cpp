@@ -324,7 +324,7 @@ struct QGConstructionTestAccess {
             // operands in its rounding bound when the final distance is small.
             magnitude += std::abs(code.f_rescale_ex() * query[d]) * (value + midpoint);
             const double residual = static_cast<double>(query[d]) - graph.centroid_[d];
-            const double term = graph.metric_type_ == METRIC_L2
+            const double term = graph.metric_.kernel() == METRIC_L2
                                     ? residual * residual
                                     : -static_cast<double>(query[d]) * graph.centroid_[d];
             add += term;

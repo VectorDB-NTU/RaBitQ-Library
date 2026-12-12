@@ -98,18 +98,17 @@ HierarchicalNSW::HierarchicalNSW(
     size_t random_seed,
     MetricType metric_type
 )
-    : metric_type_(index_detail::stored_metric(metric_type))
-    , cosine_(metric_type == METRIC_COSINE)
+    : metric_(metric_type)
     , link_list_locks_(max_elements)
     , element_levels_(max_elements)
     , raw_dist_func_(
-          (metric_type_ == METRIC_IP) ? dot_product_dis<float> : euclidean_sqr<float>
+          (metric_.kernel() == METRIC_IP) ? dot_product_dis<float> : euclidean_sqr<float>
       ) {
     static_assert(
         buffer::kSearchBufferMaxPointCount <= kRemovedMask,
         "cluster IDs must leave the removal bit free"
     );
-    validate_metric_type(metric_type_);
+    validate_metric_type(metric_.kernel());
     if (M < 2) {
         throw std::invalid_argument("HNSW M must be at least 2");
     }
@@ -295,8 +294,8 @@ void HierarchicalNSW::load(const char* filename) {
     }
 
     loaded.visited_set_pool_ = std::make_unique<VisitedSetPool>(1, loaded.max_elements_);
-    loaded.raw_dist_func_ =
-        (loaded.metric_type_ == METRIC_IP) ? dot_product_dis<float> : euclidean_sqr<float>;
+    loaded.raw_dist_func_ = (loaded.metric_.kernel() == METRIC_IP) ? dot_product_dis<float>
+                                                                   : euclidean_sqr<float>;
     loaded.ip_func_ = select_excode_ipfunc(loaded.ex_bits_);
     loaded.query_config_ =
         quant::faster_config(loaded.padded_dim_, SplitSingleQuery<float>::kNumBits);
@@ -330,7 +329,9 @@ void HierarchicalNSW::read_legacy(std::ifstream& input) {
     read_header(padded_dim_);
     read_header(num_clusters_);
     read_header(ex_bits_);
-    read_header(metric_type_);
+    MetricType stored_metric = METRIC_L2;
+    read_header(stored_metric);
+    metric_ = index_detail::StoredMetric::from_kernel(stored_metric);
     read_header(bin_data_bytes_);
     read_header(ex_data_bytes_);
     read_header(level0_links_bytes_);
@@ -354,7 +355,7 @@ void HierarchicalNSW::read_legacy(std::ifstream& input) {
         (element_count != 0 && num_clusters_ == 0) ||
         !supported_dim(RotatorType::FhtKacRotator, dim_) || padded_dim_ < dim_ ||
         padded_dim_ % 32 != 0 || padded_dim_ > rotator_impl::FhtKacRotator::kMaxDim ||
-        ex_bits_ > 8 || (metric_type_ != METRIC_L2 && metric_type_ != METRIC_IP) ||
+        ex_bits_ > 8 || (metric_.kernel() != METRIC_L2 && metric_.kernel() != METRIC_IP) ||
         M_ < 2 || M_ > kMaxM || upper_layer_max_degree_ != M_ ||
         base_layer_max_degree_ != 2 * M_ || ef_construction_ < M_ ||
         (element_count == 0 && (max_level_ != -1 || entry_point_id_ != kPidMax)) ||
@@ -491,8 +492,7 @@ void HierarchicalNSW::read_format2(std::istream& input) {
         }
     );
     const f2::Header& header = reader.header();
-    metric_type_ = index_detail::stored_metric(f2::metric_type(header.metric));
-    cosine_ = header.metric == f2::Metric::Cosine;
+    metric_ = index_detail::StoredMetric(f2::metric_type(header.metric));
     dim_ = static_cast<size_t>(header.dim);
     padded_dim_ = static_cast<size_t>(header.padded_dim);
     ex_bits_ = header.code_bits - 1;
@@ -747,7 +747,7 @@ void HierarchicalNSW::construct(
     check_coordinates(centroids, num_clusters * dim_, dim_, "HNSW construction centroids");
     std::vector<float> normalized;
     std::vector<float> scaled_centroids;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, num_points, dim_, num_threads);
         data = normalized.data();
         scaled_centroids =
@@ -836,7 +836,7 @@ void HierarchicalNSW::set_centroids_impl(
     }
     check_coordinates(centroids, num_clusters * dim_, dim_, "HNSW centroids");
     std::vector<float> scaled;
-    if (cosine_ && given) {
+    if (metric_.cosine() && given) {
         scaled = index_detail::normalized_rows(centroids, num_clusters, dim_, 1);
         centroids = scaled.data();
     }
@@ -883,7 +883,7 @@ void HierarchicalNSW::train(
     // the bound check_coordinates uses; set_centroids checks its centroids. The cosine
     // metric checks the data before normalizing it, as add does.
     std::vector<float> normalized;
-    if (cosine_) {
+    if (metric_.cosine()) {
         check_coordinates(data, num_points * dim_, dim_, "HNSW training data");
         normalized = index_detail::normalized_rows(data, num_points, dim_, cp.num_threads);
         data = normalized.data();
@@ -1034,7 +1034,7 @@ void HierarchicalNSW::add_point(
         ex_bits_,
         bin_data(new_node_id),
         ex_data(new_node_id),
-        metric_type_,
+        metric_.kernel(),
         config
     );
 
@@ -1261,7 +1261,7 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_one(
 ) const {
     std::vector<float> rotated_query(padded_dim_);
     std::vector<float> normalized_query;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized_query.resize(dim_);
         index_detail::normalize_vector(query, normalized_query.data(), dim_);
         query = normalized_query.data();
@@ -1351,13 +1351,13 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
     ef_search = std::min(ef_search, num_stored_points_);
 
     SplitSingleQuery<float> query_wrapper(
-        rotated_query, padded_dim_, ex_bits_, query_config_, metric_type_
+        rotated_query, padded_dim_, ex_bits_, query_config_, metric_.kernel()
     );
 
     // Preprocess - get the distance from query to all centroids
     std::vector<float> q_to_centroids(num_clusters_);
 
-    if (metric_type_ == METRIC_L2) {
+    if (metric_.kernel() == METRIC_L2) {
         for (size_t i = 0; i < num_clusters_; ++i) {
             q_to_centroids[i] = std::sqrt(raw_dist_func_(
                 rotated_query,
@@ -1365,7 +1365,7 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
                 padded_dim_
             ));
         }
-    } else if (metric_type_ == METRIC_IP) {
+    } else if (metric_.kernel() == METRIC_IP) {
         q_to_centroids.resize(2 * num_clusters_);
         // First half stores dot(query, centroid); second half stores ||query - centroid||.
         for (size_t i = 0; i < num_clusters_; ++i) {
@@ -1482,7 +1482,7 @@ void HierarchicalNSW::reconstruct_rotated(PID internal_id, float* rotated) const
             1,
             bin.f_rescale(),
             rotated,
-            metric_type_
+            metric_.kernel()
         );
         return;
     }
@@ -1503,7 +1503,7 @@ void HierarchicalNSW::reconstruct_rotated(PID internal_id, float* rotated) const
         ex_bits_ + 1,
         ex.f_rescale_ex(),
         rotated,
-        metric_type_
+        metric_.kernel()
     );
 }
 
@@ -1516,7 +1516,7 @@ float HierarchicalNSW::quantized_distance(
         cached.rotated.resize(padded_dim_);
         reconstruct_rotated(query, cached.rotated.data());
         cached.prepared.emplace(
-            cached.rotated.data(), padded_dim_, ex_bits_, query_config_, metric_type_
+            cached.rotated.data(), padded_dim_, ex_bits_, query_config_, metric_.kernel()
         );
         cached.id = query;
     }
@@ -1525,7 +1525,7 @@ float HierarchicalNSW::quantized_distance(
                            (stored_cluster_id(target) * padded_dim_);
     const float dist_sqr = euclidean_sqr(cached.rotated.data(), centroid, padded_dim_);
     const float g_error = std::sqrt(dist_sqr);
-    const float g_add = (metric_type_ == METRIC_IP)
+    const float g_add = (metric_.kernel() == METRIC_IP)
                             ? -dot_product(cached.rotated.data(), centroid, padded_dim_)
                             : dist_sqr;
 
@@ -1712,7 +1712,7 @@ std::vector<PID> HierarchicalNSW::add(
     }
     check_coordinates(data, num_points * dim_, dim_, "HNSW add data");
     std::vector<float> normalized;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, num_points, dim_, num_threads);
         data = normalized.data();
     }
@@ -1808,7 +1808,7 @@ std::vector<PID> HierarchicalNSW::add(
             ex_bits_,
             bin_data(id),
             ex_data(id),
-            metric_type_,
+            metric_.kernel(),
             config
         );
     });

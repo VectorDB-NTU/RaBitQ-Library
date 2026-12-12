@@ -115,9 +115,7 @@ size_t QuantizedGraph<float>::degree_bound() const { return max_degree_; }
 
 PID QuantizedGraph<float>::entry_point() const { return entry_point_id_; }
 
-MetricType QuantizedGraph<float>::metric_type() const {
-    return cosine_ ? METRIC_COSINE : metric_type_;
-}
+MetricType QuantizedGraph<float>::metric_type() const { return metric_.metric(); }
 
 size_t QuantizedGraph<float>::quantization_bits() const { return quantization_bits_; }
 
@@ -152,8 +150,7 @@ QuantizedGraph<float>::QuantizedGraph(
     , max_degree_(max_degree)
     , dim_(dim)
     , padded_dim_(dim)
-    , metric_type_(index_detail::stored_metric(metric_type))
-    , cosine_(metric_type == METRIC_COSINE)
+    , metric_(metric_type)
     , quantization_bits_(quantization_bits)
     , seed_(seed)
     , seed_known_(true) {
@@ -163,7 +160,7 @@ QuantizedGraph<float>::QuantizedGraph(
 }
 
 void QuantizedGraph<float>::validate_configuration(RotatorType rotator_type) const {
-    validate_metric_type(metric_type_);
+    validate_metric_type(metric_.kernel());
     if (dim_ == 0) {
         throw std::invalid_argument("QuantizedGraph dimension must be positive");
     }
@@ -237,7 +234,7 @@ void QuantizedGraph<float>::copy_vectors(const float* data, size_t num_workers) 
                         f_add,
                         f_rescale,
                         unused_f_error,
-                        metric_type_
+                        metric_.kernel()
                     );
                     output.f_add_ex() = f_add;
                     output.f_rescale_ex() = f_rescale;
@@ -379,8 +376,7 @@ void QuantizedGraph<float>::read_format2(std::istream& input) {
         }
     );
     const f2::Header& header = reader.header();
-    metric_type_ = index_detail::stored_metric(f2::metric_type(header.metric));
-    cosine_ = header.metric == f2::Metric::Cosine;
+    metric_ = index_detail::StoredMetric(f2::metric_type(header.metric));
     dim_ = static_cast<size_t>(header.dim);
     padded_dim_ = static_cast<size_t>(header.padded_dim);
     quantization_bits_ = header.code_bits;
@@ -533,7 +529,9 @@ void QuantizedGraph<float>::read_legacy(std::ifstream& input, const char* filena
     read_value(entry_point_id_, "entry point");
     RotatorType rotator_type{};
     read_value(rotator_type, "rotator type");
-    read_value(metric_type_, "metric type");
+    MetricType stored_metric = METRIC_L2;
+    read_value(stored_metric, "metric type");
+    metric_ = index_detail::StoredMetric::from_kernel(stored_metric);
     if (magic == kFormatMagic) {
         read_value(quantization_bits_, "quantization bits");
     } else {
@@ -870,7 +868,7 @@ void QuantizedGraph<float>::initialize(RotatorType rotator_type, bool randomize_
     data_ = RowStorage(data_bytes / sizeof(float));
 
     raw_dist_func_ =
-        metric_type_ == METRIC_IP ? dot_product_dis<float> : euclidean_sqr<float>;
+        metric_.kernel() == METRIC_IP ? dot_product_dis<float> : euclidean_sqr<float>;
     if (quantization_bits_ != 0) {
         quantized_ip_func_ = select_excode_ipfunc(quantization_bits_);
     }
@@ -912,7 +910,7 @@ void QuantizedGraph<float>::reconstruct_quantized_vector(
         quantization_bits_,
         data.f_rescale_ex(),
         reconstructed,
-        metric_type_
+        metric_.kernel()
     );
 }
 
@@ -943,7 +941,7 @@ void QuantizedGraph<float>::encode_neighbors(
             batch_size,
             padded_dim_,
             batch_data,
-            metric_type_
+            metric_.kernel()
         );
         if (batch_size < fastscan::kBatchSize) {
             QGBatchDataMap<float> batch(batch_data, padded_dim_);
@@ -1048,7 +1046,7 @@ void QuantizedGraph<float>::search_with_scratch_impl(
         throw std::invalid_argument("QuantizedGraph visited set must be initialized");
     }
 
-    if (cosine_) {
+    if (metric_.cosine()) {
         // Every search path ends here; the buffer is reused across this thread's queries.
         thread_local std::vector<float> normalized_query;
         normalized_query.resize(dim_);
@@ -1059,12 +1057,16 @@ void QuantizedGraph<float>::search_with_scratch_impl(
     std::optional<QuantizedQuery> quantized_query;
     if (quantization_bits_ != 0) {
         quantized_query.emplace(
-            scratch.rotated_query, centroid_.data(), padded_dim_, metric_type_
+            scratch.rotated_query, centroid_.data(), padded_dim_, metric_.kernel()
         );
     }
     const auto* quantized = quantized_query ? &*quantized_query : nullptr;
     scratch.batch_query.reset(
-        scratch.rotated_query, padded_dim_, scratch.lookup_table, metric_type_, g_k1xsumq
+        scratch.rotated_query,
+        padded_dim_,
+        scratch.lookup_table,
+        metric_.kernel(),
+        g_k1xsumq
     );
     scratch.search_pool.clear();
     scratch.result_pool.clear();

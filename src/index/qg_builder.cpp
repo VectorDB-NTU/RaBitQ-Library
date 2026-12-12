@@ -114,13 +114,13 @@ void QGBuilder::reset(const float* data) {
     // The graph keeps its own copy of the vectors, so the normalized rows can go
     // when reset returns.
     std::vector<float> normalized;
-    if (qg_.cosine_) {
+    if (qg_.metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, num_points_, dim_, num_workers_);
         data = normalized.data();
     }
     if (initialization_ == QGInitialization::PiPNN) {
         auto initial = detail::build_initial_graph(
-            data, num_points_, dim_, max_degree_, qg_.metric_type_, num_workers_
+            data, num_points_, dim_, max_degree_, qg_.metric_.kernel(), num_workers_
         );
         initialize_seed(data, initial.offsets, initial.neighbors);
     } else {
@@ -333,7 +333,7 @@ void QGBuilder::initialize_storage(const float* data) {
                     cache_->rotated_vectors.data() + internal_id * padded_dim,
                     qg_.centroid_.data(),
                     padded_dim,
-                    qg_.metric_type_
+                    qg_.metric_.kernel()
                 );
             }
         }
@@ -342,7 +342,10 @@ void QGBuilder::initialize_storage(const float* data) {
     PID entry_point = 0;
     if (qg_.is_quantized()) {
         QuantizedQuery query(
-            qg_.centroid_.data(), qg_.centroid_.data(), qg_.padded_dim_, qg_.metric_type_
+            qg_.centroid_.data(),
+            qg_.centroid_.data(),
+            qg_.padded_dim_,
+            qg_.metric_.kernel()
         );
         float best = std::numeric_limits<float>::max();
         for (PID internal_id = 0; internal_id < num_points_; ++internal_id) {
@@ -707,7 +710,10 @@ void QGBuilder::BuildQuery::reset(PID internal_id) {
             graph_.reconstruct_quantized_vector(internal_id, storage_.data());
             rotated_ = storage_.data();
             prepared_.emplace(
-                rotated_, graph_.centroid_.data(), graph_.padded_dim_, graph_.metric_type_
+                rotated_,
+                graph_.centroid_.data(),
+                graph_.padded_dim_,
+                graph_.metric_.kernel()
             );
         }
     } else {
@@ -735,7 +741,7 @@ void QGBuilder::find_candidates(
     BuildQuery query(qg_, build_cache());
     query.reset(internal_id);
     BatchQuery<float> query_wrapper(
-        query.rotated_query(), qg_.padded_dim_, qg_.metric_type_
+        query.rotated_query(), qg_.padded_dim_, qg_.metric_.kernel()
     );
     buffer::SearchBuffer candidate_set(ef_construction_);
     candidate_set.insert(qg_.entry_point_id_, std::numeric_limits<float>::max());

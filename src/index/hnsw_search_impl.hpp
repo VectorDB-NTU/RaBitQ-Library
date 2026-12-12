@@ -56,7 +56,7 @@ inline void HierarchicalNSW::estimate_bin_direct(
     PID candidate_id,
     DistanceEstimate& estimate
 ) const {
-    if (metric_type_ == METRIC_IP) {
+    if (metric_.kernel() == METRIC_IP) {
         const float query_centroid_ip = q_to_centroids[stored_cluster_id(candidate_id)];
         const float residual_norm =
             q_to_centroids[stored_cluster_id(candidate_id) + num_clusters_];
@@ -87,7 +87,7 @@ inline void HierarchicalNSW::estimate_full_direct(
     PID candidate_id,
     DistanceEstimate& estimate
 ) const {
-    if (metric_type_ == METRIC_IP) {
+    if (metric_.kernel() == METRIC_IP) {
         const float query_centroid_ip = q_to_centroids[stored_cluster_id(candidate_id)];
         const float residual_norm =
             q_to_centroids[stored_cluster_id(candidate_id) + num_clusters_];

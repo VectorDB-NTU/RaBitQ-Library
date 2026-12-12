@@ -6,10 +6,12 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/types.hpp"   // IWYU pragma: export
+#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/ivf/cluster.hpp"
 #include "rabitqlib/index/ivf/types.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"      // IWYU pragma: export
@@ -41,10 +43,14 @@ class IVF {
     using FloatStorage = std::vector<float, memory::AlignedAllocator<float, 64, true>>;
     using IdStorage = std::vector<PID, memory::AlignedAllocator<PID, 64, true>>;
 
+    // What a point keeps beside its 1-bit code to rerank candidates.
+    enum class RerankKind : uint8_t { None, ExtraBits, RawVectors };
+
     // One cluster's own storage, independent of every other cluster's.
     class ClusterStorage {
        public:
-        explicit ClusterStorage(bool raw_reranking) : raw_reranking_(raw_reranking) {}
+        // Defined in ivf.cpp, so that it is not an inline function of this header.
+        explicit ClusterStorage(RerankKind rerank);
 
         ByteStorage batch_storage;  // 1-bit code and factors
         ByteStorage ex_storage;     // extra-bit codes and packed factors
@@ -59,15 +65,20 @@ class IVF {
             return reinterpret_cast<const char*>(batch_storage.data());
         }
 
-        // Raw vectors with raw reranking, extra-bit codes otherwise.
+        // Raw vectors or extra-bit codes; null when points keep neither.
         [[nodiscard]] char* rerank_data() {
-            return raw_reranking_ ? reinterpret_cast<char*>(raw_storage.data())
-                                  : reinterpret_cast<char*>(ex_storage.data());
+            return const_cast<char*>(std::as_const(*this).rerank_data());
         }
 
         [[nodiscard]] const char* rerank_data() const {
-            return raw_reranking_ ? reinterpret_cast<const char*>(raw_storage.data())
-                                  : reinterpret_cast<const char*>(ex_storage.data());
+            switch (rerank_) {
+                case RerankKind::RawVectors:
+                    return reinterpret_cast<const char*>(raw_storage.data());
+                case RerankKind::ExtraBits:
+                    return reinterpret_cast<const char*>(ex_storage.data());
+                default:
+                    return nullptr;
+            }
         }
 
         [[nodiscard]] PID* ids() { return id_storage.data(); }
@@ -75,7 +86,7 @@ class IVF {
         [[nodiscard]] const PID* ids() const { return id_storage.data(); }
 
        private:
-        bool raw_reranking_;  // raw vectors replace extra-bit codes
+        RerankKind rerank_;
     };
 
     InitializerType initializer_type_ = InitializerType::Auto;
@@ -98,8 +109,7 @@ class IVF {
     size_t ex_bits_ = 0;            // total bits = ex_bits_ + 1; 0 with raw reranking
     std::unique_ptr<Rotator<float>> rotator_;
     std::vector<Cluster> clusters_;
-    MetricType metric_type_ = METRIC_L2;  // METRIC_IP for the cosine metric
-    bool cosine_ = false;  // normalize data, queries, given centroids; metric_type_ is IP
+    index_detail::StoredMetric metric_;
     float (*ip_func_)(const float*, const uint8_t*, size_t) = nullptr;
 
     static constexpr uint64_t kRawFormatMagic = 0x3157415251464252ULL;
@@ -143,8 +153,15 @@ class IVF {
     // Bytes of the whole batches holding `cluster_size` points' 1-bit codes and factors
     [[nodiscard]] size_t batch_data_bytes(size_t cluster_size) const;
 
+    [[nodiscard]] RerankKind rerank_kind() const {
+        if (raw_reranking_) {
+            return RerankKind::RawVectors;
+        }
+        return ex_bits_ > 0 ? RerankKind::ExtraBits : RerankKind::None;
+    }
+
     // True if points carry extra-bit codes or raw vectors for reranking
-    [[nodiscard]] bool has_rerank_data() const { return raw_reranking_ || ex_bits_ > 0; }
+    [[nodiscard]] bool has_rerank_data() const { return rerank_kind() != RerankKind::None; }
 
     [[nodiscard]] inline size_t rerank_vector_bytes() const;
 
@@ -292,9 +309,7 @@ class IVF {
     [[nodiscard]] size_t num_stored_points() const { return ready_ ? max_elements_ : 0; }
     [[nodiscard]] size_t dimension() const { return dim_; }
     [[nodiscard]] size_t nbits() const { return raw_reranking_ ? 32 : ex_bits_ + 1; }
-    [[nodiscard]] MetricType metric_type() const {
-        return cosine_ ? METRIC_COSINE : metric_type_;
-    }
+    [[nodiscard]] MetricType metric_type() const { return metric_.metric(); }
     // The rotation seed of the seeded constructor, or no value when it is unknown: the
     // point-count constructor draws one, and files from releases up to 0.8 omit it.
     [[nodiscard]] std::optional<uint32_t> seed() const { return seed_; }
