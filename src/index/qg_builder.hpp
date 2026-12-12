@@ -31,6 +31,7 @@ class QGBuilder {
         const QuantizedGraph<float>& graph_;
         const BuildCache* cache_;
         std::vector<float> storage_;
+        PID internal_id_ = 0;
         const float* raw_ = nullptr;
         const float* rotated_ = nullptr;
         std::optional<QuantizedQuery> prepared_;
@@ -56,6 +57,7 @@ class QGBuilder {
     size_t dim_;
     size_t max_degree_;  // degree bound for qg, multiple of 32
     QGInitialization initialization_ = QGInitialization::PiPNN;
+    PID entry_point_ = 0;  // chosen by reset, published when a build completes
     static constexpr size_t kMaxCandidatePoolSize = 750;
     static constexpr size_t kMaxPrunedSize = 300;
     // Striped locks bound reverse-edge collection memory independently of the point count.
@@ -143,7 +145,7 @@ class QGBuilder {
     void reset(const float* data);
 
     // One complete search/prune/reverse-edge/degree-completion iteration. Call
-    // before serving a seeded graph: search() requires full final rows.
+    // before serving a seeded graph: searches require full final rows.
     void refine();
 
     // One refinement for PiPNN initialization, three passes for random init.

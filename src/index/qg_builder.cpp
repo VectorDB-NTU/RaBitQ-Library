@@ -13,6 +13,7 @@
 #include <random>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "cosine.hpp"
@@ -21,7 +22,6 @@
 #include "parallel_for.hpp"
 #include "pipnn.hpp"
 #include "qg.hpp"
-#include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -80,11 +80,6 @@ QGBuilder::QGBuilder(
         throw std::invalid_argument("QuantizedGraph initialization is invalid");
     }
     initialization_ = init;
-    // The graph records its construction settings for its index file. Rebuilding replaces
-    // whatever unknown features a loaded file described.
-    qg_.ef_construction_ = ef_construction;
-    qg_.initialization_ = init;
-    qg_.read_only_ = false;
     reset(data);
 }
 
@@ -114,13 +109,13 @@ void QGBuilder::reset(const float* data) {
     // The graph keeps its own copy of the vectors, so the normalized rows can go
     // when reset returns.
     std::vector<float> normalized;
-    if (qg_.metric_.cosine()) {
+    if (qg_.metric_type() == METRIC_COSINE) {
         normalized = index_detail::normalized_rows(data, num_points_, dim_, num_workers_);
         data = normalized.data();
     }
     if (initialization_ == QGInitialization::PiPNN) {
         auto initial = detail::build_initial_graph(
-            data, num_points_, dim_, max_degree_, qg_.metric_.kernel(), num_workers_
+            data, num_points_, dim_, max_degree_, qg_.kernel_metric(), num_workers_
         );
         initialize_seed(data, initial.offsets, initial.neighbors);
     } else {
@@ -226,13 +221,14 @@ float QGBuilder::avg_degree() const {
 }
 
 void QGBuilder::run_passes(size_t num_iter) {
-    qg_.ready_ = false;
+    qg_.begin_build(QGBuildKey());
     // Entry points guarantee a positive count; only the last pass completes degrees.
     for (size_t i = 1; i < num_iter; ++i) {
         run_pass(/*final_pass=*/false);
     }
     run_pass(/*final_pass=*/true);
-    qg_.ready_ = true;
+    // The graph records its construction settings for its index file.
+    qg_.finish_build(QGBuildKey(), entry_point_, ef_construction_, initialization_);
 }
 
 void QGBuilder::write_row(PID internal_id, BuildWorker& worker) {
@@ -240,7 +236,7 @@ void QGBuilder::write_row(PID internal_id, BuildWorker& worker) {
         const auto& new_neighbors = worker.neighbor_ids;
         const size_t num_neighbors = new_neighbors.size();
         const auto* cache = build_cache();
-        const size_t padded_dim = qg_.padded_dim_;
+        const size_t padded_dim = qg_.padded_dim();
         auto& rotated_data = worker.rotated_neighbors;
         rotated_data.resize((num_neighbors + 1) * padded_dim);
         float* rotated_source = rotated_data.data() + num_neighbors * padded_dim;
@@ -250,10 +246,8 @@ void QGBuilder::write_row(PID internal_id, BuildWorker& worker) {
                 std::copy_n(
                     cache->rotated_vectors.data() + source * padded_dim, padded_dim, row
                 );
-            } else if (qg_.quantization_bits_ == 0) {
-                qg_.rotator_->rotate(qg_.get_vector(source), row);
             } else {
-                qg_.reconstruct_quantized_vector(source, row);
+                qg_.rotated_row(source, row);
             }
         };
         for (size_t i = 0; i < num_neighbors; ++i) {
@@ -261,7 +255,7 @@ void QGBuilder::write_row(PID internal_id, BuildWorker& worker) {
         }
         rotated_row(internal_id, rotated_source);
         qg_.encode_neighbors(
-            internal_id, new_neighbors, rotated_data.data(), rotated_source
+            QGBuildKey(), internal_id, new_neighbors, rotated_data.data(), rotated_source
         );
     }
     degrees_[internal_id] = worker.neighbor_ids.size();
@@ -300,12 +294,10 @@ void QGBuilder::initialize_storage(const float* data) {
     degrees_.assign(num_points_, max_degree_);
     std::vector<float> centroid = compute_centroid(data, num_points_, dim_, num_workers_);
 
-    qg_.ready_ = false;
-    qg_.set_quantization_centroid(centroid.data());
-    qg_.copy_vectors(data, num_workers_);
+    qg_.set_build_vectors(QGBuildKey(), centroid.data(), data, num_workers_);
 
     if (cache_) {
-        const size_t padded_dim = qg_.padded_dim_;
+        const size_t padded_dim = qg_.padded_dim();
         cache_->rotated_vectors.resize(num_points_ * padded_dim);
         index_detail::ParallelException failure;
 #pragma omp parallel for num_threads(num_workers_) schedule(static)
@@ -316,12 +308,9 @@ void QGBuilder::initialize_storage(const float* data) {
             }
             try {
                 const auto internal_id = static_cast<PID>(index);
-                float* row = cache_->rotated_vectors.data() + internal_id * padded_dim;
-                if (qg_.is_quantized()) {
-                    qg_.reconstruct_quantized_vector(internal_id, row);
-                } else {
-                    qg_.rotator_->rotate(qg_.get_vector(internal_id), row);
-                }
+                qg_.rotated_row(
+                    internal_id, cache_->rotated_vectors.data() + internal_id * padded_dim
+                );
             } catch (...) { failure.capture(); }
         }
         failure.rethrow();
@@ -331,9 +320,9 @@ void QGBuilder::initialize_storage(const float* data) {
             for (size_t internal_id = 0; internal_id < num_points_; ++internal_id) {
                 cache_->queries.emplace_back(
                     cache_->rotated_vectors.data() + internal_id * padded_dim,
-                    qg_.centroid_.data(),
+                    qg_.quantization_centroid(),
                     padded_dim,
-                    qg_.metric_.kernel()
+                    qg_.kernel_metric()
                 );
             }
         }
@@ -342,10 +331,10 @@ void QGBuilder::initialize_storage(const float* data) {
     PID entry_point = 0;
     if (qg_.is_quantized()) {
         QuantizedQuery query(
-            qg_.centroid_.data(),
-            qg_.centroid_.data(),
-            qg_.padded_dim_,
-            qg_.metric_.kernel()
+            qg_.quantization_centroid(),
+            qg_.quantization_centroid(),
+            qg_.padded_dim(),
+            qg_.kernel_metric()
         );
         float best = std::numeric_limits<float>::max();
         for (PID internal_id = 0; internal_id < num_points_; ++internal_id) {
@@ -357,11 +346,11 @@ void QGBuilder::initialize_storage(const float* data) {
         }
     } else {
         entry_point = exact_nn(
-            data, centroid.data(), num_points_, dim_, num_workers_, qg_.raw_dist_func_
+            data, centroid.data(), num_points_, dim_, num_workers_, qg_.raw_distance()
         );
     }
 
-    qg_.set_ep(entry_point);
+    entry_point_ = entry_point;
 }
 
 void QGBuilder::add_pruned_edges(
@@ -488,7 +477,7 @@ void QGBuilder::search_new_neighbors() {
         if (new_neighbors_[internal_id].empty() && degrees_[internal_id] != 0) {
             BuildQuery query(qg_, build_cache());
             query.reset(internal_id);
-            const auto ids = qg_.get_neighbors(internal_id);
+            const auto ids = std::as_const(qg_).get_neighbors(internal_id);
             for (size_t j = 0; j < degrees_[internal_id]; ++j) {
                 if (ids[j] != internal_id && !visited.get(ids[j])) {
                     candidates.emplace_back(ids[j], query.distance_to(ids[j]));
@@ -695,29 +684,30 @@ void QGBuilder::run_pass(bool final_pass) {
 }
 
 void QGBuilder::BuildQuery::reset(PID internal_id) {
+    internal_id_ = internal_id;
     raw_ = nullptr;
     rotated_ = nullptr;
     prepared_.reset();
     if (cache_ != nullptr) {
-        rotated_ = cache_->rotated_vectors.data() + internal_id * graph_.padded_dim_;
+        rotated_ = cache_->rotated_vectors.data() + internal_id * graph_.padded_dim();
     }
     if (graph_.is_quantized()) {
         if (cache_ != nullptr) {
             prepared_.emplace(rotated_, cache_->queries[internal_id]);
         } else {
-            storage_.resize(graph_.padded_dim_);
+            storage_.resize(graph_.padded_dim());
             // Reconstructed vectors are already rotated; do not rotate them again.
-            graph_.reconstruct_quantized_vector(internal_id, storage_.data());
+            graph_.rotated_row(internal_id, storage_.data());
             rotated_ = storage_.data();
             prepared_.emplace(
                 rotated_,
-                graph_.centroid_.data(),
-                graph_.padded_dim_,
-                graph_.metric_.kernel()
+                graph_.quantization_centroid(),
+                graph_.padded_dim(),
+                graph_.kernel_metric()
             );
         }
     } else {
-        raw_ = graph_.get_vector(internal_id);
+        raw_ = graph_.raw_vector(internal_id);
     }
 }
 
@@ -727,8 +717,8 @@ float QGBuilder::BuildQuery::distance_to(PID target) const {
 
 const float* QGBuilder::BuildQuery::rotated_query() {
     if (rotated_ == nullptr) {
-        storage_.resize(graph_.padded_dim_);
-        graph_.rotator_->rotate(raw_, storage_.data());
+        storage_.resize(graph_.padded_dim());
+        graph_.rotated_row(internal_id_, storage_.data());
         rotated_ = storage_.data();
     }
     return rotated_;
@@ -741,10 +731,10 @@ void QGBuilder::find_candidates(
     BuildQuery query(qg_, build_cache());
     query.reset(internal_id);
     BatchQuery<float> query_wrapper(
-        query.rotated_query(), qg_.padded_dim_, qg_.metric_.kernel()
+        query.rotated_query(), qg_.padded_dim(), qg_.kernel_metric()
     );
     buffer::SearchBuffer candidate_set(ef_construction_);
-    candidate_set.insert(qg_.entry_point_id_, std::numeric_limits<float>::max());
+    candidate_set.insert(entry_point_, std::numeric_limits<float>::max());
 
     std::vector<float> estimated_distances(max_degree_);
     while (candidate_set.has_next()) {

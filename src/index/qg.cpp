@@ -96,11 +96,35 @@ size_t QuantizedGraph<float>::quantization_bits() const { return quantization_bi
 
 bool QuantizedGraph<float>::is_quantized() const { return quantization_bits_ != 0; }
 
-void QuantizedGraph<float>::set_ep(PID entry) {
-    if (entry >= max_elements_) {
+void QuantizedGraph<float>::rotated_row(PID internal_id, float* out) const {
+    if (quantization_bits_ == 0) {
+        rotator_->rotate(get_vector(internal_id), out);
+    } else {
+        reconstruct_quantized_vector(internal_id, out);
+    }
+}
+
+void QuantizedGraph<float>::begin_build(QGBuildKey /*key*/) { ready_ = false; }
+
+void QuantizedGraph<float>::set_build_vectors(
+    QGBuildKey key, const float* centroid, const float* data, size_t num_workers
+) {
+    begin_build(key);
+    set_quantization_centroid(centroid);
+    copy_vectors(data, num_workers);
+}
+
+void QuantizedGraph<float>::finish_build(
+    QGBuildKey /*key*/, PID entry_point, size_t ef_construction, QGInitialization init
+) {
+    if (entry_point >= max_elements_) {
         throw std::invalid_argument("QuantizedGraph entry point is out of range");
     }
-    entry_point_id_ = entry;
+    entry_point_id_ = entry_point;
+    ef_construction_ = ef_construction;
+    initialization_ = init;
+    read_only_ = false;
+    ready_ = true;
 }
 
 QuantizedGraph<float>::QuantizedGraph() = default;
@@ -526,6 +550,7 @@ void QuantizedGraph<float>::reconstruct_quantized_vector(
 
 // Encode a logical neighbor-ID row, including physical storage for tail batches.
 void QuantizedGraph<float>::encode_neighbors(
+    QGBuildKey /*key*/,
     PID internal_id,
     const std::vector<PID>& new_neighbors,
     const float* rotated_data,
