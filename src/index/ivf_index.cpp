@@ -83,7 +83,8 @@ IvfIndex::~IvfIndex() = default;
 IvfIndex IvfIndex::load(const char* filename) {
     auto index = std::make_unique<ivf::IVF>();
     index->load(filename);
-    // Files from releases up to 0.8 do not record the seed.
+    // Files from releases up to 0.8 or re-saved from one, and those 0.9 wrote from an
+    // ivf::IVF created with a point count, do not record the seed.
     const auto seed = index->seed().value_or(RaBitQKMeansParameters{}.seed);
     auto cp = std::make_unique<RaBitQKMeansParameters>(
         default_training_parameters(index->metric_type(), seed)

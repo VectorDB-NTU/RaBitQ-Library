@@ -234,7 +234,9 @@ takes none either, and the Python method accepts one and ignores it.
 
 **Seeds.** The option structs take `std::optional<uint32_t> seed`; `seed()` returns
 `std::optional<uint64_t>` on all three classes (Python `int | None`), with no value
-for a file from a release up to 0.8. IVF-RaBitQ and SymphonyQG seeds always fit in
+for a file that does not record one: from a release up to 0.8 or re-saved from one, and
+for IVF-RaBitQ also one the 0.9 C++ `ivf::IVF` class wrote when created with a point
+count. IVF-RaBitQ and SymphonyQG seeds always fit in
 32 bits, so `options.seed = index.seed()` recreates the settings. An HNSW-RaBitQ
 file written by the C++ `hnsw::HierarchicalNSW` class of 0.9, which 0.10 no longer
 installs, may hold a larger seed. The

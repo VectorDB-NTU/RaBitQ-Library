@@ -134,7 +134,9 @@ or `BoundedKNN` as public interfaces. The construction pointer and search helper
 are private implementation details. This is a C++ source compatibility break:
 code that accessed those members must stop doing so. Pass construction input through
 `construct()` and consume the distance/label pairs returned by `search()`; there are
-no public replacements for the internal candidate types. Construction borrows its
+no public replacements for the internal candidate types. 0.10 no longer installs
+`HierarchicalNSW`; use `HnswIndex`
+([see below](#index-classes-no-longer-installed)). Construction borrows its
 input buffers only until the synchronous call returns or throws. This visibility
 change does not alter persisted indexes or the Python API.
 
@@ -280,8 +282,11 @@ These have no public replacement:
 - **The rotator.** New indexes always use the FHT/block rotator (`FhtBlockRotator`). Files
   with FHT/Kac or matrix rotation still load and keep their rotator, but no supported class
   creates them.
-- **Dimensions below 64.** The FHT/block rotator needs `64 <= dim`; the removed classes
-  indexed smaller dimensions with the matrix rotator. Such files still load.
+- **Dimensions below 64 or above 65536.** The FHT/block rotator accepts 64 to 65536
+  dimensions. `ivf::IVF` and `symqg::QuantizedGraph` indexed other dimensions with the
+  matrix rotator (HNSW-RaBitQ always used FHT/Kac, from 64 dimensions). Their files still
+  load; only releases up to 0.8 could save more than 65536 dimensions, which index format
+  2 does not allow.
 - **Building a graph in steps.** `QGBuilder::build(num_iter)`, `reset`, `refine` and
   `QuantizedGraph::set_ep`, which choose the refinement iterations, rebuild an existing
   graph from new data or move its entry point. `SymqgIndex::add` builds once with the
@@ -306,7 +311,9 @@ live count, without subtracting a separate deletion counter.
 
 In 0.7, the IVF-RaBitQ constructor keyword `max_elements` still specified the required
 initial build size; 0.8 deprecated it and 0.9 removed it (see the [migration guide](python_migration.md)). SymphonyQG's C++ `num_vertices()` still returns the configured graph
-size for builders. Existing index files need no conversion: loading recovers
+size for builders; 0.10 no longer installs that class
+([see above](#index-classes-no-longer-installed)).
+Existing index files need no conversion: loading recovers
 counts from their removal markers.
 
 ## Downstream rollout

@@ -160,7 +160,10 @@ class IvfIndex:
 
     @property
     def seed(self) -> int | None:
-        """Rotation seed, or None for an index loaded from a file from a release up to 0.8."""
+        """Rotation seed, or None for an index loaded from a file that does not record one:
+        from a release up to 0.8 or re-saved from one, or written by the C++ ivf::IVF class
+        of 0.9 created with a point count. Saving the index again keeps the seed unrecorded.
+        """
 
     @property
     def cp(self) -> RaBitQKMeansParameters:
