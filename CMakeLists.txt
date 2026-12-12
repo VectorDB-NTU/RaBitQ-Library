@@ -301,7 +301,9 @@ if(RABITQ_BUILD_INDEX)
         src/clustering/rabitqkmeans.cpp
         src/index/format2.cpp
         src/index/hnsw.cpp
+        src/index/hnsw_format.cpp
         src/index/hnsw_index.cpp
+        src/index/hnsw_legacy.cpp
         src/index/ivf.cpp
         src/index/ivf_format.cpp
         src/index/ivf_index.cpp
