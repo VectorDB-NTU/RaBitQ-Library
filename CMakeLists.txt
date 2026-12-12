@@ -303,8 +303,10 @@ if(RABITQ_BUILD_INDEX)
         src/index/hnsw.cpp
         src/index/hnsw_index.cpp
         src/index/ivf.cpp
+        src/index/ivf_format.cpp
         src/index/ivf_index.cpp
         src/index/ivf_initializer.cpp
+        src/index/ivf_legacy.cpp
         src/index/ivf_search.cpp
         src/index/qg.cpp
         src/index/qg_builder.cpp
