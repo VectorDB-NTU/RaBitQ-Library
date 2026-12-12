@@ -235,8 +235,8 @@ where a probe or library source emits it. Functions of the C++ standard
 library (`std::`, `__gnu_cxx::`, also when instantiated over library types or lambdas) and
 of the global namespace do not, nor do functions from private `src/` headers or from
 namespaces only library sources create (the renamed Eigen of the matrix backends and of
-`src/core/rotator.cpp`), nor
-vendored functions that only the generated header units emit.
+`src/core/rotator.cpp`, and the vendored hnswlib, which `src/index/hnswlib.hpp` renames),
+nor vendored functions that only the generated header units emit.
 
 `--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It
 needs only that compiler besides the tools, builds and installs with it, compares only its
@@ -1017,9 +1017,12 @@ CMake exposes `rabitqlib::core`, `rabitqlib::fastscan` (depending on core) and
 `rabitqlib::index` (depending on FastScan). No upward header, object or symbol dependencies
 are allowed. For core alone disable `RABITQ_BUILD_INDEX` and `RABITQ_BUILD_FASTSCAN`.
 Install only enabled components and their dependencies; core-only installs exclude
-FastScan/index/clustering. No install contains the vendored hnswlib, which only library
-sources and their tests include; index installs carry its license as `share/doc/rabitqlib/hnswlib-LICENSE`,
-and wheels as `rabitqlib/licenses/hnswlib.txt`. `benchmarks/core/` links only core.
+FastScan/index/clustering. No install contains the vendored hnswlib. Library sources and
+their tests include it only through `src/index/hnswlib.hpp`, which compiles it under the
+private namespace `rabitqlib_hnswlib` so that a program using upstream hnswlib cannot
+replace the library's copies at link time. Index installs carry its license as
+`share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
+`benchmarks/core/` links only core.
 Python is a MODULE extension with build-tree alias `rabitqlib::python` and import name
 `rabitqlib`, not a C++ link library or installed C++ component.
 

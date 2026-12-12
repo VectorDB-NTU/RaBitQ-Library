@@ -289,6 +289,12 @@ foreach(mode IN ITEMS dispatch scalar)
 endforeach()
 
 if(RABITQ_BUILD_INDEX)
+    if(CMAKE_NM AND NOT MSVC)
+        add_test(NAME IndexVendoredSymbols COMMAND "${CMAKE_COMMAND}"
+            "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_index>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
+    endif()
+
     if(RABITQ_BUILD_SAMPLES)
         # The Python CLI integration test validates indexes without Python bindings.
         add_executable(cpp_example_index_check integration/cpp_example_index_check.cpp)
