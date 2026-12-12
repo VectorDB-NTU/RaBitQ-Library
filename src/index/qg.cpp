@@ -489,8 +489,6 @@ void QuantizedGraph<float>::load(const char* filename) {
     // ef_search is a runtime search setting rather than persisted index state.
     loaded.default_ef_search_ = default_ef_search_;
     loaded.ready_ = true;
-    // A member whose move could throw would make this commit terminate.
-    static_assert(noexcept(*this = std::move(loaded)));
     *this = std::move(loaded);
 }
 

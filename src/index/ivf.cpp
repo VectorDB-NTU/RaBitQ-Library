@@ -96,6 +96,8 @@ uint32_t routing_section(InitializerType type) {
 
 IVF::IVF() noexcept = default;
 IVF::~IVF() = default;
+// Every member must be nothrow move-assignable: a throwing move would terminate.
+IVF& IVF::operator=(IVF&& other) noexcept = default;
 
 bool IVF::exceeds_storage(size_t num_points) const {
     const size_t max_size = std::numeric_limits<size_t>::max();
@@ -1047,8 +1049,6 @@ void IVF::load(const char* filename) {
     } else {
         loaded.read_legacy(input, filename);
     }
-    // A member whose move could throw would make this commit terminate.
-    static_assert(noexcept(*this = std::move(loaded)));
     *this = std::move(loaded);
 }
 

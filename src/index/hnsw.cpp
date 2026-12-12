@@ -80,6 +80,8 @@ int point_level(uint64_t seed, double multiplier, PID label) {
 
 HierarchicalNSW::HierarchicalNSW() = default;
 HierarchicalNSW::~HierarchicalNSW() = default;
+// Every member must be nothrow move-assignable: a throwing move would terminate.
+HierarchicalNSW& HierarchicalNSW::operator=(HierarchicalNSW&& other) noexcept = default;
 void HierarchicalNSW::AlignedDeleter::operator()(char* pointer) const noexcept {
     memory::aligned_deallocate(pointer);
 }
@@ -299,8 +301,6 @@ void HierarchicalNSW::load(const char* filename) {
     loaded.query_config_ =
         quant::faster_config(loaded.padded_dim_, SplitSingleQuery<float>::kNumBits);
 
-    // A member whose move could throw would make this commit terminate.
-    static_assert(noexcept(*this = std::move(loaded)));
     *this = std::move(loaded);
 }
 

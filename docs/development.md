@@ -552,8 +552,11 @@ with memberwise defaults without checking failure ordering and borrowed pointers
 The `load` of `ivf::IVF`, `hnsw::HierarchicalNSW` and `symqg::QuantizedGraph` reads the
 file into a new object (`read_format2` or `read_legacy`) and commits it with the class's
 defaulted move assignment, so a failed load leaves the index unchanged and a new member
-cannot be left out. Every member must be nothrow move-assignable, which each `load`
-checks with a `static_assert`; HNSW holds its entry-point mutex through a pointer for this.
+cannot be left out. Every member must be nothrow move-assignable: IVF and HNSW declare the
+operator `noexcept` and default it in their `.cpp` files (an inline definition in the
+installed header would add consumer ISA entries), so a member whose move can throw still
+compiles but terminates the load. HNSW holds its entry-point mutex through a pointer for
+this.
 
 The supported index classes (`IvfIndex`, `HnswIndex`, `SymqgIndex`) document a failure
 contract per operation in their headers. For example, a failed IVF `add` leaves the index

@@ -174,9 +174,9 @@ class IVF {
 
     void free_storage();
 
-    // load commits a loaded index with this, so that no member can be left out. Defined
-    // where it is used, in ivf.cpp, where every member type is complete.
-    IVF& operator=(IVF&& other) = default;
+    // load commits a loaded index with this, so that no member can be left out. Defaulted
+    // in ivf.cpp, so that it is not an inline function of this installed header.
+    IVF& operator=(IVF&& other) noexcept;
 
     void search_validated(
         const float* query,

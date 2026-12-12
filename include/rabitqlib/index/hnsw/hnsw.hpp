@@ -228,9 +228,9 @@ class HierarchicalNSW {
     ) const;
 
    private:
-    // load commits a loaded index with this, so that no member can be left out. Defined
-    // where it is used, in hnsw.cpp, where every member type is complete.
-    HierarchicalNSW& operator=(HierarchicalNSW&& other) = default;
+    // load commits a loaded index with this, so that no member can be left out. Defaulted
+    // in hnsw.cpp, so that it is not an inline function of this installed header.
+    HierarchicalNSW& operator=(HierarchicalNSW&& other) noexcept;
 
     void check_searchable(size_t k) const;
     void check_queries(const float* queries, size_t num_queries) const;
