@@ -342,16 +342,15 @@ TEST_P(ConstructionWorkerFailure, IvfWorkerErrorsReachCallerAndAllowRetry) {
     const size_t threads = GetParam();
     {
         for (const size_t bits : {1U, 4U, 32U}) {
-            rabitqlib::ivf::IVF index(64, 64, 2, bits);
+            rabitqlib::ivf::IVF index(64, 2, bits, rabitqlib::METRIC_L2, 42);
+            index.set_centroids(centers.data(), threads);
             expect_parallel_failure([&] {
-                index.construct(data.data(), centers.data(), ids.data(), false, threads);
+                index.add(data.data(), 64, ids.data(), false, threads);
             });
-            EXPECT_EQ(index.max_elements(), 64U);
+            EXPECT_EQ(index.max_elements(), 0U);
             EXPECT_EQ(index.num_stored_points(), 0U);
             EXPECT_EQ(index.num_points(), 0U);
-            ASSERT_NO_THROW(
-                index.construct(data.data(), centers.data(), ids.data(), false, threads)
-            );
+            ASSERT_NO_THROW(index.add(data.data(), 64, ids.data(), false, threads));
             EXPECT_EQ(index.num_stored_points(), 64U);
             EXPECT_EQ(index.num_points(), 64U);
             rabitqlib::PID id = 0;

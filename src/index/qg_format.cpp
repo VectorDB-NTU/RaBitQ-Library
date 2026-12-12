@@ -239,8 +239,6 @@ void QuantizedGraph<float>::load(const char* filename) {
     } else {
         loaded.read_legacy(input, filename);
     }
-    // ef_search is a runtime search setting rather than persisted index state.
-    loaded.default_ef_search_ = default_ef_search_;
     loaded.ready_ = true;
     *this = std::move(loaded);
 }

@@ -68,7 +68,7 @@ uint32_t routing_section(InitializerType type) {
 
 void IVF::save(const char* filename) const {
     if (!ready_) {
-        throw std::logic_error("IVF index must be constructed or loaded before save");
+        throw std::logic_error("IVF index must be trained or loaded before save");
     }
     if (max_elements_ == 0) {
         throw std::logic_error("IVF index has no points to save; add points first");

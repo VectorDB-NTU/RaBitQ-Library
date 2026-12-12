@@ -203,13 +203,17 @@ TEST(QGAssignerTest, QuantizedSearchReturnsExactDistancesToOriginalCentroids) {
             );
             symqg::QGBuilder builder(graph, 33, centroids.data(), 1, 42);
             builder.build(2);
-            graph.set_ef(33);
             bool saw_estimate_difference = false;
             for (size_t i = 0; i < kNumQueries; ++i) {
                 PID expected_cluster_id = kPidMax;
                 float estimated_distance = 0;
-                graph.search(
-                    queries.data() + i * kDim, 1, &expected_cluster_id, &estimated_distance
+                graph.search_batch_with_ef(
+                    queries.data() + i * kDim,
+                    1,
+                    1,
+                    &expected_cluster_id,
+                    &estimated_distance,
+                    33
                 );
                 ASSERT_EQ(assignments[i], expected_cluster_id);
                 double exact_distance = metric == METRIC_L2 ? 0.0 : 1.0;
@@ -259,7 +263,6 @@ TEST(QGAssignerTest, GroupedQueriesPreserveIndependentSearchHintsAcrossRebuilds)
                     42,
                     true
                 );
-                graph.set_ef(kEf);
                 std::vector<float> rotated(graph.padded_dim()), estimates(32),
                     lut(graph.padded_dim() * 4);
                 BatchQuery<float> batch;

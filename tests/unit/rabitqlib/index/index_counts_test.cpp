@@ -39,7 +39,7 @@ void expect_counts(const Index& index, size_t capacity, size_t stored, size_t ac
     EXPECT_LE(index.num_stored_points(), index.max_elements());
 }
 
-TEST(IndexCounts, IvfTracksRemovalGrowthReloadAndRebuild) {
+TEST(IndexCounts, IvfTracksRemovalGrowthAndReload) {
     const auto data = count_test_vectors();
     const std::vector<float> centroid(kDim, 0.0F);
     const std::vector<PID> clusters(kCount + 4, 0);
@@ -49,9 +49,11 @@ TEST(IndexCounts, IvfTracksRemovalGrowthReloadAndRebuild) {
     for (const auto metric : {METRIC_L2, METRIC_IP}) {
         for (size_t bits : {1UL, 4UL, 32UL}) {
             SCOPED_TRACE(::testing::Message() << "bits=" << bits << " metric=" << metric);
-            ivf::IVF index(kCount, kDim, 1, bits, metric);
-            expect_counts(index, kCount, 0, 0);
-            index.construct(data.data(), centroid.data(), clusters.data(), false, 1);
+            ivf::IVF index(kDim, 1, bits, metric, 42);
+            expect_counts(index, 0, 0, 0);
+            index.set_centroids(centroid.data(), 1);
+            expect_counts(index, 0, 0, 0);
+            index.add(data.data(), kCount, clusters.data(), false, 1);
             expect_counts(index, kCount, kCount, kCount);
             EXPECT_EQ(index.remove(removed.data(), removed.size()), 2U);
             EXPECT_EQ(index.remove(removed.data(), removed.size()), 0U);
@@ -86,10 +88,6 @@ TEST(IndexCounts, IvfTracksRemovalGrowthReloadAndRebuild) {
             const PID appended_id = kCount + 3;
             EXPECT_EQ(loaded.remove(&appended_id, 1), 1U);
             expect_counts(loaded, kCount + 4, kCount + 4, 0);
-
-            // Rebuilding repopulates every slot and clears all prior tombstones.
-            loaded.construct(data.data(), centroid.data(), clusters.data(), false, 1);
-            expect_counts(loaded, kCount + 4, kCount + 4, kCount + 4);
         }
     }
 }

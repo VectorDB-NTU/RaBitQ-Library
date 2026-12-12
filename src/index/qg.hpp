@@ -105,7 +105,6 @@ class QuantizedGraph<float> {
     size_t batch_data_offset_ = 0;
     size_t neighbor_offset_ = 0;
     size_t record_bytes_ = 0;  // length of entire row
-    size_t default_ef_search_ = 0;
     bool ready_ = false;
     uint32_t seed_ = 42;
     bool seed_known_ = false;  // false for files that do not record the seed
@@ -304,38 +303,17 @@ class QuantizedGraph<float> {
 
     void load(const char* filename);
 
-    void set_ef(size_t ef_search);
-
-    // search_batch for one query.
-    void search(
-        const float* __restrict__ query,
-        uint32_t k,
-        uint32_t* __restrict__ result_ids,
-        float* __restrict__ distances
-    ) const;
-
     /**
-     * Search contiguous row-major queries, using the window set by set_ef().
+     * Search contiguous row-major queries with a search window of ef_search.
      * queries contains num_queries * dimension() floats; result_ids and distances
      * each hold num_queries * k elements. Empty batches do no work. When a query
      * reaches fewer than k points, the remaining slots get kPidMax and +inf.
      * Scratch is reused within each worker. num_threads defaults to one;
      * zero selects the available logical CPU count, capped by the batch.
      * Input and output buffers must not overlap. Searches only read the graph, so
-     * concurrent searches need only separate outputs and no index mutation,
-     * including set_ef().
+     * concurrent searches need only separate outputs and no index mutation; they may
+     * use different windows.
      */
-    void search_batch(
-        const float* queries,
-        size_t num_queries,
-        uint32_t k,
-        uint32_t* result_ids,
-        float* distances,
-        size_t num_threads = 1
-    ) const;
-
-    // Like search_batch, but ef_search belongs to this call and never reads or changes
-    // the default set by set_ef(). Concurrent calls may use different windows.
     void search_batch_with_ef(
         const float* queries,
         size_t num_queries,
@@ -352,8 +330,8 @@ class QuantizedGraph<float> {
      * Reuses scratch and can use a previous result as a warm-start hint.
      * BatchQuery may allocate LUT storage on its first use or when its shape changes;
      * this is not the stable core v1 zero-allocation interface. The search pool's
-     * capacity is this call's ef_search, independent of set_ef(); a capacity below k,
-     * or a result pool whose capacity differs from k, raises std::invalid_argument.
+     * capacity is this call's ef_search; a capacity below k, or a result pool whose
+     * capacity differs from k, raises std::invalid_argument.
      * rotated_query and lookup_table need D and 4 * D floats, where D is the graph's
      * stored padded dimension; this advanced caller must already know D. dimension()
      * is the original input dimension. estimated_distances needs degree_bound()
