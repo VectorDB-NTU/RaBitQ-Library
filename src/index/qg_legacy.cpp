@@ -11,11 +11,11 @@
 #include <vector>
 
 #include "../core/blob.hpp"
+#include "qg.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/io.hpp"
 

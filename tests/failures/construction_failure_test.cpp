@@ -13,15 +13,15 @@
 #include <stdexcept>
 #include <vector>
 
+#include "hnsw.hpp"
+#include "ivf.hpp"
+#include "qg.hpp"
+#include "qg_builder.hpp"
 #include "rabitqlib/clustering/qgemeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
 

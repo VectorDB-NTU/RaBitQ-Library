@@ -51,15 +51,15 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/index/symqg_index.hpp` | `SymqgIndex`, the supported C++ SymphonyQG API: the Python workflow over `symqg::QuantizedGraph<float>` and `QGBuilder` |
 | `include/rabitqlib/clustering/` | Declarations of RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training (`LloydKMeans` in `detail/kmeans.hpp`), mini-batch e-means (`EMeans` over a pluggable assignment in `detail/emeans.hpp`) and the centroid-graph cache QGKMeans and QGEMeans models keep (`detail/centroid_graph_cache.hpp`) |
 | `src/clustering/` | Compiled k-means: the shared helpers (`kmeans.cpp`, library-only declarations in `kmeans_internal.hpp`), the `LloydKMeans` members (`lloyd_kmeans_internal.hpp`, explicitly instantiated in `rabitqkmeans.cpp` and `qgkmeans.cpp`), the training `Worker` of each Lloyd assignment policy (`rabitqkmeans_internal.hpp`, `qgkmeans.cpp`), the centroid-graph assigner, query-sum cache and graph cache (`qg_assigner.cpp`, classes in `qg_assigner_internal.hpp`), and QGEMeans: the e-means functions, the `EMeans` members and the QGEMeans worker (`qgemeans.cpp`, compiled with `-ffp-contract=off`, declarations in `emeans_internal.hpp` and `qgemeans_internal.hpp`) |
-| `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
-| `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
+| `include/rabitqlib/index/{ivf,symqg}/types.hpp` | IVF routing and SymphonyQG initialization choices of the supported classes |
+| `include/rabitqlib/{core,fastscan}/detail/` | Module-owned implementation headers; no public stability promise |
 | `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, the private shared resolver, and the declarations of per-ISA variants (`*_backends.hpp`, `*_dispatch.hpp`) |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), the QG batch correction the estimators share (`qg_estimator.hpp`), and the private declarations of the kernels (`fastscan_simd.hpp`, `estimator_backends.hpp`, `lut_prepare.hpp`) |
-| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,qg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and the epoch visited set) |
+| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,qg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), the unsupported index classes behind the supported ones (`ivf.hpp` with `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`, `qg_builder.hpp`: construction, in-memory record layouts, search, save and load; no compatibility promise), the stored metric (`stored_metric.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache and traversal function type, and the visited sets with their pool) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
-| `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `index/detail/` |
+| `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `src/index/` |
 | `python_bindings/` | pybind11 extension binding the supported index classes (`*_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
 | `sample/cpp/`, `sample/python/` | Usage examples |
 | `tests/` | C++ reference/unit tests (`unit/`), Python tests (`python/`), frozen fixtures (`fixtures/`), and consumer, dispatch, failure and allocation tests; see [Test structure](../tests/README.md#test-structure) |
@@ -553,9 +553,9 @@ The `load` of `ivf::IVF`, `hnsw::HierarchicalNSW` and `symqg::QuantizedGraph` re
 file into a new object (`read_format2` or `read_legacy`) and commits it with the class's
 defaulted move assignment, so a failed load leaves the index unchanged and a new member
 cannot be left out. Every member must be nothrow move-assignable: IVF and HNSW declare the
-operator `noexcept` and default it in their `.cpp` files (an inline definition in the
-installed header would add consumer ISA entries), so a member whose move can throw still
-compiles but terminates the load. HNSW holds its entry-point mutex through a pointer for
+operator `noexcept` and default it in their `.cpp` files (`hnsw.hpp` is included by
+ISA-flagged sources, where an inline definition could be compiled with their flags), so a
+member whose move can throw still compiles but terminates the load. HNSW holds its entry-point mutex through a pointer for
 this.
 
 The supported index classes (`IvfIndex`, `HnswIndex`, `SymqgIndex`) document a failure
@@ -709,12 +709,14 @@ SymphonyQG supports raw storage (`quantization_bits == 0` in `QuantizedGraph`, `
 The supported C++ index API is `IvfIndex`, `HnswIndex` and `SymqgIndex` in
 `include/rabitqlib/index/*_index.hpp`, with the names, defaults and behaviour of the Python
 classes, and their messages where those do not name Python values; the bindings wrap them.
-`ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and `QGBuilder` stay installed for
-these classes, without documentation or a compatibility promise; the clustering headers no
-longer include them (the centroid-graph assigner is compiled in `src/clustering/`). They are
-also the only writers of matrix-rotator files, which the supported classes do not offer but
-readers must keep loading (`tests/fixtures/persistence/v0.9.0/`). Samples and
-docs use the supported classes.
+The classes they wrap, `ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and
+`QGBuilder`, are private since 0.10 (`src/index/{ivf,hnsw,qg,qg_builder}.hpp`), without
+documentation or a compatibility promise; the clustering sources use the graph classes, and
+tests and the IVF search hot-path benchmark include them through `src/index`. They are also
+the only writers of matrix-rotator files, which the supported classes do not offer but
+readers must keep loading (`tests/fixtures/persistence/v0.9.0/`; see the
+[fixture README](../tests/fixtures/persistence/README.md) for writing them from a later
+release). Samples and docs use the supported classes.
 
 Update the C++ declaration/implementation, the corresponding file in `python_bindings/`, Python
 type stubs, tests, samples, and the relevant page under `docs/docs/index/`. Preserve public signatures where
@@ -1047,18 +1049,20 @@ Core retains only per-vector encoding/packing.
 **Index helpers**
 
 ANN values in `index/types.hpp`, IVF initializer choices in `index/ivf/types.hpp`.
-Since 0.10 the helpers no installed header needs are private in `src/index/`: the IVF
-initializers (`ivf_initializer.hpp`), `exact_nn`, scheduling (`parallel_for.hpp`,
-`parallel_exception.hpp`), PiPNN, the search buffer and SymphonyQG search scratch, the HNSW
-dispatch declarations and query cache, the visited-set pool and the epoch visited set. HNSW
-must not import IVF for scheduling.
+Since 0.10 the headers no installed header needs are private in `src/index/`: the index
+classes behind the supported ones (`ivf.hpp`, `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`,
+`qg_builder.hpp`) and their stored metric, the IVF initializers (`ivf_initializer.hpp`),
+`exact_nn`, scheduling (`parallel_for.hpp`, `parallel_exception.hpp`), PiPNN, the search
+buffer and SymphonyQG search scratch, the HNSW dispatch declarations, query cache and
+traversal function type (`hnsw_search_layers.hpp`), and the visited sets with their pool.
+HNSW must not import IVF for scheduling.
 
 **Packed access**
 
 `utils/packed.hpp` supplies generic unaligned value/array access for numerical layouts and
 index records.
 
-IVF/HNSW/SymphonyQG public index headers contain declarations and small accessors;
+The supported index headers contain declarations and small accessors;
 they must not import encoding, scoring, rotator implementation, search scratch, Eigen
 or hnswlib. The `cp()` type comes from `clustering/parameters.hpp`, which includes only
 standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf,hnsw,qg}.cpp`,
@@ -1078,8 +1082,8 @@ headers declare the model classes (RaBitQKMeans, QGKMeans, QGEMeans), their para
 forward-declared `Worker`, and the `CentroidGraphCache` a QG model state holds; the workers,
 the centroid-graph assigner and every member definition stay in `src/clustering/`. A cached
 centroid graph keeps no builder or search scratch. `clustering_header_boundary` in the
-installed-consumer tests poisons FastScan, rotator, OpenMP, SymphonyQG, visited-set and
-numerical utility headers for the three model headers and `index/training.hpp`.
+installed-consumer tests poisons FastScan, rotator, OpenMP and numerical utility headers
+for the three model headers and `index/training.hpp`.
 
 `src/clustering/qgemeans.cpp` compiles with `-ffp-contract=off` (rationale in
 `CMakeLists.txt`), and the rest of the library with its own flags. Any inline function that
@@ -1142,7 +1146,7 @@ Unreleased pad16 files whose stored dimension is not divisible by 32 are rejecte
 The library supports `METRIC_L2` and `METRIC_IP`. Some internal helpers represent inner-product
 distance as `1 - dot_product`, and estimator correction terms differ between metrics.
 `METRIC_COSINE` exists only at the ANN index boundary: an index holds its metric as an
-`index_detail::StoredMetric` (`include/rabitqlib/index/detail/stored_metric.hpp`), whose
+`index_detail::StoredMetric` (`src/index/stored_metric.hpp`), whose
 `kernel()` is `METRIC_IP` for cosine and whose `metric()` is what callers see. It converts to
 neither implicitly, so every use names `kernel()` or `metric()` where it picks one. The index normalizes
 inputs where they enter (`src/index/cosine.hpp`) and records the metric in its file. Files before

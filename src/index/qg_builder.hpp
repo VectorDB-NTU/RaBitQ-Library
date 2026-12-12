@@ -7,9 +7,9 @@
 #include <random>
 #include <vector>
 
-#include "rabitqlib/index/detail/visited_set.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
+#include "qg.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "visited_set.hpp"
 
 namespace rabitqlib::symqg {
 inline constexpr size_t kMaxBsIter = 5;  // max iter for binary search of pruning bar

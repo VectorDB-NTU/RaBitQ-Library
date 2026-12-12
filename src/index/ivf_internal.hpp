@@ -3,9 +3,9 @@
 #include <cstddef>
 #include <limits>
 
+#include "ivf.hpp"
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 
 namespace rabitqlib::ivf {
 

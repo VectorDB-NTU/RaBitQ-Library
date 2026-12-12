@@ -1,4 +1,4 @@
-#include "rabitqlib/index/hnsw/hnsw.hpp"
+#include "hnsw.hpp"
 
 #include <gtest/gtest.h>
 
@@ -33,7 +33,6 @@
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/training.hpp"
@@ -43,6 +42,7 @@
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
 #include "search_buffer.hpp"
+#include "stored_metric.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib::hnsw {

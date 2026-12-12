@@ -4,9 +4,9 @@
 #include <utility>
 #include <vector>
 
-#include "rabitqlib/index/detail/hnsw_search_layers.hpp"
-#include "rabitqlib/index/detail/visited_set_fwd.hpp"
+#include "hnsw_search_layers.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "visited_set_fwd.hpp"
 
 namespace rabitqlib::hnsw {
 class HierarchicalNSW;

@@ -151,7 +151,7 @@ Internal headers have explicit ownership:
 | Per-ISA declarations and the other dispatchers (private since 0.10) | `src/simd/`, `src/fastscan/` and `src/index/` |
 | FastScan LUT, query and code-packing implementations (compiled since 0.10) | `src/fastscan/` |
 | FastScan batch-encoder adapter (private since 0.10) | `src/fastscan/encoder_internal.hpp` |
-| Visited sets and the HNSW-RaBitQ traversal function type | `index/detail/` |
+| Visited sets and the HNSW-RaBitQ traversal function type (private since 0.10) | `src/index/` |
 | IVF initializers, PiPNN, `exact_nn`, the HNSW query cache, search buffers, the SymphonyQG search scratch, the visited-set pool and shared scheduling (private since 0.10) | `src/index/` |
 | Non-template dispatcher implementation and private resolver | `src/simd/`, `src/fastscan/` and `src/index/` |
 | Exact encoder scratch and library-only encoder helpers (private since 0.10) | `src/core/` |
@@ -212,7 +212,7 @@ compiles them, from `src/`:
 - `index/hnsw/hnsw_quant.hpp` (`hnsw::detail::QuantQuery`).
 - `index/detail/exact_nn.hpp`, `parallel_for.hpp` (`index_detail::parallel_for`),
   `candidate.hpp`, `visited_pool.hpp` (`VisitedSetPool`) and `visited_set_epoch.hpp`
-  (`EpochBasedVisitedSet`). `index/detail/visited_set.hpp` no longer includes the latter.
+  (`EpochBasedVisitedSet`).
 - `index/symqg/detail/pipnn.hpp` and `search_scratch.hpp` (`SearchScratch`,
   `SearchScratchView`), `index/detail/buffer.hpp` (`buffer::SearchBuffer`), and
   `parallel_exception.hpp` (`index_detail::ParallelException`). Installed headers only
@@ -220,7 +220,7 @@ compiles them, from `src/`:
   `QuantizedGraph::search_with_scratch` and `symqg::detail::search_with_workspace`; call
   `SymqgIndex::search`.
 - `index/detail/hnsw_dispatch.hpp` (`hnsw::detail::search_knn_sorted` and its per-ISA
-  variants). `hnsw::detail::SearchLayersFn` is now in `index/detail/hnsw_search_layers.hpp`.
+  variants).
 - `core/detail/simd/matrix_dispatch.hpp`, `quantization_dispatch.hpp` and
   `warmup_dispatch.hpp`, `core/detail/quantized_level.hpp` and
   `core/detail/fast_scale_table.hpp`.
@@ -241,6 +241,54 @@ and `fastscan/detail/estimator_dispatch.hpp`, no longer declare the per-ISA vari
 (`*_generic`, `*_avx2`, `*_avx512`, `*_neon`), except `simd::unpacking_excode_generic`. Call
 the functions that select a backend at run time: for example, `Rotator<float>::rotate`
 instead of `simd::fht_rotate_avx2`.
+
+<a id="index-classes-no-longer-installed"></a>
+
+0.10 also stops installing the index classes behind `IvfIndex`, `HnswIndex` and
+`SymqgIndex`, and the headers only they needed. The library compiles them from `src/index/`,
+without a compatibility promise:
+
+- `index/ivf/ivf.hpp` (`ivf::IVF`) and `index/ivf/cluster.hpp` (`ivf::Cluster`).
+- `index/hnsw/hnsw.hpp` (`hnsw::HierarchicalNSW`).
+- `index/symqg/qg.hpp` (`symqg::QuantizedGraph`, `symqg::QuantizedQuery`) and
+  `index/symqg/qg_builder.hpp` (`symqg::QGBuilder`).
+- `index/detail/stored_metric.hpp` (`index_detail::StoredMetric`), `hnsw_search_layers.hpp`
+  (`hnsw::detail::SearchLayersFn`), `visited_set.hpp`, `visited_set_fwd.hpp` and
+  `visited_set_hash.hpp` (`HashBasedVisitedSet`, `VisitedSet`), and `hashset.hpp`
+  (`HashBasedBooleanSet`).
+
+No `index/detail/` or `index/hnsw/` directory is installed any more; `index/ivf/types.hpp`
+and `index/symqg/types.hpp` remain. Use the supported classes in `index/ivf_index.hpp`,
+`index/hnsw_index.hpp` and `index/symqg_index.hpp` ([IVF-RaBitQ](index/ivf.md),
+[HNSW-RaBitQ](index/hnsw.md), [SymphonyQG](index/qg.md)). They read every file the removed
+classes wrote and write the same format:
+
+| Removed class | Supported class |
+| --- | --- |
+| `ivf::IVF` constructor, `train`, `set_centroids`, `add`, `remove`, `reserve` | `IvfIndex` constructor, `train`, `set_centroids`, `add`, `remove`, `reserve_cluster` |
+| `ivf::IVF::search` and `search_batch` with `nprobe` | `IvfSearchOptions::nprobe` in `IvfIndex::search` |
+| `ivf::IVF::construct` with explicit cluster IDs | `IvfIndex::set_centroids`, then `add` with `AddOptions::cluster_ids` |
+| `hnsw::HierarchicalNSW` constructor, `train`, `set_centroids`, `add`, `remove`, `resize` | `HnswIndex` constructor, `train`, `set_centroids`, `add`, `remove`, `reserve`, `shrink_to_fit` |
+| `hnsw::HierarchicalNSW::search` with `ef_search` | `GraphSearchOptions::ef_search` in `HnswIndex::search` |
+| `hnsw::HierarchicalNSW::construct` | `HnswIndex::set_centroids`, then `add` with `AddOptions::cluster_ids` |
+| `symqg::QuantizedGraph` with `QGBuilder::build` | `SymqgIndex::add`, which builds the graph once |
+| `QuantizedGraph::set_ef`, then `search` or `search_batch` | `SymqgIndex::search` with `GraphSearchOptions::ef_search` |
+| `load` and `save` of each class | `load` and `save` of the supported class |
+
+These have no public replacement:
+
+- **The rotator.** New indexes always use the FHT/block rotator (`FhtBlockRotator`). Files
+  with FHT/Kac or matrix rotation still load and keep their rotator, but no supported class
+  creates them.
+- **Dimensions below 64.** The FHT/block rotator needs `64 <= dim`; the removed classes
+  indexed smaller dimensions with the matrix rotator. Such files still load.
+- **Building a graph in steps.** `QGBuilder::build(num_iter)`, `reset`, `refine` and
+  `QuantizedGraph::set_ep`, which choose the refinement iterations, rebuild an existing
+  graph from new data or move its entry point. `SymqgIndex::add` builds once with the
+  default refinement.
+- **Rebuilding a loaded index in place**, which `construct` did. Create a new index from
+  the vectors instead.
+- **The visited sets** and the other helpers listed above.
 
 ## Unified index counts
 

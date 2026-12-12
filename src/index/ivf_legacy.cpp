@@ -14,6 +14,8 @@
 
 #include "../core/blob.hpp"
 #include "hnsw_sidecar.hpp"
+#include "ivf.hpp"
+#include "ivf_cluster.hpp"
 #include "ivf_initializer.hpp"
 #include "ivf_internal.hpp"  // IWYU pragma: keep (inline member definitions)
 #include "rabitqlib/core/encoder.hpp"
@@ -22,8 +24,6 @@
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/ivf/cluster.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/path.hpp"
 #include "rabitqlib/utils/tools.hpp"

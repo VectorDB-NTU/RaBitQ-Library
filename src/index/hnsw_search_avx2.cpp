@@ -1,9 +1,9 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "hnsw.hpp"
 #include "hnsw_search_avx2_kernels.hpp"
 #include "hnsw_search_impl.hpp"  // IWYU pragma: keep (backend template definitions)
-#include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/types.hpp"
 
 namespace rabitqlib::hnsw::detail {

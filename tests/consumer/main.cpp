@@ -10,12 +10,9 @@
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"  // the exported alignment limits checked below
-#include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/ivf/types.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
+#include "rabitqlib/index/ivf_index.hpp"
+#include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 
@@ -115,56 +112,54 @@ int main() {
         return 1;
     }
 
-    // Exercise the compiled IVF and SymphonyQG implementations with every
-    // rotator, including Eigen-backed ownership across the library boundary.
-    for (const auto rotator :
-         {rabitqlib::RotatorType::FhtBlockRotator,
-          rabitqlib::RotatorType::FhtKacRotator,
-          rabitqlib::RotatorType::MatrixRotator}) {
-        rabitqlib::ivf::IVF index(
-            kPoints,
-            kDimension,
-            flat.k,
-            4,
-            rabitqlib::METRIC_L2,
-            rotator,
-            rabitqlib::ivf::InitializerType::FlatRaBitQ
-        );
-        if (index.initializer_type() != rabitqlib::ivf::InitializerType::FlatRaBitQ) {
-            std::cerr << "Installed IVF did not preserve explicit centroid routing\n";
+    // Exercise the compiled IVF and SymphonyQG implementations through the supported
+    // classes: a batch search must return what searching each query alone does.
+    std::vector<rabitqlib::Id> ids(kPoints);
+    std::vector<float> distances(kPoints);
+    rabitqlib::IvfOptions ivf_options;
+    ivf_options.nbits = 4;
+    ivf_options.routing = rabitqlib::ivf::Routing::FlatRaBitQ;
+    ivf_options.seed = 3;
+    rabitqlib::IvfIndex ivf(kDimension, flat.k, ivf_options);
+    if (ivf.routing() != rabitqlib::ivf::Routing::FlatRaBitQ) {
+        std::cerr << "Installed IvfIndex did not preserve explicit centroid routing\n";
+        return 1;
+    }
+    ivf.set_centroids(flat.centroids.data(), 2);
+    rabitqlib::AddOptions add_options;
+    add_options.cluster_ids = flat.assignments.data();
+    add_options.num_threads = 2;
+    ivf.add(data.data(), kPoints, add_options);
+    rabitqlib::IvfSearchOptions ivf_search;
+    ivf_search.nprobe = flat.k;
+    ivf_search.num_threads = 2;
+    ivf.search(data.data(), kPoints, 1, ids.data(), distances.data(), ivf_search);
+    for (size_t i = 0; i < kPoints; ++i) {
+        rabitqlib::Id id = 0;
+        float distance = 0;
+        ivf.search(data.data() + i * kDimension, 1, 1, &id, &distance, ivf_search);
+        if (ids[i] != id || distances[i] != distance) {
+            std::cerr << "Installed IvfIndex batch and single-query results differ\n";
             return 1;
         }
-        index.construct(
-            data.data(), flat.centroids.data(), flat.assignments.data(), false, 2
-        );
-        std::vector<rabitqlib::PID> ids(kPoints);
-        std::vector<float> distances(kPoints);
-        index.search_batch(data.data(), kPoints, 1, flat.k, ids.data(), distances.data());
-        for (size_t i = 0; i < kPoints; ++i) {
-            rabitqlib::PID id = 0;
-            float distance = 0;
-            index.search(data.data() + i * kDimension, 1, flat.k, &id, &distance);
-            if (ids[i] != id || distances[i] != distance) {
-                std::cerr << "Installed IVF batch and single-query results differ\n";
-                return 1;
-            }
-        }
+    }
 
-        rabitqlib::symqg::QuantizedGraph<float> symqg(
-            kPoints, kDimension, 32, rabitqlib::METRIC_L2, rotator
-        );
-        rabitqlib::symqg::QGBuilder builder(symqg, 64, data.data(), 2);
-        builder.build();
-        symqg.set_ef(64);
-        symqg.search_batch(data.data(), kPoints, 1, ids.data(), distances.data(), 2);
-        for (size_t i = 0; i < kPoints; ++i) {
-            rabitqlib::PID id = 0;
-            float distance = 0;
-            symqg.search(data.data() + i * kDimension, 1, &id, &distance);
-            if (ids[i] != id || distances[i] != distance) {
-                std::cerr << "Installed SymphonyQG batch and single-query results differ\n";
-                return 1;
-            }
+    rabitqlib::SymqgOptions symqg_options;
+    symqg_options.ef_construction = 64;
+    symqg_options.seed = 3;
+    rabitqlib::SymqgIndex symqg(kDimension, symqg_options);
+    symqg.add(data.data(), kPoints, 2);
+    rabitqlib::GraphSearchOptions graph_search;
+    graph_search.ef_search = 64;
+    graph_search.num_threads = 2;
+    symqg.search(data.data(), kPoints, 1, ids.data(), distances.data(), graph_search);
+    for (size_t i = 0; i < kPoints; ++i) {
+        rabitqlib::Id id = 0;
+        float distance = 0;
+        symqg.search(data.data() + i * kDimension, 1, 1, &id, &distance, graph_search);
+        if (ids[i] != id || distances[i] != distance) {
+            std::cerr << "Installed SymqgIndex batch and single-query results differ\n";
+            return 1;
         }
     }
     return 0;

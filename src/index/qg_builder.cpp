@@ -1,4 +1,4 @@
-#include "rabitqlib/index/symqg/qg_builder.hpp"
+#include "qg_builder.hpp"
 
 #include <omp.h>
 
@@ -20,15 +20,15 @@
 #include "parallel_exception.hpp"
 #include "parallel_for.hpp"
 #include "pipnn.hpp"
+#include "qg.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/visited_set.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
 #include "search_buffer.hpp"
+#include "visited_set.hpp"
 
 namespace rabitqlib::symqg {
 

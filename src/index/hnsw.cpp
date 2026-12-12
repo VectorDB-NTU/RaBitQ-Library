@@ -1,4 +1,4 @@
-#include "rabitqlib/index/hnsw/hnsw.hpp"
+#include "hnsw.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -21,6 +21,7 @@
 #include "cosine.hpp"
 #include "hnsw_dispatch.hpp"
 #include "hnsw_quant.hpp"
+#include "hnsw_search_layers.hpp"
 #include "parallel_for.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/data_layout.hpp"
@@ -30,7 +31,6 @@
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/core/query.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/detail/hnsw_search_layers.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/memory.hpp"

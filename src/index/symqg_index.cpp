@@ -13,13 +13,13 @@
 #include <vector>
 
 #include "index_facade.hpp"
+#include "qg.hpp"
+#include "qg_builder.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
-#include "rabitqlib/index/detail/stored_metric.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
+#include "stored_metric.hpp"
 
 namespace rabitqlib {
 

@@ -28,6 +28,8 @@ if(RABITQ_BUILD_INDEX)
 
     rabitq_hotpath_target(ivf_add index)
     rabitq_hotpath_target(ivf_search index)
+    # It times ivf::IVF, library-private since 0.10, to keep its earlier measurements.
+    target_include_directories(rabitq_ivf_search_hotpaths PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME IvfSearchHotpathReport COMMAND "${Python3_EXECUTABLE}"

@@ -9,13 +9,13 @@
 #include <utility>
 #include <vector>
 
-#include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
-#include "rabitqlib/core/types.hpp"   // IWYU pragma: export
-#include "rabitqlib/index/detail/stored_metric.hpp"
-#include "rabitqlib/index/ivf/cluster.hpp"
+#include "ivf_cluster.hpp"
+#include "rabitqlib/core/metric.hpp"      // IWYU pragma: export
+#include "rabitqlib/core/types.hpp"       // IWYU pragma: export
 #include "rabitqlib/index/ivf/types.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"      // IWYU pragma: export
 #include "rabitqlib/utils/memory.hpp"
+#include "stored_metric.hpp"
 
 namespace rabitqlib {
 template <typename T>
@@ -194,7 +194,7 @@ class IVF {
     void free_storage();
 
     // load commits a loaded index with this, so that no member can be left out. Defaulted
-    // in ivf.cpp, so that it is not an inline function of this installed header.
+    // in ivf.cpp, so that it is not an inline function of this header.
     IVF& operator=(IVF&& other) noexcept;
 
     void search_validated(

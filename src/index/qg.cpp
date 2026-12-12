@@ -1,4 +1,4 @@
-#include "rabitqlib/index/symqg/qg.hpp"
+#include "qg.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -24,7 +24,6 @@
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/visited_set.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/bitops.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -33,6 +32,7 @@
 #include "rabitqlib/utils/tools.hpp"
 #include "search_buffer.hpp"
 #include "search_scratch.hpp"
+#include "visited_set.hpp"
 
 namespace rabitqlib::symqg {
 

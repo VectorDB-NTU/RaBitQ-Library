@@ -1,4 +1,4 @@
-#include "rabitqlib/index/symqg/qg.hpp"
+#include "qg.hpp"
 
 #include <gtest/gtest.h>
 #include <omp.h>
@@ -28,6 +28,7 @@
 #include "exact_nn.hpp"
 #include "format2_file.hpp"
 #include "pipnn.hpp"
+#include "qg_builder.hpp"
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
@@ -38,9 +39,7 @@
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/visited_set.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -48,6 +47,7 @@
 #include "rabitqlib/utils/tools.hpp"
 #include "search_buffer.hpp"
 #include "temp_file.hpp"
+#include "visited_set.hpp"
 
 namespace rabitqlib::symqg {
 struct QGConstructionTestAccess {

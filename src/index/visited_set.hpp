@@ -3,9 +3,9 @@
 #include <cstddef>
 #include <type_traits>
 
-#include "rabitqlib/index/detail/visited_set_fwd.hpp"  // IWYU pragma: export
-#include "rabitqlib/index/detail/visited_set_hash.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "visited_set_fwd.hpp"  // IWYU pragma: export
+#include "visited_set_hash.hpp"
 
 namespace rabitqlib {
 namespace detail {

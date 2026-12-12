@@ -16,10 +16,10 @@
 #include <vector>
 
 #include "format2_file.hpp"
+#include "ivf.hpp"
 #include "ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "temp_file.hpp"

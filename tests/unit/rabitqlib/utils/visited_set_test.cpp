@@ -1,4 +1,4 @@
-#include "rabitqlib/index/detail/visited_set.hpp"
+#include "visited_set.hpp"
 
 #include <gtest/gtest.h>
 
@@ -10,11 +10,11 @@
 #include <utility>
 #include <vector>
 
-#include "rabitqlib/index/detail/hashset.hpp"
-#include "rabitqlib/index/detail/visited_set_hash.hpp"
+#include "hashset.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "visited_pool.hpp"
 #include "visited_set_epoch.hpp"
+#include "visited_set_hash.hpp"
 
 namespace {
 

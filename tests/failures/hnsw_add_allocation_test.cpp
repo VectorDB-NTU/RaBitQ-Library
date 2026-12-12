@@ -19,8 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include "hnsw.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "temp_file.hpp"
