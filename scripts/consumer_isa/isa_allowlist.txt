@@ -17,5 +17,4 @@ gcc	Eigen::PlainObjectBase<Eigen::Array<float, -1, -1, 1, -1, -1>>::PlainObjectB
 gcc	rabitqlib::HashBasedVisitedSet::HashBasedVisitedSet(rabitqlib::HashBasedVisitedSet const&)
 gcc	rabitqlib::HashBasedVisitedSet::operator=(rabitqlib::HashBasedVisitedSet const&)
 gcc	rabitqlib::hnsw::HierarchicalNSW::record_layout() const
-gcc	rabitqlib::ivf::IVF::ClusterStorage::ClusterStorage(bool)
 gcc	rabitqlib::symqg::QGBuilder::BuildWorker::BuildWorker(rabitqlib::symqg::QGBuilder::BuildWorker const&)
