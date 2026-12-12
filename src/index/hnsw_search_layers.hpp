@@ -2,8 +2,8 @@
 
 #include <cstddef>
 
-#include "rabitqlib/index/detail/visited_set_fwd.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "visited_set_fwd.hpp"
 
 namespace rabitqlib {
 template <typename T>

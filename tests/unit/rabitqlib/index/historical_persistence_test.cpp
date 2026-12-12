@@ -19,14 +19,14 @@
 #include <vector>
 
 #include "format2_file.hpp"
+#include "hnsw.hpp"
+#include "ivf.hpp"
 #include "ivf_initializer.hpp"
+#include "qg.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "temp_file.hpp"

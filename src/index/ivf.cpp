@@ -1,4 +1,4 @@
-#include "rabitqlib/index/ivf/ivf.hpp"
+#include "ivf.hpp"
 
 #include <omp.h>
 
@@ -20,6 +20,7 @@
 
 #include "../clustering/kmeans_internal.hpp"
 #include "cosine.hpp"
+#include "ivf_cluster.hpp"
 #include "ivf_initializer.hpp"
 #include "ivf_internal.hpp"
 #include "ivf_search.hpp"
@@ -37,7 +38,6 @@
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/ivf/cluster.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"

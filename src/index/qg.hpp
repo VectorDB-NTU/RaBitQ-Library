@@ -8,14 +8,14 @@
 #include <random>
 #include <vector>
 
-#include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
-#include "rabitqlib/core/types.hpp"   // IWYU pragma: export
-#include "rabitqlib/index/detail/stored_metric.hpp"
-#include "rabitqlib/index/detail/visited_set_fwd.hpp"  // IWYU pragma: export
-#include "rabitqlib/index/symqg/types.hpp"             // IWYU pragma: export
-#include "rabitqlib/index/types.hpp"                   // IWYU pragma: export
+#include "rabitqlib/core/metric.hpp"        // IWYU pragma: export
+#include "rabitqlib/core/types.hpp"         // IWYU pragma: export
+#include "rabitqlib/index/symqg/types.hpp"  // IWYU pragma: export
+#include "rabitqlib/index/types.hpp"        // IWYU pragma: export
 #include "rabitqlib/utils/memory.hpp"
 #include "rabitqlib/utils/packed.hpp"
+#include "stored_metric.hpp"
+#include "visited_set_fwd.hpp"  // IWYU pragma: export
 
 namespace rabitqlib {
 template <typename T>

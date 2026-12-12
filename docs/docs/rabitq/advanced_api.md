@@ -54,7 +54,8 @@ tests.
 - The vendored Eigen under `third/Eigen`. It stays installed, and the CMake targets keep
   exporting its alignment settings, which zvec takes over for its own Eigen code by linking
   `rabitqlib::core`. Including it binds a program to the bundled snapshot.
-- The inner index classes under `index/{ivf,hnsw,symqg}/`; use the
+- The inner index classes, which 0.10 no longer installs
+  ([migration](../modular_migration.md#index-classes-no-longer-installed)); use the
   [supported index classes](../index/usage.md) instead.
 - The C++ layer behind `rabitqlib.quant` (`quant::provisional` in
   `core/provisional/quantize.hpp` and `fastscan/provisional/quantize.hpp`), which follows

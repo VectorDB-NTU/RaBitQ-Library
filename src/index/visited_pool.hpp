@@ -5,7 +5,7 @@
 #include <mutex>
 #include <utility>
 
-#include "rabitqlib/index/detail/visited_set.hpp"
+#include "visited_set.hpp"
 
 namespace rabitqlib {
 class VisitedSetPool {

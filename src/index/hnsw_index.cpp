@@ -11,9 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "hnsw.hpp"
 #include "index_facade.hpp"
 #include "rabitqlib/clustering/parameters.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "search_buffer.hpp"

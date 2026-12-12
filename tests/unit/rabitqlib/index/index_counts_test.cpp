@@ -9,11 +9,11 @@
 #include <string>
 #include <vector>
 
+#include "hnsw.hpp"
+#include "ivf.hpp"
+#include "qg.hpp"
+#include "qg_builder.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "temp_file.hpp"
 

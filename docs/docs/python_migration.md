@@ -122,7 +122,8 @@ For C++ in 0.8, the existing index constructors and `construct` are unchanged, a
 0.9 the [IVF-RaBitQ](index/ivf.md#training-centroids-in-c) and
 [HNSW-RaBitQ](index/hnsw.md#training-centroids-in-c) pages describe `IvfIndex` and
 `HnswIndex` instead, and the [release notes](releases/0.9.0.md#c-changes) map the
-0.8 classes to `IvfIndex`, `HnswIndex` and `SymqgIndex`. C++ behavior changes: since 0.8.0, saving an index without stored points
+0.8 classes to `IvfIndex`, `HnswIndex` and `SymqgIndex`. 0.10 no longer installs the 0.8
+classes; see the [C++ migration guide](modular_migration.md#index-classes-no-longer-installed). C++ behavior changes: since 0.8.0, saving an index without stored points
 throws `std::logic_error`; since 0.8.2, IVF and SymphonyQG searches pad `k` above
 the point count instead of throwing, and `default_training_parameters` runs 10
 iterations. See the [0.8.2 notes](releases/0.8.2.md#c-changes).

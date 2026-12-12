@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "index_facade.hpp"
+#include "ivf.hpp"
 #include "rabitqlib/clustering/parameters.hpp"
 #include "rabitqlib/core/types.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/training.hpp"
 
 namespace rabitqlib {

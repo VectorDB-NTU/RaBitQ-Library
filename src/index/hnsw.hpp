@@ -15,11 +15,11 @@
 #include <utility>
 #include <vector>
 
+#include "hnsw_search_layers.hpp"
 #include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/types.hpp"   // IWYU pragma: export
-#include "rabitqlib/index/detail/hnsw_search_layers.hpp"
-#include "rabitqlib/index/detail/stored_metric.hpp"
 #include "rabitqlib/index/types.hpp"  // IWYU pragma: export
+#include "stored_metric.hpp"
 
 namespace rabitqlib {
 template <typename T>
@@ -228,7 +228,8 @@ class HierarchicalNSW {
 
    private:
     // load commits a loaded index with this, so that no member can be left out. Defaulted
-    // in hnsw.cpp, so that it is not an inline function of this installed header.
+    // in hnsw.cpp, so that it is not an inline function of this header, which ISA-flagged
+    // sources include.
     HierarchicalNSW& operator=(HierarchicalNSW&& other) noexcept;
 
     void check_searchable(size_t k) const;

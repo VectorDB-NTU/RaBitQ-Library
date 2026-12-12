@@ -193,7 +193,7 @@ class HnswIndex {
     [[nodiscard]] size_t M() const;
     [[nodiscard]] size_t ef_construction() const;
     // No value for an index loaded from a file of a release up to 0.8. A file written by
-    // the C++ HierarchicalNSW class may hold a seed above 32 bits.
+    // the C++ HierarchicalNSW class of 0.9 may hold a seed above 32 bits.
     [[nodiscard]] std::optional<uint64_t> seed() const;
     // Points the index can hold before it grows, including removed ones.
     [[nodiscard]] size_t capacity() const;

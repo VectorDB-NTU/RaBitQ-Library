@@ -1,4 +1,4 @@
-#include "rabitqlib/index/ivf/ivf.hpp"
+#include "ivf.hpp"
 
 #include <gtest/gtest.h>
 

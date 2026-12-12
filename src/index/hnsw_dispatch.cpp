@@ -6,7 +6,7 @@
 
 #include "../simd/dispatch_resolver.hpp"
 #include "hnsw_search_impl.hpp"
-#include "rabitqlib/index/detail/hnsw_search_layers.hpp"
+#include "hnsw_search_layers.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 

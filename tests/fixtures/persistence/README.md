@@ -60,3 +60,19 @@ adopting them. Some historical constructors seed rotation from `random_device`,
 so rebuilding does not promise byte-identical files; each committed index and its
 reference results form a fixed pair. `.gitattributes` prevents newline conversion
 from changing fixture hashes on Windows.
+
+### Generators for 0.10 and later
+
+From 0.10 the classes that write matrix-rotator files, `ivf::IVF` and
+`symqg::QuantizedGraph` with `QGBuilder`, are private to the library: the pinned release
+has no `include/rabitqlib/index/ivf/ivf.hpp` or `include/rabitqlib/index/symqg/qg.hpp`. A
+generator for such a release adds the release's own private headers to its include path,
+in its `CMakeLists.txt`:
+
+```cmake
+target_include_directories(generate_fixtures PRIVATE "${RABITQ_HISTORICAL_SOURCE}/src/index")
+```
+
+and includes `ivf.hpp`, `qg.hpp` and `qg_builder.hpp` by those names. `rabitqlib::index`
+is a static library, so the generator links these classes like the supported ones.
+Generators for earlier releases keep their installed include paths.

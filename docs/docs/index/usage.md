@@ -236,7 +236,8 @@ takes none either, and the Python method accepts one and ignores it.
 `std::optional<uint64_t>` on all three classes (Python `int | None`), with no value
 for a file from a release up to 0.8. IVF-RaBitQ and SymphonyQG seeds always fit in
 32 bits, so `options.seed = index.seed()` recreates the settings. An HNSW-RaBitQ
-file written by the C++ `hnsw::HierarchicalNSW` class may hold a larger seed. The
+file written by the C++ `hnsw::HierarchicalNSW` class of 0.9, which 0.10 no longer
+installs, may hold a larger seed. The
 same assignment still compiles, through `std::optional`'s converting assignment,
 and silently keeps only the low 32 bits; check
 `index.seed() && *index.seed() <= UINT32_MAX` before passing an HNSW-RaBitQ seed back.

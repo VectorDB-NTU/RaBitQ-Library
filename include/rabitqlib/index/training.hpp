@@ -9,7 +9,7 @@
 namespace rabitqlib {
 
 /**
- * Centroid training parameters for IVF::train and HierarchicalNSW::train: 10
+ * Centroid training parameters for IvfIndex::train and HnswIndex::train: 10
  * iterations, as in Faiss IVF, on a sample of at most 256 points per centroid, spherical
  * k-means for inner product and cosine, and the given seed. The k-means classes keep
  * their own defaults, which train on all points.

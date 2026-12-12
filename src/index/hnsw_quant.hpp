@@ -4,8 +4,8 @@
 #include <utility>
 #include <vector>
 
+#include "hnsw.hpp"  // IWYU pragma: export
 #include "rabitqlib/core/query.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"  // IWYU pragma: export
 #include "rabitqlib/index/types.hpp"
 
 namespace rabitqlib::hnsw {
