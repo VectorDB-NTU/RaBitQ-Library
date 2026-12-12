@@ -16,6 +16,7 @@
 #include "rabitqlib/core/query.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
+#include "rabitqlib/utils/packed.hpp"
 #include "rabitqlib/utils/space.hpp"
 
 // The accepted set includes deprecated helpers.
@@ -71,6 +72,24 @@ void accepted_word_type() {
     );
 }
 
+// Each factor accessor is T* or detail::PackedArrayView<T>, in any combination.
+template <typename T>
+void accepted_factor_accessors() {
+    T v[64] = {};
+    uint8_t codes[8] = {};
+    T rescale[1] = {};
+    alignas(T) char add[sizeof(T)] = {};
+    alignas(T) char error[sizeof(T)] = {};
+    const detail::PackedArrayView<T> add_view(add);
+    const detail::PackedArrayView<T> error_view(error);
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<T, uint8_t>(
+        v, v, 1, 64, codes, add_view, rescale, error_view
+    );
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<T, uint8_t, true>(
+        v, v, 1, 64, codes, rescale, add_view, error_view
+    );
+}
+
 template <typename T, typename TP>
 void accepted_code_type() {
     namespace impl = quant::rabitq_impl;
@@ -115,6 +134,8 @@ void accepted_rabitq_impl_types() {
     accepted_word_type<double, uint16_t>();
     accepted_word_type<double, uint32_t>();
     accepted_word_type<double, uint64_t>();
+    accepted_factor_accessors<float>();
+    accepted_factor_accessors<double>();
 }
 
 void accepted_split_single_query() {
@@ -366,6 +387,18 @@ void rejected() {
     long double error[1] = {};
     quant::rabitq_impl::one_bit::one_bit_compact_codes<long double, uint8_t>(
         data, data, 1, 64, codes, add, rescale, error
+    );
+}
+#elif defined(RABITQ_TYPE_CASE_compact_codes_accessor)
+#include <vector>
+void rejected() {
+    float data[64] = {};
+    uint8_t codes[8] = {};
+    std::vector<float> add(1);
+    std::vector<float> rescale(1);
+    std::vector<float> error(1);
+    quant::rabitq_impl::one_bit::one_bit_compact_codes<float, uint8_t>(
+        data, data, 1, 64, codes, add.begin(), rescale.begin(), error.begin()
     );
 }
 #elif defined(RABITQ_TYPE_CASE_compact_code_char_word)

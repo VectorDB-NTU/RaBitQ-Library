@@ -133,6 +133,7 @@ set(rabitq_template_type_cases
     "compact_codes_signed_word|one_bit_compact_codes ${rabitq_compact_code_words}"
     "compact_codes_other_u64|one_bit_compact_codes ${rabitq_compact_code_words}"
     "compact_codes_data_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_accessor|one_bit_compact_codes ${rabitq_compact_code_words}, and T. or PackedArrayView<T> factors"
     "compact_code_char_word|one_bit_compact_code ${rabitq_compact_code_words}"
     "compact_code_other_u64|one_bit_compact_code ${rabitq_compact_code_words}"
     "quantize_full_single|quantize_full_single ${rabitq_impl_codes}"
@@ -175,6 +176,14 @@ foreach(type_case IN LISTS rabitq_template_type_cases)
     set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
         PASS_REGULAR_EXPRESSION "${case_message}"
         RESOURCE_LOCK rabitq_build_tree)
+endforeach()
+# An unsupported type of the compact one-bit encoders is reported once, for the function
+# the caller named, not again for one_bit_compact_code_to_bytes.
+foreach(case_name IN ITEMS compact_codes_code_type compact_codes_signed_word
+        compact_codes_other_u64 compact_codes_data_type compact_code_char_word
+        compact_code_other_u64)
+    set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
+        FAIL_REGULAR_EXPRESSION "one_bit_compact_code_to_bytes supports")
 endforeach()
 
 # The FastScan query classes and templates compiled for fixed types, checked like the

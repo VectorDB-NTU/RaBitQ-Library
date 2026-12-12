@@ -8,19 +8,19 @@
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/pack_excode.hpp"  // IWYU pragma: export (ex_bits packing)
 #include "rabitqlib/core/types.hpp"
-#include "rabitqlib/utils/openmp.hpp"  // IWYU pragma: keep (configuration macros)
+// Unused here since one_bit_compact_codes is compiled; kept for includers that rely on its
+// configuration macros through core/encoder.hpp.
+#include "rabitqlib/utils/openmp.hpp"  // IWYU pragma: keep
+#include "rabitqlib/utils/packed.hpp"
 
-#if RABITQ_USE_OPENMP
-#include <exception>
-#endif
-
-// The encoders below are compiled once, in src/core/rabitq_impl.cpp: a consumer file
-// compiled with other ISA flags would otherwise emit its own weak copy, and the linker
-// keeps one copy for every caller, including the library's own encoders. They accept
-// float and double data and, where the code element type is a parameter, uint8_t,
-// uint16_t, uint32_t and int codes, through explicit specializations; their primary
-// templates only reject other types. Helpers that only the library calls are declared
-// in src/core/rabitq_impl_internal.hpp.
+// The encoders below are compiled once, in src/core/rabitq_impl.cpp (one_bit_compact_codes
+// in src/core/rabitq_impl_codes.cpp): a consumer file compiled with other ISA flags would
+// otherwise emit its own weak copy, and the linker keeps one copy for every caller,
+// including the library's own encoders. They accept float and double data and, where the
+// code element type is a parameter, uint8_t, uint16_t, uint32_t and int codes (the
+// compact one-bit encoders: uint8_t to uint64_t words), through explicit specializations;
+// their primary templates only reject other types. Helpers that only the library calls
+// are declared in src/core/rabitq_impl_internal.hpp.
 
 namespace rabitqlib::quant::rabitq_impl {
 
@@ -120,26 +120,36 @@ inline void one_bit_compact_code(
     T& f_error,
     MetricType metric_type = METRIC_L2
 ) {
-    static_assert(
+    constexpr bool kSupported =
         (std::is_same_v<T, float> || std::is_same_v<T, double>) &&
-            (std::is_same_v<TP, uint8_t> || std::is_same_v<TP, uint16_t> ||
-             std::is_same_v<TP, uint32_t> || std::is_same_v<TP, uint64_t>),
+        (std::is_same_v<TP, uint8_t> || std::is_same_v<TP, uint16_t> ||
+         std::is_same_v<TP, uint32_t> || std::is_same_v<TP, uint64_t>);
+    static_assert(
+        kSupported,
         "one_bit_compact_code supports only float or double with uint8_t, uint16_t, "
         "uint32_t or uint64_t words"
     );
-    one_bit_compact_code_to_bytes<T, TP>(
-        data,
-        centroid,
-        padded_dim,
-        reinterpret_cast<uint8_t*>(compact_code),
-        f_add,
-        f_rescale,
-        f_error,
-        metric_type
-    );
+    // Without the guard an unsupported type would also fail the assertion of
+    // one_bit_compact_code_to_bytes.
+    if constexpr (kSupported) {
+        one_bit_compact_code_to_bytes<T, TP>(
+            data,
+            centroid,
+            padded_dim,
+            reinterpret_cast<uint8_t*>(compact_code),
+            f_add,
+            f_rescale,
+            f_error,
+            metric_type
+        );
+    }
 }
 
 // Requires a positive padded_dim divisible by 8. T and TP are as in one_bit_compact_code.
+// f_add, f_rescale and f_error are each T* or detail::PackedArrayView<T> (the packed
+// factor accessors of the record layouts). Compiled in src/core/rabitq_impl_codes.cpp:
+// with Parallel = true, points are encoded on OpenMP threads when the library is built
+// with RABITQ_USE_OPENMP, and the first exception a worker throws is rethrown.
 template <
     typename T,
     typename TP,
@@ -147,71 +157,47 @@ template <
     typename FAdd,
     typename FRescale,
     typename FError>
-inline void one_bit_compact_codes(
-    const T* data,
-    const T* centroid,
-    size_t num_points,
-    size_t padded_dim,
-    TP* compact_code,
-    FAdd f_add,
-    FRescale f_rescale,
-    FError f_error,
-    MetricType metric_type = METRIC_L2
+void one_bit_compact_codes(
+    const T*, const T*, size_t, size_t, TP*, FAdd, FRescale, FError, MetricType = METRIC_L2
 ) {
     static_assert(
-        (std::is_same_v<T, float> || std::is_same_v<T, double>) &&
-            (std::is_same_v<TP, uint8_t> || std::is_same_v<TP, uint16_t> ||
-             std::is_same_v<TP, uint32_t> || std::is_same_v<TP, uint64_t>),
+        rabitqlib::detail::kUnsupportedType<T, TP, FAdd, FRescale, FError>,
         "one_bit_compact_codes supports only float or double with uint8_t, uint16_t, "
-        "uint32_t or uint64_t words"
+        "uint32_t or uint64_t words, and T* or PackedArrayView<T> factors"
     );
-    const auto encode_one = [&](size_t i) {
-        T add;
-        T rescale;
-        T error;
-        one_bit_compact_code_to_bytes<T, TP>(
-            data + (padded_dim * i),
-            centroid,
-            padded_dim,
-            reinterpret_cast<uint8_t*>(compact_code) + (padded_dim / 8 * i),
-            add,
-            rescale,
-            error,
-            metric_type
-        );
-        f_add[i] = add;
-        f_rescale[i] = rescale;
-        f_error[i] = error;
-    };
-#if RABITQ_USE_OPENMP
-    if constexpr (Parallel) {
-        std::exception_ptr failure;
-#pragma omp parallel for
-        for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points);
-             ++index) {
-            try {
-                encode_one(static_cast<size_t>(index));
-            } catch (...) {
-#pragma omp critical(rabitq_compact_codes_error)
-                {
-                    if (!failure) {
-                        failure = std::current_exception();
-                    }
-                }
-            }
-        }
-        if (failure) {
-            std::rethrow_exception(failure);
-        }
-    } else
-#endif
-    {
-        // No serialized OpenMP region: an outer caller can catch scratch failures.
-        for (size_t i = 0; i < num_points; ++i) {
-            encode_one(i);
-        }
-    }
 }
+
+// NOLINTBEGIN(bugprone-macro-parentheses)
+#define RABITQ_IMPL_DECLARE_CODES(T, TP, P, A, R, E)                 \
+    template <>                                                      \
+    void one_bit_compact_codes<T, TP, P, A, R, E>(                   \
+        const T*, const T*, size_t, size_t, TP*, A, R, E, MetricType \
+    );
+#define RABITQ_IMPL_DECLARE_E(T, TP, P, A, R)     \
+    RABITQ_IMPL_DECLARE_CODES(T, TP, P, A, R, T*) \
+    RABITQ_IMPL_DECLARE_CODES(T, TP, P, A, R, rabitqlib::detail::PackedArrayView<T>)
+#define RABITQ_IMPL_DECLARE_R(T, TP, P, A) \
+    RABITQ_IMPL_DECLARE_E(T, TP, P, A, T*) \
+    RABITQ_IMPL_DECLARE_E(T, TP, P, A, rabitqlib::detail::PackedArrayView<T>)
+#define RABITQ_IMPL_DECLARE_A(T, TP, P) \
+    RABITQ_IMPL_DECLARE_R(T, TP, P, T*) \
+    RABITQ_IMPL_DECLARE_R(T, TP, P, rabitqlib::detail::PackedArrayView<T>)
+#define RABITQ_IMPL_DECLARE_WORD(T, TP) \
+    RABITQ_IMPL_DECLARE_A(T, TP, false) \
+    RABITQ_IMPL_DECLARE_A(T, TP, true)
+#define RABITQ_IMPL_DECLARE(T)            \
+    RABITQ_IMPL_DECLARE_WORD(T, uint8_t)  \
+    RABITQ_IMPL_DECLARE_WORD(T, uint16_t) \
+    RABITQ_IMPL_DECLARE_WORD(T, uint32_t) \
+    RABITQ_IMPL_DECLARE_WORD(T, uint64_t)
+RABITQ_IMPL_DATA_TYPES(RABITQ_IMPL_DECLARE)
+#undef RABITQ_IMPL_DECLARE
+#undef RABITQ_IMPL_DECLARE_WORD
+#undef RABITQ_IMPL_DECLARE_A
+#undef RABITQ_IMPL_DECLARE_R
+#undef RABITQ_IMPL_DECLARE_E
+#undef RABITQ_IMPL_DECLARE_CODES
+// NOLINTEND(bugprone-macro-parentheses)
 
 }  // namespace one_bit
 
