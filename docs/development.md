@@ -57,7 +57,7 @@ factors estimate L2 distance or inner product.
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, the private shared resolver, and the declarations of per-ISA variants (`*_backends.hpp`, `*_dispatch.hpp`) |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), the QG batch correction the estimators share (`qg_estimator.hpp`), and the private declarations of the kernels (`fastscan_simd.hpp`, `estimator_backends.hpp`, `lut_prepare.hpp`) |
-| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and the epoch visited set) |
+| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,qg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache, the visited-set pool and the epoch visited set) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `index/detail/` |
 | `python_bindings/` | pybind11 extension binding the supported index classes (`*_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
@@ -765,7 +765,9 @@ shared validators while loading; only a file that cannot be opened throws a plai
 `std::runtime_error`. Python maps it to `rabitqlib.FormatError`; rejection tests assert it.
 
 Do not silently reinterpret an old file. Every index writes index format 2
-([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`). Change it
+([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`); each
+index's format 2 reader and writer are in `src/index/{ivf,hnsw,qg}_format.cpp`, and its readers
+of earlier layouts in `src/index/{ivf,hnsw,qg}_legacy.cpp`. Change the format
 only by its [compatibility rules](formats.md#compatibility-rules): an additive change appends
 header fields, adds sections, adds feature bits, or gives a nested blob's field a value that
 its readers reject when unknown (such as a new rotator `method`), and keeps `version = 2`, because every 0.9
@@ -1059,7 +1061,10 @@ index records.
 IVF/HNSW/SymphonyQG public index headers contain declarations and small accessors;
 they must not import encoding, scoring, rotator implementation, search scratch, Eigen
 or hnswlib. The `cp()` type comes from `clustering/parameters.hpp`, which includes only
-standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf,hnsw,qg}.cpp` and the supported classes in
+standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf,hnsw,qg}.cpp`,
+their file reading and writing in `src/index/{ivf,hnsw,qg}_format.cpp` and `*_legacy.cpp`
+(IVF's removal marker and the inline storage sizes its files share live in
+`src/index/ivf_internal.hpp`), and the supported classes in
 `src/index/{ivf,hnsw,symqg}_index.cpp`, whose shared argument checks live in
 `src/index/index_facade.hpp`; HNSW's per-ISA graph traversal
 templates live in `src/index/hnsw_search_impl.hpp`. Installed-consumer tests poison
