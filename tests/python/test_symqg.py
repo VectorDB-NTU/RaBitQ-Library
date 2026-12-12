@@ -356,3 +356,20 @@ def test_native_pipnn_rejects_invalid_build_arguments():
 
 def test_default_initialization_is_pipnn():
     assert SymqgIndex(DIM).init == "pipnn"
+
+
+@pytest.mark.parametrize("nbits", [4, 32])
+@pytest.mark.parametrize("metric", ["l2", "ip", "cosine"])
+def test_default_build_connects_low_dimensional_unit_vectors(metric, nbits):
+    # Over-pruned inner-product graphs lose recall on vectors that span few dimensions,
+    # but hardly any on random vectors that span many.
+    rng = np.random.default_rng(17)
+    rows = np.zeros((2050, DIM), dtype=np.float32)
+    rows[:, :4] = rng.standard_normal((len(rows), 4))
+    rows /= np.linalg.norm(rows, axis=1, keepdims=True)
+    data, queries = rows[:2000], rows[2000:]
+    index = SymqgIndex(DIM, nbits=nbits, metric=metric, seed=7)
+    index.add(data, num_threads=2)
+    ids, _ = index.search(queries, 10, ef_search=16)
+    exact, _ = brute_force_knn(data, queries, 10)
+    assert recall_at_k(ids, exact, 10) >= 0.8
