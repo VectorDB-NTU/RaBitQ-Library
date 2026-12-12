@@ -15,13 +15,14 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 67 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+There are 68 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
 whose functions moved to src/core/rabitq_impl_internal.hpp, the 2 of
 one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp,
 clustering::detail::l2norm_sqr_f64, sample_training_points, exact_assign and
 euclidean_sqr_f64, which moved to src/clustering/kmeans_internal.hpp, and
 HNSWInitializer, which moved to src/index/ivf_initializer.hpp, in 0.10:
-consumers can no longer name them.
+consumers can no longer name them. One target the inventory did not list was added in
+0.10: one_bit_compact_codes with Parallel = true.
 Functions that no probe reaches are seen only through the automatic coverage
 described in docs/development.md#consumer-isa-probe. Add a probe for a new
 public inline function or template that the library itself does not instantiate. A small
@@ -50,6 +51,8 @@ GROUP_HEADERS = {
         "fastscan/detail/lut.hpp",
     ],
     "omp": [
+        "core/detail/rabitq_impl.hpp",
+        "fastscan/data_layout.hpp",
         "clustering/rabitqkmeans.hpp",
         "clustering/qgkmeans.hpp",
         "clustering/qgemeans.hpp",
@@ -410,4 +413,17 @@ add(
     r"EMeans<rabitqlib::qgemeans",
     OMP,
     "EMeans<QGEMeansParameters,QGEAssignment>::fit and members",
+)
+# With OpenMP, a consumer would compile the parallel encoder's worker loop with its own
+# flags. The call uses the FastScan layout's packed factor accessors; GCC inlines it, so
+# the address-taking unit makes sure an out-of-line copy exists.
+add(
+    "one_bit_compact_codes_parallel",
+    f"void probe(const float* d,const float* c,size_t n,size_t p,uint8_t* code,rabitqlib::BatchDataMap<float>& m){{ {R}one_bit::one_bit_compact_codes<float,uint8_t,true>(d,c,n,p,code,m.f_add(),m.f_rescale(),m.f_error()); }}",
+    "template <typename T> using V = rabitqlib::detail::PackedArrayView<T>; "
+    f"void* probe_addr(){{ return (void*)&{R}one_bit::one_bit_compact_codes<float,uint8_t,true,V<float>,V<float>,V<float>>; }} "
+    f"void* probe_addr_d(){{ return (void*)&{R}one_bit::one_bit_compact_codes<double,uint8_t,true,V<double>,V<double>,V<double>>; }}",
+    r"one_bit::one_bit_compact_codes<",
+    OMP,
+    "one_bit::one_bit_compact_codes<T,uint8_t,true,PackedArrayView<T>...>",
 )

@@ -168,7 +168,11 @@ Some detail headers must be installed because public templates include them. Ins
 does not turn them into a stable extension API. In 0.10, `rabitq_impl::one_bit::one_bit_compact_code`
 and `one_bit_compact_codes` accept only `uint8_t`, `uint16_t`, `uint32_t` and `uint64_t` code
 words with `float` or `double` data; other code types, which 0.9 passed on unchecked, fail to
-compile.
+compile. `one_bit_compact_codes` is compiled in `rabitqlib::core` and takes `T*` or
+`detail::PackedArrayView<T>` (the factor accessors of `BatchDataMap`) for each of
+`f_add`, `f_rescale` and `f_error`, in any combination; other accessors, such as vector
+iterators, fail to compile. With `Parallel = true` it encodes on OpenMP threads when the
+library was built with `RABITQ_USE_OPENMP`, whatever the caller's own OpenMP setting.
 
 0.10 also removes `rabitq_impl::one_bit::one_bit_batch_code` from the installed headers. It
 wrote only the sign codes of any number of vectors, in `fastscan::pack_codes` order, and
