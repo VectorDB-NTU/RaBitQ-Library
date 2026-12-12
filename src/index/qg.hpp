@@ -71,9 +71,19 @@ void search_with_workspace(
 );
 }  // namespace detail
 
+class QGBuilder;
+struct QGConstructionTestAccess;
+
+// Only QGBuilder and the tests can create one, so only they can change a graph's rows and
+// build state. explicit keeps the class from being an aggregate that {} could create.
+class QGBuildKey {
+    friend class QGBuilder;
+    friend struct QGConstructionTestAccess;
+    explicit QGBuildKey() = default;
+};
+
 template <>
 class QuantizedGraph<float> {
-    friend class QGBuilder;
     friend struct QGConstructionTestAccess;
 
    private:
@@ -192,12 +202,6 @@ class QuantizedGraph<float> {
         const float* g_k1xsumq
     ) const;
 
-    float point_distance(
-        const float* raw_query, const QuantizedQuery* quantized_query, PID internal_id
-    ) const;
-
-    float quantized_distance(const QuantizedQuery& query, PID internal_id) const;
-
     void reconstruct_quantized_vector(PID internal_id, float* reconstructed) const;
 
     [[nodiscard]] char* get_batch_data(PID internal_id) {
@@ -214,38 +218,11 @@ class QuantizedGraph<float> {
         );
     }
 
-    [[nodiscard]] rabitqlib::detail::ConstPackedArrayView<PID> get_neighbors(
-        PID internal_id
-    ) const {
-        return rabitqlib::detail::ConstPackedArrayView<PID>(
-            get_row_data(internal_id) + neighbor_offset_
-        );
-    }
-
-    // Inputs are in this graph's rotated, padded domain. rotated_source is the
-    // source vertex, used as the quantization centroid; rotated_data contains one
-    // vector per neighbor, in ID order.
-    void encode_neighbors(
-        PID internal_id,
-        const std::vector<PID>& new_neighbors,
-        const float* rotated_data,
-        const float* rotated_source
-    );
-
     void update_results(
         buffer::SearchBuffer<float>& result_pool,
         VisitedSet& visited,
         const float* query,
         const QuantizedQuery* quantized_query
-    ) const;
-
-    void scan_neighbors(
-        const BatchQuery<float>& query_wrapper,
-        PID internal_id,
-        float* estimated_distances,
-        buffer::SearchBuffer<float>& search_pool,
-        VisitedSet& visited,
-        size_t num_neighbors
     ) const;
 
    public:
@@ -297,7 +274,80 @@ class QuantizedGraph<float> {
 
     [[nodiscard]] bool is_quantized() const;
 
-    void set_ep(PID entry);
+    // Building. QGBuilder changes the graph only through these members; those that
+    // change it take a QGBuildKey.
+
+    using RawDistance = float (*)(const float*, const float*, size_t);
+
+    // The metric the kernels compute: IP for cosine.
+    [[nodiscard]] MetricType kernel_metric() const { return metric_.kernel(); }
+
+    // The rotated global centroid quantized rows are encoded against; only for
+    // quantized storage, after set_build_vectors.
+    [[nodiscard]] const float* quantization_centroid() const { return centroid_.data(); }
+
+    // The distance between two raw vectors under the kernel metric.
+    [[nodiscard]] RawDistance raw_distance() const { return raw_dist_func_; }
+
+    // The stored vector of a vertex; only for raw storage.
+    [[nodiscard]] const float* raw_vector(PID internal_id) const {
+        return get_vector(internal_id);
+    }
+
+    // A vertex in the rotated, padded domain: its rotated raw vector, or its
+    // reconstructed code. out holds padded_dim() floats.
+    void rotated_row(PID internal_id, float* out) const;
+
+    float point_distance(
+        const float* raw_query, const QuantizedQuery* quantized_query, PID internal_id
+    ) const;
+
+    float quantized_distance(const QuantizedQuery& query, PID internal_id) const;
+
+    [[nodiscard]] rabitqlib::detail::ConstPackedArrayView<PID> get_neighbors(
+        PID internal_id
+    ) const {
+        return rabitqlib::detail::ConstPackedArrayView<PID>(
+            get_row_data(internal_id) + neighbor_offset_
+        );
+    }
+
+    void scan_neighbors(
+        const BatchQuery<float>& query_wrapper,
+        PID internal_id,
+        float* estimated_distances,
+        buffer::SearchBuffer<float>& search_pool,
+        VisitedSet& visited,
+        size_t num_neighbors
+    ) const;
+
+    // Make the graph unsearchable until finish_build, before rows are rewritten.
+    void begin_build(QGBuildKey key);
+
+    // begin_build, then store every vertex's vector, rotated and quantized against
+    // the rotated `centroid` for quantized storage. data and centroid are in the
+    // original domain.
+    void set_build_vectors(
+        QGBuildKey key, const float* centroid, const float* data, size_t num_workers
+    );
+
+    // Inputs are in this graph's rotated, padded domain. rotated_source is the
+    // source vertex, used as the quantization centroid; rotated_data contains one
+    // vector per neighbor, in ID order.
+    void encode_neighbors(
+        QGBuildKey key,
+        PID internal_id,
+        const std::vector<PID>& new_neighbors,
+        const float* rotated_data,
+        const float* rotated_source
+    );
+
+    // Publish the completed rows with their entry point and the settings that built
+    // them, which the index file records. A rebuilt graph is writable again, whatever
+    // unknown features the file it was loaded from described.
+    void finish_build(
+        QGBuildKey key, PID entry_point, size_t ef_construction, QGInitialization init
+    );
 
     void save(const char* filename) const;
 

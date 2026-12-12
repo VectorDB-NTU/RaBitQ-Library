@@ -51,6 +51,8 @@
 
 namespace rabitqlib::symqg {
 struct QGConstructionTestAccess {
+    static QGBuildKey build_key() { return QGBuildKey(); }
+
     static void check_search_scratch(QGBuilder& builder) {
         for (auto& worker : builder.workers_) {
             worker.pruned.clear();
@@ -288,7 +290,11 @@ struct QGConstructionTestAccess {
         query.reset(source);
         std::copy_n(query.rotated_query(), dim, rotated.data() + neighbors.size() * dim);
         graph.encode_neighbors(
-            source, neighbors, rotated.data(), rotated.data() + neighbors.size() * dim
+            QGBuildKey(),
+            source,
+            neighbors,
+            rotated.data(),
+            rotated.data() + neighbors.size() * dim
         );
     }
     static void fill_batch_factors(QuantizedGraph<float>& graph, PID source, float value) {
@@ -1503,9 +1509,21 @@ TEST(QgConfigurationTest, RejectsZeroDimension) {
 
 TEST(QgConfigurationTest, RejectsOutOfRangeEntryPoint) {
     QuantizedGraph<float> graph(33, 64, 32);
-    EXPECT_NO_THROW(graph.set_ep(32));
-    EXPECT_THROW(graph.set_ep(33), std::invalid_argument);
+    EXPECT_THROW(
+        graph.finish_build(
+            QGConstructionTestAccess::build_key(), 33, 64, QGInitialization::Random
+        ),
+        std::invalid_argument
+    );
+    // A rejected build publishes nothing.
+    EXPECT_EQ(graph.num_points(), 0U);
+    EXPECT_FALSE(graph.ef_construction().has_value());
+    EXPECT_FALSE(graph.initialization().has_value());
+    EXPECT_NO_THROW(graph.finish_build(
+        QGConstructionTestAccess::build_key(), 32, 64, QGInitialization::Random
+    ));
     EXPECT_EQ(graph.entry_point(), 32U);
+    EXPECT_EQ(graph.ef_construction(), 64U);
 }
 
 TEST(QgFormat2Test, RecordsTheSeedAndConstructionSettings) {
@@ -1811,6 +1829,24 @@ TEST(QgFormat2Test, UnknownReadOnlyFeaturesAllowSearchUntilRebuilt) {
             "update, so it cannot save"
         );
     }
+    // A builder that rejects its data before using it changes nothing: the graph still
+    // searches as it did, keeps the settings its file recorded, and still refuses to save.
+    auto bad_data = data;
+    bad_data[3] = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_THROW(
+        QGBuilder(loaded, 33, bad_data.data(), 1, QGInitialization::Random, 2),
+        std::invalid_argument
+    );
+    EXPECT_EQ(loaded.ef_construction(), 40U);
+    EXPECT_EQ(loaded.initialization(), QGInitialization::PiPNN);
+    std::vector<PID> again(5);
+    std::vector<float> again_distances(5);
+    ASSERT_NO_THROW(loaded.search_batch_with_ef(
+        data.data(), 1, 5, again.data(), again_distances.data(), 64
+    ));
+    EXPECT_EQ(again, ids);
+    EXPECT_EQ(again_distances, distances);
+    EXPECT_THROW(loaded.save(path.c_str()), std::logic_error);
     // A builder replaces the data the unknown features described.
     QGBuilder(loaded, 40, data.data(), 1, QGInitialization::PiPNN, 2).build();
     EXPECT_NO_THROW(loaded.save(path.c_str()));
@@ -2045,6 +2081,8 @@ TEST(QgBuilderMetricTest, UsesInnerProductDistanceToChooseEntryPoint) {
         kCount, kDim, kDegree, METRIC_IP, RotatorType::MatrixRotator
     );
     QGBuilder builder(graph, kDegree, data.data(), 1);
+    // The graph publishes the entry point its builder chose when the build completes.
+    builder.build();
 
     EXPECT_EQ(graph.entry_point(), expected);
 }
