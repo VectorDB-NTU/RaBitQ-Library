@@ -246,6 +246,22 @@ add_test(NAME CoreOpenMPFlagCheck COMMAND "${CMAKE_COMMAND}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/openmp-flag-check"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_no_openmp_test.cmake")
 
+# The OpenMP OFF symbol check must reject each runtime family in this platform's object
+# format (Mach-O prefixes C names with an underscore). The fixtures do not link rabitqlib.
+if(CMAKE_NM AND NOT MSVC)
+    foreach(symbol IN ITEMS GOMP OMP KMPC)
+        set(fixture_target rabitq_openmp_symbol_${symbol})
+        add_library(${fixture_target} STATIC core_consumer/openmp_symbol_fixture.cpp)
+        target_compile_definitions(${fixture_target} PRIVATE RABITQ_OPENMP_SYMBOL_${symbol})
+        add_test(NAME CoreOpenMPSymbolCheck.${symbol} COMMAND "${CMAKE_COMMAND}"
+            "-DNM=${CMAKE_NM}" "-DCORE=$<TARGET_FILE:${fixture_target}>"
+            "-DCONSUMER=$<TARGET_FILE:${fixture_target}>" -DUSE_OPENMP=OFF
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_symbols.cmake")
+        set_tests_properties(CoreOpenMPSymbolCheck.${symbol} PROPERTIES
+            PASS_REGULAR_EXPRESSION "OpenMP runtime symbol in disabled build")
+    endforeach()
+endif()
+
 add_test(NAME PackageVersionCompatibility COMMAND "${CMAKE_COMMAND}"
     "-DVERSION_FILE=${PROJECT_BINARY_DIR}/rabitqlibConfigVersion.cmake"
     "-DPROJECT_VERSION=${PROJECT_VERSION}"
