@@ -71,14 +71,16 @@ class IVF {
         }
 
         [[nodiscard]] const char* rerank_data() const {
+            // No default, so that a new kind makes the compiler point here.
             switch (rerank_) {
                 case RerankKind::RawVectors:
                     return reinterpret_cast<const char*>(raw_storage.data());
                 case RerankKind::ExtraBits:
                     return reinterpret_cast<const char*>(ex_storage.data());
-                default:
-                    return nullptr;
+                case RerankKind::None:
+                    break;
             }
+            return nullptr;
         }
 
         [[nodiscard]] PID* ids() { return id_storage.data(); }
