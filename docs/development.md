@@ -191,12 +191,12 @@ The same weak-copy problem reaches consumers: a program that includes installed 
 files compiled with different ISA flags gets one copy of each inline function per file, and
 the linker keeps one of them for every caller, including calls from the static library
 itself ([C++ integration](docs/cpp_integration.md#choose-a-component)). This check covers
-that side. Until the 0.10 work moves vectorizable code out of the headers, the current
-divergence is a recorded baseline that may only shrink:
+that side. Since 0.10 no function it covers diverges, and the allowlists below must stay
+empty:
 
 ```bash
 ./scripts/check-consumer-isa.sh [WORK_DIR]           # compare with the allowlists
-./scripts/check-consumer-isa.sh --update [WORK_DIR]  # rewrite them, then review the diff
+./scripts/check-consumer-isa.sh --update [WORK_DIR]  # rewrite them (toolchain changes)
 ./scripts/check-consumer-isa.sh --compiler gcc [WORK_DIR]  # one compiler's half
 ./scripts/check-consumer-isa.sh --update-from DIR    # rewrite them from a run's lists
 ```
@@ -230,13 +230,22 @@ A function fails when an AVX-512 copy contains zmm, an opmask register, any EVEX
 instruction or a VEX-encoded ymm instruction and a baseline copy contains none. Copies that
 differ only in VEX-encoded scalar or xmm instructions (including FMA and AVX2) are accepted,
 which is why programs that mix ISA flags need a CPU with those extensions (see the C++
-integration page). Functions defined in installed headers count, including vendored Eigen
+integration page). At `-O0` compilers emit every inline function, and every special member
+defined in a class or left implicit, in each file that uses it. For the library's own
+functions and classes those copies too differ only in VEX-encoded scalar and xmm
+instructions, which the same CPU requirement covers; this was measured for the current
+classes with GCC 14 and Clang 23, and CI does not check it (a member such as a
+zero-initialized `float` array makes GCC's AVX-512 copy store with zmm). Vendored Eigen goes
+further: at `-O0` its copies call helpers named after the vector width, so a file compiled
+for the baseline can run AVX-512 code through them.
+Functions defined in installed headers count, including vendored Eigen
 where a probe or library source emits it. Functions of the C++ standard
 library (`std::`, `__gnu_cxx::`, also when instantiated over library types or lambdas) and
 of the global namespace do not, nor do functions from private `src/` headers or from
-namespaces only library sources create (the renamed Eigen of the matrix backends and of
-`src/core/rotator.cpp`, and the vendored hnswlib, which `src/index/hnswlib.hpp` renames),
-nor vendored functions that only the generated header units emit.
+namespaces only library sources create (the renamed Eigen of the matrix backends,
+`src/core/rotator.cpp`, `src/core/rabitq_impl.cpp` and `src/utils/space.cpp`, and the vendored
+hnswlib, which `src/index/hnswlib.hpp` renames), nor vendored functions that only the
+generated header units emit.
 
 `--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It
 needs only that compiler besides the tools, builds and installs with it, compares only its
@@ -245,14 +254,14 @@ version. Copies of different compilers are never compared with each other, so th
 halves together find what a full run finds. The Eigen include check below uses GCC's
 preprocessor and belongs to GCC's half.
 
-`scripts/consumer_isa/isa_allowlist.txt` lists the baseline as
-`<compiler><TAB><demangled symbol>`. A divergent function missing from it fails, and so does
-an entry that no longer diverges: the change that fixes a function removes its entries in
-the same pull request, because a stale entry would let that function regress unnoticed. Do
-not add entries for new code; fix the divergence instead. The script also lists the
-installed non-detail headers whose include closure reaches `rabitqlib/third/Eigen` and
-compares them with `eigen_allowlist.txt` the same way (target: none; the vendored Eigen
-stays installed). `WORK_DIR/report.json` records which units found each entry, and
+`scripts/consumer_isa/isa_allowlist.txt` holds entries as `<compiler><TAB><demangled
+symbol>` and the toolchain line described below. It must stay empty, and
+`scripts/consumer_isa/test_check.py` fails on any entry. A divergent function is therefore a
+failure to fix, not to list: move the code into a compiled source, or compile vendored code
+under a private namespace as the files above do. A stale entry fails too. The script also
+lists the installed non-detail headers whose include closure reaches `rabitqlib/third/Eigen`
+and compares them with `eigen_allowlist.txt` the same way; it must stay empty too (the
+vendored Eigen stays installed). `WORK_DIR/report.json` records which units found each entry, and
 `WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
 temporary directory is kept when the check fails.
 
@@ -275,7 +284,8 @@ decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not. A 
 release its disassembler comes from, nor Clang's half the GCC whose libstdc++ it compiles
 against.
 
-To update the allowlists from a CI run, download the artifacts of both jobs and apply them:
+To update the allowlists from a CI run (after a toolchain change, or to see what a failing
+run found), download the artifacts of both jobs and apply them:
 
 ```bash
 lists="$(mktemp -d)"
@@ -289,7 +299,9 @@ its `# toolchain:` line. `--update-from` replaces that compiler's entries and ve
 committed list and keeps the other compiler's, so applying one artifact is enough when only
 its job failed; do not copy the file over the committed one. The GCC artifact also carries
 `eigen_allowlist.txt`, which replaces the committed one. Review the diff and commit it in
-the pull request whose run produced the artifacts.
+the pull request whose run produced the artifacts. With the lists empty, the only change such
+a commit may make is the `# toolchain:` line: a divergence the run found is fixed in the code
+first, never applied to the list.
 
 Each job's report counts the probe targets whose own code diverges for its compiler
 (`probe-list metric`). A target both compilers report counts once in the total:
@@ -311,16 +323,22 @@ GCC's job the same way):
    its own compiler's version, but a new LLVM release changes the disassembler of GCC's
    job and a new GCC changes the libstdc++ headers of Clang's, so that job may fail with
    ordinary differences.
-3. Check that the differences come from the toolchain rather than from code changes, then
-   apply the artifacts with `--update-from`, which records the new versions, and commit the
-   result in the same pull request.
+3. Fix every divergence the new toolchain reports in the code, in the same pull request,
+   until the jobs fail only on the toolchain mismatch. Then apply the artifacts with
+   `--update-from`, which records the new versions, and commit the result: only the
+   `# toolchain:` line may change.
 
 Not covered: templates that the library does not emit out of line and no probe calls, such
 as consumer-only instantiations (add a probe for a new public template); inline
 non-template functions under Clang unless a probe or library source emits them (Clang has no
 `-fkeep-inline-functions`); local functions reached only through function pointers stored in
 data, such as dispatch tables; other ISA pairs (AVX2 against baseline), other optimization
-levels for the probes, LTO and `-ffast-math`; the library's OpenMP OFF configuration
+levels for the probes, LTO and `-ffast-math`; `-O0` consumers (see above) and library
+sources below `-O3`, where weak Eigen copies stay out of line that `-O3` inlines (with GCC,
+`src/core/encoder.cpp` at `-O1` and `-O2`, and at `-O0` also `src/core/api.cpp`; both include
+Eigen under its own name); a program that pairs
+GCC-compiled consumer files with a Clang-built library or the reverse (each compiler's copies
+are only compared with its own); the library's OpenMP OFF configuration
 (library sources use OpenMP ON; the core probes use OFF); MSVC and ARM.
 
 ### Static analysis
@@ -1387,6 +1405,11 @@ header includes Eigen under a namespace selected by each backend translation uni
 Otherwise, Eigen emits identically named out-of-line template helpers, which the linker
 can merge across incompatible ISA builds.
 Keep this isolation when adding matrix kernels; do not modify the vendor snapshot.
+`src/core/rotator.cpp`, `src/core/rabitq_impl.cpp` and `src/utils/space.cpp` likewise
+include Eigen under a namespace of their own, after every other header, so that a consumer
+compiling Eigen with other flags cannot replace their copies. They use file-private aliases
+rather than those of `core/detail/eigen.hpp`, and `rabitq_impl.cpp` and `space.cpp` fail to
+compile if a header they include has already brought in Eigen under its own name.
 
 #### Public entry points
 

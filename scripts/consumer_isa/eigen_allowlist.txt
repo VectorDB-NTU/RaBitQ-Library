@@ -1,5 +1,5 @@
 # Installed non-detail headers whose include closure reaches
-# rabitqlib/third/Eigen (target: none). Regenerate with
+# rabitqlib/third/Eigen. It must stay empty. Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
 # or apply the list of GCC's CI job with --update-from. See
 # docs/development.md#consumer-isa-probe.

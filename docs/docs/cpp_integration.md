@@ -34,8 +34,13 @@ A program that does compile such files with different instruction-set flags need
 that supports every extension below AVX-512 that those flags enable (AVX at least; for
 example AVX2 and FMA with `-mavx2 -mfma`), even where no copy uses wider vectors: the
 scalar and 128-bit instructions of the same inline functions are then VEX-encoded and may
-use FMA or AVX2 instructions, which older CPUs cannot execute. The library does not try to
-keep these copies identical.
+use FMA or AVX2 instructions, which older CPUs cannot execute. The same holds at `-O0` for
+the library's own code, where the compiler emits every inline function, and every special
+member a class defines inline or leaves implicit, in each file that uses it (measured with
+GCC 14 and Clang 23; not checked by CI). The bundled Eigen goes further: at `-O0` its copies
+call helpers specific to the vector width, so files that use Eigen directly, or a library
+built without optimization, must share one set of instruction-set flags. The library does
+not try to keep these copies identical.
 
 | Target | Functionality |
 | --- | --- |

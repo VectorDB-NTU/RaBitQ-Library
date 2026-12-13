@@ -26,10 +26,12 @@ including the vendored Eigen; functions of the C++ standard library (also
 when instantiated over library types), of private src/ headers and of namespaces
 that only library sources create do not.
 The result must equal isa_allowlist.txt: a new divergence fails, and so does an
-allowlisted one that no longer diverges, so the list only shrinks.
+allowlisted one that no longer diverges. Since 0.10 the list is empty, and
+test_check.py keeps it so: a divergence is fixed, not listed.
 
 The Eigen check lists installed non-detail headers whose include closure reaches
-rabitqlib/third/Eigen and compares them with eigen_allowlist.txt the same way.
+rabitqlib/third/Eigen and compares them with eigen_allowlist.txt the same way; that
+list is empty too.
 
 --compiler runs one compiler's half, as each CI job does: copies of different
 compilers are never compared with each other, so the two halves together find what
@@ -95,9 +97,9 @@ EXTERNAL = {"std", "__gnu_cxx", "__cxxabiv1", ""}
 # where a probe or a library source emits them.
 VENDORED = {"Eigen"}
 # Namespaces the installed headers define. Library sources may wrap vendored code in
-# private namespaces (src/simd/matrix_kernels.hpp and src/core/rotator.cpp rename
-# Eigen, src/index/hnswlib.hpp renames the uninstalled hnswlib), which no consumer can
-# emit.
+# private namespaces (src/simd/matrix_kernels.hpp, src/core/rotator.cpp,
+# src/core/rabitq_impl.cpp and src/utils/space.cpp rename Eigen, src/index/hnswlib.hpp
+# renames the uninstalled hnswlib), which no consumer can emit.
 INSTALLED_NAMESPACES = {"rabitqlib"} | VENDORED
 
 
@@ -670,18 +672,18 @@ def write_list(path, header, entries):
 
 
 ISA_HEADER = [
-    "Baseline of weak functions whose generic and AVX-512 copies diverge, as",
-    "<compiler><TAB><demangled symbol>. Changes that fix a function remove its",
-    "entries; the target is an empty list. Regenerate with",
-    "  ./scripts/check-consumer-isa.sh --update",
-    "using the compilers below (the CI toolchain), or apply the lists of the CI",
-    "jobs with --update-from, and review the diff. See",
+    "Weak functions whose generic and AVX-512 copies diverge, as",
+    "<compiler><TAB><demangled symbol>. It must stay empty: fix a divergence",
+    "instead of listing it (test_check.py checks). After a toolchain change,",
+    "rewrite the toolchain line with ./scripts/check-consumer-isa.sh --update",
+    "on the new CI toolchain, or apply the lists of its CI jobs with",
+    "--update-from, and review the diff. See",
     "docs/development.md#consumer-isa-probe.",
 ]
 
 EIGEN_HEADER = [
     "Installed non-detail headers whose include closure reaches",
-    "rabitqlib/third/Eigen (target: none). Regenerate with",
+    "rabitqlib/third/Eigen. It must stay empty. Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
     "or apply the list of GCC's CI job with --update-from. See",
     "docs/development.md#consumer-isa-probe.",
@@ -883,11 +885,12 @@ def main():
         ok &= compare_list("Eigen include check", read_list(EIGEN_ALLOWLIST), eigen)
     if not ok:
         print(
-            "Fix the divergence or, for an intended baseline change, run "
-            "./scripts/check-consumer-isa.sh --update with the CI toolchain and commit "
-            "the diff; on a host without that toolchain, apply the lists the CI jobs "
-            "upload with --update-from (docs/development.md#consumer-isa-probe). The "
-            f"lists this run found are in {work}.",
+            "Fix the divergence: the allowlists must stay empty. To remove stale "
+            "entries or record a new toolchain, run ./scripts/check-consumer-isa.sh "
+            "--update with the CI toolchain and commit the diff; on a host without that "
+            "toolchain, apply the lists the CI jobs upload with --update-from "
+            "(docs/development.md#consumer-isa-probe). The lists this run found are in "
+            f"{work}.",
             file=sys.stderr,
         )
         if args.compiler:

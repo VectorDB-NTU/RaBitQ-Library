@@ -13,14 +13,23 @@
 #include "../simd/quantization_dispatch.hpp"
 #include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/data_layout.hpp"
-#include "rabitqlib/core/detail/eigen.hpp"
-#include "rabitqlib/core/detail/random_matrix.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/utils/bitops.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "random_matrix_internal.hpp"
 #include "scratch.hpp"
+
+// Eigen under a namespace of this file's own, as in src/core/rotator.cpp: a consumer that
+// compiles Eigen with other ISA flags cannot emit a copy of the expressions below for the
+// linker to pick. No header above may include Eigen under its own name.
+#ifdef EIGEN_CORE_MODULE_H
+#error "rabitq_impl.cpp must include Eigen only under its private namespace"
+#endif
+#define Eigen rabitqlib_eigen_rabitq_impl
+#include "rabitqlib/third/Eigen/Core"
+#undef Eigen
 
 // Before 0.10 these bodies were inline in core/detail/rabitq_impl.hpp; they are
 // unchanged. Templates the header declares are defined here as explicit
@@ -44,6 +53,28 @@
 // clang-format on
 
 namespace rabitqlib::quant::rabitq_impl {
+
+namespace {
+namespace eigen = ::rabitqlib_eigen_rabitq_impl;
+template <typename T>
+using RowMajorArray = eigen::Array<T, eigen::Dynamic, eigen::Dynamic, eigen::RowMajor>;
+template <typename T>
+using RowMajorArrayMap = eigen::Map<RowMajorArray<T>>;
+template <typename T>
+using ConstRowMajorArrayMap = eigen::Map<const RowMajorArray<T>>;
+}  // namespace
+
+// A 1 x dim view of external, or of owned resized to dim when external is null. It was
+// inline in scratch.hpp before; it keeps that linkage so that compilers inline it as
+// before.
+template <typename T>
+inline RowMajorArrayMap<T> scratch_array(T* external, size_t dim, RowMajorArray<T>& owned) {
+    if (external == nullptr) {
+        owned.resize(1, static_cast<eigen::Index>(dim));
+        external = owned.data();
+    }
+    return RowMajorArrayMap<T>(external, 1, static_cast<eigen::Index>(dim));
+}
 
 void unpack_sign_bits(const uint8_t* packed, size_t dim, uint16_t* signs) {
     for (size_t start = 0; start < dim; start += 64) {
@@ -157,12 +188,12 @@ void one_bit_code_with_factor_into(
     } else {
         // Wider vectors benefit from Eigen's packet width rather than the
         // compiler's narrower vectorization of the fused multi-output loop.
-        RowMajorArrayMap<T> residual_arr(residual, 1, static_cast<Eigen::Index>(dim));
-        RowMajorArrayMap<T> xu_cb(centered, 1, static_cast<Eigen::Index>(dim));
-        ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<Eigen::Index>(dim));
-        ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<Eigen::Index>(dim));
+        RowMajorArrayMap<T> residual_arr(residual, 1, static_cast<eigen::Index>(dim));
+        RowMajorArrayMap<T> xu_cb(centered, 1, static_cast<eigen::Index>(dim));
+        ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<eigen::Index>(dim));
+        ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<eigen::Index>(dim));
         residual_arr = data_arr - cent_arr;
-        RowMajorArrayMap<int> x_u(binary_code, 1, static_cast<Eigen::Index>(dim));
+        RowMajorArrayMap<int> x_u(binary_code, 1, static_cast<eigen::Index>(dim));
         x_u = (residual_arr > 0).template cast<int>();
         xu_cb = x_u.template cast<T>() + T{-0.5};
     }
@@ -200,12 +231,12 @@ void one_bit_code_with_factor_impl(
     thread_local RowMajorArray<T> centered;
     // Eigen's resize frees the old allocation before allocating its replacement.
     // Allocate first so failure leaves the thread-local owner safe to reuse/destroy.
-    if (residual.size() != static_cast<Eigen::Index>(dim)) {
-        RowMajorArray<T> replacement(1, static_cast<Eigen::Index>(dim));
+    if (residual.size() != static_cast<eigen::Index>(dim)) {
+        RowMajorArray<T> replacement(1, static_cast<eigen::Index>(dim));
         residual.swap(replacement);
     }
-    if (centered.size() != static_cast<Eigen::Index>(dim)) {
-        RowMajorArray<T> replacement(1, static_cast<Eigen::Index>(dim));
+    if (centered.size() != static_cast<eigen::Index>(dim)) {
+        RowMajorArray<T> replacement(1, static_cast<eigen::Index>(dim));
         centered.swap(replacement);
     }
     one_bit_code_with_factor_into(
@@ -515,15 +546,15 @@ RABITQ_IMPL_CODE_TYPES(RABITQ_IMPL_DEFINE)
 // NOLINTEND(bugprone-macro-parentheses)
 
 double const_scaling_factor(size_t dim, size_t ex_bits) {
-    constexpr Eigen::Index kConstNum = 100;
+    constexpr eigen::Index kConstNum = 100;
 
-    RowMajorArray<double> rand =
-        rabitqlib::detail::random_gaussian_matrix<double>(kConstNum, dim, 42);
+    RowMajorArray<double> rand(kConstNum, static_cast<eigen::Index>(dim));
+    rabitqlib::detail::fill_random_gaussian(rand.data(), kConstNum, dim, 42);
 
     rand = rand.rowwise().normalized().abs();
 
     double sum = 0;
-    for (Eigen::Index j = 0; j < kConstNum; ++j) {
+    for (eigen::Index j = 0; j < kConstNum; ++j) {
         sum += best_rescale_factor(&rand(j, 0), dim, ex_bits);
     }
 
@@ -583,7 +614,7 @@ T ex_bits_code_with_norm(
     double t_const,
     Scratch<T>* scratch
 ) {
-    ConstRowMajorArrayMap<T> residual_arr(residual, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> residual_arr(residual, 1, static_cast<eigen::Index>(dim));
     T ipnorm_inv = 1;
     if (residual_norm == 0) {
         // Match code_with_factor_from_residual(): no magnitude bits, so skip the revert.
@@ -682,10 +713,10 @@ void code_with_factor_from_residual(
     RowMajorArray<int> owned_total;
     auto total_code =
         scratch_array(scratch == nullptr ? nullptr : scratch->total, dim, owned_total);
-    total_code = RowMajorArrayMap<TP>(ex_code, 1, static_cast<Eigen::Index>(dim))
+    total_code = RowMajorArrayMap<TP>(ex_code, 1, static_cast<eigen::Index>(dim))
                      .template cast<int>();
     for (size_t i = 0; i < dim; ++i) {
-        total_code(0, static_cast<Eigen::Index>(i)) += static_cast<int>(residual[i] > 0)
+        total_code(0, static_cast<eigen::Index>(i)) += static_cast<int>(residual[i] > 0)
                                                        << ex_bits;
     }
 
@@ -713,7 +744,7 @@ void code_with_factor_from_residual(
                                             : ipnorm_inv * -factors.residual_norm;
     f_error_ex = factors.error;
     if constexpr (FullCode) {
-        RowMajorArrayMap<TP>(ex_code, 1, static_cast<Eigen::Index>(dim)) =
+        RowMajorArrayMap<TP>(ex_code, 1, static_cast<eigen::Index>(dim)) =
             total_code.template cast<TP>();
     }
 }
@@ -734,8 +765,8 @@ void ex_bits_code_with_factor_impl(
     double t_const
 ) {
     RowMajorArray<T> residual =
-        ConstRowMajorArrayMap<T>(data, 1, static_cast<Eigen::Index>(dim)) -
-        ConstRowMajorArrayMap<T>(centroid, 1, static_cast<Eigen::Index>(dim));
+        ConstRowMajorArrayMap<T>(data, 1, static_cast<eigen::Index>(dim)) -
+        ConstRowMajorArrayMap<T>(centroid, 1, static_cast<eigen::Index>(dim));
     code_with_factor_from_residual<false>(
         residual.data(),
         l2norm_sqr<T>(residual.data(), dim),
@@ -861,8 +892,8 @@ void combined_code_impl(
 ) {
     const size_t ex_bits = total_bits - 1;
 
-    ConstRowMajorArrayMap<T> residual_arr(residual, 1, static_cast<Eigen::Index>(dim));
-    RowMajorArrayMap<TP> code_arr(total_code, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> residual_arr(residual, 1, static_cast<eigen::Index>(dim));
+    RowMajorArrayMap<TP> code_arr(total_code, 1, static_cast<eigen::Index>(dim));
 
     if (ex_bits > 0) {
         // ex_bits_code without the inner product it returns, which is not needed here.
@@ -896,8 +927,8 @@ void rabitq_scalar_impl_impl(
 ) {
     size_t ex_bits = total_bits - 1;
 
-    ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<Eigen::Index>(dim));
-    ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<eigen::Index>(dim));
     RowMajorArray<T> residual_arr = data_arr - cent_arr;
 
     if (l2norm_sqr(residual_arr.data(), dim) == 0) {
@@ -910,7 +941,7 @@ void rabitq_scalar_impl_impl(
     combined_code<T, TP>(residual_arr.data(), dim, total_bits, total_code, t_const);
 
     float cb = -(static_cast<float>(1 << ex_bits) - 0.5F);
-    RowMajorArrayMap<TP> total_code_arr(total_code, 1, static_cast<Eigen::Index>(dim));
+    RowMajorArrayMap<TP> total_code_arr(total_code, 1, static_cast<eigen::Index>(dim));
     RowMajorArray<T> u_cb = total_code_arr.template cast<T>() + cb;
 
     T norm_data = std::sqrt(l2norm_sqr(residual_arr.data(), dim));
@@ -1000,8 +1031,8 @@ void rabitq_full_impl_with_scratch(
         auto residual = scratch_array(
             scratch == nullptr ? nullptr : scratch->residual, dim, owned_residual
         );
-        residual = ConstRowMajorArrayMap<T>(data, 1, static_cast<Eigen::Index>(dim)) -
-                   ConstRowMajorArrayMap<T>(centroid, 1, static_cast<Eigen::Index>(dim));
+        residual = ConstRowMajorArrayMap<T>(data, 1, static_cast<eigen::Index>(dim)) -
+                   ConstRowMajorArrayMap<T>(centroid, 1, static_cast<eigen::Index>(dim));
         ex_bits::code_with_factor_from_residual<true>(
             residual.data(),
             l2norm_sqr<T>(residual.data(), dim),
@@ -1115,7 +1146,7 @@ void code_factors_impl(
     T& f_error,
     MetricType metric_type
 ) {
-    ConstRowMajorArrayMap<int> code_arr(code, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<int> code_arr(code, 1, static_cast<eigen::Index>(dim));
     RowMajorArray<T> xu_cb = code_arr.template cast<T>() + cb;
 
     const T l2_sqr = l2norm_sqr<T>(residual, dim);
@@ -1147,8 +1178,8 @@ void split_code_with_factor_impl(
 ) {
     validate_bit_size(base_bits, ex_bits);
 
-    ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<Eigen::Index>(dim));
-    ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<eigen::Index>(dim));
     RowMajorArray<T> residual_arr = data_arr - cent_arr;
     const T* residual = residual_arr.data();
 

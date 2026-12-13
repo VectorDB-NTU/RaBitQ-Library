@@ -8,8 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "rabitqlib/core/detail/eigen.hpp"
-
 namespace rabitqlib::quant::rabitq_impl {
 // Every scratch array has one entry per coordinate. Walk the same declarations
 // either to derive a reusable size budget or to bind a caller's bounded resource.
@@ -93,13 +91,4 @@ struct Scratch {
     double* reciprocals;
     std::pmr::memory_resource* resource;
 };
-
-template <typename T>
-inline RowMajorArrayMap<T> scratch_array(T* external, size_t dim, RowMajorArray<T>& owned) {
-    if (external == nullptr) {
-        owned.resize(1, static_cast<Eigen::Index>(dim));
-        external = owned.data();
-    }
-    return RowMajorArrayMap<T>(external, 1, static_cast<Eigen::Index>(dim));
-}
 }  // namespace rabitqlib::quant::rabitq_impl

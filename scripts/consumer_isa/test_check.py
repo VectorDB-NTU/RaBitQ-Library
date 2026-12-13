@@ -249,6 +249,12 @@ class ToolchainTest(unittest.TestCase):
             self.assertIsNone(check.recorded_versions(path))
         self.assertIsNotNone(toolchain_error({"gcc": "14.2.0"}, recorded, False))
 
+    def test_the_allowlists_are_empty(self):
+        # Since 0.10 no installed header or library source may diverge, and no
+        # non-detail header may include Eigen.
+        self.assertEqual(check.read_list(check.ISA_ALLOWLIST), set())
+        self.assertEqual(check.read_list(check.EIGEN_ALLOWLIST), set())
+
     def test_the_allowlist_records_its_toolchain(self):
         recorded = check.recorded_versions(check.ISA_ALLOWLIST)
         self.assertEqual(list(recorded), ["gcc", "clang"])
@@ -396,12 +402,12 @@ TARGETS = {"a": {"gcc", "clang"}, "b": {"gcc"}, "c": {"clang"}}
 VERSIONS = {"gcc": "14.2.0", "clang": "23.1.6"}
 EIGEN = ["rabitqlib/core/query.hpp"]
 ISA_LIST = """\
-# Baseline of weak functions whose generic and AVX-512 copies diverge, as
-# <compiler><TAB><demangled symbol>. Changes that fix a function remove its
-# entries; the target is an empty list. Regenerate with
-#   ./scripts/check-consumer-isa.sh --update
-# using the compilers below (the CI toolchain), or apply the lists of the CI
-# jobs with --update-from, and review the diff. See
+# Weak functions whose generic and AVX-512 copies diverge, as
+# <compiler><TAB><demangled symbol>. It must stay empty: fix a divergence
+# instead of listing it (test_check.py checks). After a toolchain change,
+# rewrite the toolchain line with ./scripts/check-consumer-isa.sh --update
+# on the new CI toolchain, or apply the lists of its CI jobs with
+# --update-from, and review the diff. See
 # docs/development.md#consumer-isa-probe.
 # toolchain: gcc 14.2.0, clang 23.1.6
 clang\trabitqlib::a()
@@ -411,7 +417,7 @@ gcc\trabitqlib::b()
 """
 EIGEN_LIST = """\
 # Installed non-detail headers whose include closure reaches
-# rabitqlib/third/Eigen (target: none). Regenerate with
+# rabitqlib/third/Eigen. It must stay empty. Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
 # or apply the list of GCC's CI job with --update-from. See
 # docs/development.md#consumer-isa-probe.
