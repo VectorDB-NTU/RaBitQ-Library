@@ -7,17 +7,35 @@
 #include <cstring>
 #include <vector>
 
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/utils/bitops.hpp"
 #include "rabitqlib/utils/openmp.hpp"  // IWYU pragma: keep (configuration macros)
 #include "rabitqlib/utils/tools.hpp"
 #include "rabitqlib/utils/warmup_space.hpp"
+
+// Eigen under a namespace of this file's own, as in src/core/rotator.cpp: a consumer that
+// compiles Eigen with other ISA flags cannot emit a copy of the expressions below for the
+// linker to pick. No header above may include Eigen under its own name.
+#ifdef EIGEN_CORE_MODULE_H
+#error "space.cpp must include Eigen only under its private namespace"
+#endif
+#define Eigen rabitqlib_eigen_space
+#include "rabitqlib/third/Eigen/Core"
+#undef Eigen
 
 // The bodies below were inline in utils/space.hpp before 0.10 and keep their
 // arithmetic unchanged.
 
 namespace rabitqlib {
 namespace {
+namespace eigen = ::rabitqlib_eigen_space;
+template <typename T>
+using RowMajorArray = eigen::Array<T, eigen::Dynamic, eigen::Dynamic, eigen::RowMajor>;
+template <typename T>
+using RowMajorArrayMap = eigen::Map<RowMajorArray<T>>;
+template <typename T>
+using ConstRowMajorArrayMap = eigen::Map<const RowMajorArray<T>>;
+template <typename T>
+using ConstVectorMap = eigen::Map<const eigen::Matrix<T, eigen::Dynamic, 1>>;
 
 template <typename T>
 void scalar_quantize_normal_impl(
@@ -33,8 +51,8 @@ void scalar_quantize_normal_impl(
     }
     float one_over_delta = 1.0F / delta;
 
-    ConstRowMajorArrayMap<float> v0(data, 1, static_cast<Eigen::Index>(dim));
-    RowMajorArrayMap<T> res(result, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<float> v0(data, 1, static_cast<eigen::Index>(dim));
+    RowMajorArrayMap<T> res(result, 1, static_cast<eigen::Index>(dim));
 
     // round to nearest integer, then cast to integer
     res = ((v0 - lo) * one_over_delta).round().template cast<T>();
@@ -42,7 +60,7 @@ void scalar_quantize_normal_impl(
 
 template <typename T>
 void vec_rescale_impl(T* data, size_t dim, T val) {
-    RowMajorArrayMap<T> data_arr(data, 1, static_cast<Eigen::Index>(dim));
+    RowMajorArrayMap<T> data_arr(data, 1, static_cast<eigen::Index>(dim));
     data_arr *= val;
 }
 
@@ -50,7 +68,7 @@ template <typename T>
 T normalize_vec_impl(
     const T* __restrict__ vec, const T* __restrict__ centroid, T* res, T dist2c, size_t dim
 ) {
-    const auto columns = static_cast<Eigen::Index>(dim);
+    const auto columns = static_cast<eigen::Index>(dim);
     RowMajorArrayMap<T> r(res, 1, columns);
     if (dist2c > 1e-5) {
         ConstRowMajorArrayMap<T> v(vec, 1, columns);
@@ -86,7 +104,7 @@ void pack_binary_to_bytes_impl(
 
 template <typename T>
 void data_range_impl(const T* __restrict__ vec0, size_t dim, T& lo, T& hi) {
-    ConstRowMajorArrayMap<T> v0(vec0, 1, static_cast<Eigen::Index>(dim));
+    ConstRowMajorArrayMap<T> v0(vec0, 1, static_cast<eigen::Index>(dim));
     lo = v0.minCoeff();
     hi = v0.maxCoeff();
 }
@@ -138,8 +156,8 @@ std::vector<T> compute_centroid_impl(
 
 template <typename TF, typename TI>
 TF ip_fxi_impl(const TF* __restrict__ vec0, const TI* __restrict__ vec1, size_t dim) {
-    ConstVectorMap<TF> v0(vec0, static_cast<Eigen::Index>(dim));
-    ConstVectorMap<TI> v1(vec1, static_cast<Eigen::Index>(dim));
+    ConstVectorMap<TF> v0(vec0, static_cast<eigen::Index>(dim));
+    ConstVectorMap<TI> v1(vec1, static_cast<eigen::Index>(dim));
     return v0.dot(v1.template cast<TF>());
 }
 
@@ -220,8 +238,8 @@ template <>
 double euclidean_sqr<double>(
     const double* __restrict__ vec0, const double* __restrict__ vec1, size_t dim
 ) {
-    ConstVectorMap<double> v0(vec0, static_cast<Eigen::Index>(dim));
-    ConstVectorMap<double> v1(vec1, static_cast<Eigen::Index>(dim));
+    ConstVectorMap<double> v0(vec0, static_cast<eigen::Index>(dim));
+    ConstVectorMap<double> v1(vec1, static_cast<eigen::Index>(dim));
     return (v0 - v1).dot(v0 - v1);
 }
 
@@ -229,14 +247,14 @@ template <>
 double dot_product_dis<double>(
     const double* __restrict__ vec0, const double* __restrict__ vec1, size_t dim
 ) {
-    ConstVectorMap<double> v0(vec0, static_cast<Eigen::Index>(dim));
-    ConstVectorMap<double> v1(vec1, static_cast<Eigen::Index>(dim));
+    ConstVectorMap<double> v0(vec0, static_cast<eigen::Index>(dim));
+    ConstVectorMap<double> v1(vec1, static_cast<eigen::Index>(dim));
     return 1 - v0.dot(v1);
 }
 
 template <>
 double l2norm_sqr<double>(const double* __restrict__ vec0, size_t dim) {
-    ConstVectorMap<double> v0(vec0, static_cast<Eigen::Index>(dim));
+    ConstVectorMap<double> v0(vec0, static_cast<eigen::Index>(dim));
     return v0.dot(v0);
 }
 
@@ -244,8 +262,8 @@ template <>
 double dot_product<double>(
     const double* __restrict__ vec0, const double* __restrict__ vec1, size_t dim
 ) {
-    ConstVectorMap<double> v0(vec0, static_cast<Eigen::Index>(dim));
-    ConstVectorMap<double> v1(vec1, static_cast<Eigen::Index>(dim));
+    ConstVectorMap<double> v0(vec0, static_cast<eigen::Index>(dim));
+    ConstVectorMap<double> v1(vec1, static_cast<eigen::Index>(dim));
     return v0.dot(v1);
 }
 

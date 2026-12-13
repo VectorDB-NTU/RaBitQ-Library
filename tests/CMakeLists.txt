@@ -297,10 +297,19 @@ foreach(mode IN ITEMS dispatch scalar)
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
 
+# Core sources that include Eigen under a namespace of their own must reference no symbol
+# of the real one, so a consumer's Eigen copies cannot replace theirs.
+if(CMAKE_NM AND NOT MSVC)
+    add_test(NAME CoreVendoredSymbols COMMAND "${CMAKE_COMMAND}"
+        "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_core>" -DCHECK=eigen
+        "-DMEMBERS=rabitq_impl.cpp.o,rotator.cpp.o,space.cpp.o"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
+endif()
+
 if(RABITQ_BUILD_INDEX)
     if(CMAKE_NM AND NOT MSVC)
         add_test(NAME IndexVendoredSymbols COMMAND "${CMAKE_COMMAND}"
-            "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_index>"
+            "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_index>" -DCHECK=hnswlib
             -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
     endif()
 

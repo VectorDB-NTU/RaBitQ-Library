@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-# Check that installed headers give consumers no ISA-divergent weak functions beyond
-# the recorded baseline, and that no further public header includes Eigen.
+# Check that installed headers and library sources give consumers no ISA-divergent weak
+# functions (the allowlist must stay empty), and that no public non-detail header
+# includes Eigen.
 # Usage: check-consumer-isa.sh [--update] [--compiler gcc|clang]
 #        [--allow-toolchain-mismatch] [--jobs N] [WORK_DIR]
 #        check-consumer-isa.sh --update-from DIR [--update-from DIR]...

@@ -290,7 +290,8 @@ when a header that is private since 0.10 or the vendored hnswlib is installed, o
 license is not. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
 in the program and fails if HNSW routing calls it instead of the library's renamed copy;
 with a non-MSVC `nm`, `IndexVendoredSymbols` in the main suite also requires that
-`librabitq_index.a` has no symbol under `hnswlib`. Numerical consumers forbid the removed
+`librabitq_index.a` has no symbol under `hnswlib`, and `CoreVendoredSymbols` that the core
+sources compiling Eigen under a private namespace reference nothing under `Eigen`. Numerical consumers forbid the removed
 `defines.hpp`.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
 index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/`.
