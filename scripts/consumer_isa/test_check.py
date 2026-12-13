@@ -249,6 +249,12 @@ class ToolchainTest(unittest.TestCase):
             self.assertIsNone(check.recorded_versions(path))
         self.assertIsNotNone(toolchain_error({"gcc": "14.2.0"}, recorded, False))
 
+    def test_the_allowlists_are_empty(self):
+        # Since 0.10 no installed header or library source may diverge, and no
+        # non-detail header may include Eigen.
+        self.assertEqual(check.read_list(check.ISA_ALLOWLIST), set())
+        self.assertEqual(check.read_list(check.EIGEN_ALLOWLIST), set())
+
     def test_the_allowlist_records_its_toolchain(self):
         recorded = check.recorded_versions(check.ISA_ALLOWLIST)
         self.assertEqual(list(recorded), ["gcc", "clang"])
