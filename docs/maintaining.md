@@ -169,10 +169,9 @@ a skipped matrix does not emit the expanded names, which would leave
 documentation-only PRs waiting indefinitely. The summaries do not cover unrelated
 jobs, which stay required by their own names. `Consumer ISA probe` is the exception
 until 0.10 is released: only `dev/0.10` requires it. Workflow definitions do not update
-branch protection: when a required job is added or renamed, update the required
-checks to match, keeping the other contexts and their app IDs.
-`gh api repos/VectorDB-NTU/RaBitQ-Library/branches/main/protection/required_status_checks`
-lists them.
+the `main-2` repository ruleset: when a required job is added or renamed, update the
+required checks to match, keeping the other contexts and their integration IDs.
+`gh api repos/VectorDB-NTU/RaBitQ-Library/rules/branches/main` lists them.
 
 ## Publishing a release
 
