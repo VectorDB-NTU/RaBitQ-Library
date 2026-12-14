@@ -461,4 +461,70 @@ TEST_P(ConstructionWorkerFailure, FailedSymqgIndexAddKeepsNoGraph) {
         EXPECT_GE(failures, 2U);
     }
 }
+
+// Fail each worker allocation of a QGEMeans refit in turn. Every failure must reach the
+// caller, not terminate inside an OpenMP region, and keep the previous model; a later
+// refit then succeeds.
+TEST_P(ConstructionWorkerFailure, FailedQGEMeansWorkerAllocationKeepsTheModel) {
+    using namespace rabitqlib;
+    constexpr size_t kDim = 67;
+    constexpr size_t kClusters = 33;
+    constexpr size_t kCount = 33;
+    std::vector<float> data(kCount * kDim);
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] = static_cast<float>((i * 113) % 257) / 257.0F;
+    }
+    qgemeans::QGEMeansParameters parameters;
+    parameters.niter = 1;
+    parameters.batch_size = kCount;
+    parameters.ef_construction = 40;
+    parameters.num_threads = static_cast<uint32_t>(GetParam());
+    qgemeans::QGEMeans model(kDim, kClusters, parameters);
+    // The first fit of a process also allocates one-time runtime state, so count the
+    // worker allocations of the second. Every refit with the same seed gives this model.
+    model.train(kCount, data.data());
+    constexpr size_t kNever = std::numeric_limits<size_t>::max() / 2;
+    remaining = kNever;
+    fail_parallel = true;
+    model.train(kCount, data.data());
+    fail_parallel = false;
+    const size_t allocations = kNever - remaining;
+    ASSERT_GT(allocations, 0U);
+    ASSERT_LT(allocations, 1000U);
+    const auto centroids = model.centroids;
+    const auto assignments = model.assignments;
+    const auto distances = model.distances;
+    const size_t iterations = model.iteration_stats.size();
+    const double final_obj = model.final_obj;
+
+    size_t failures = 0;
+    for (size_t skip = 0; skip < allocations; ++skip) {
+        SCOPED_TRACE(skip);
+        remaining = skip;
+        fail_parallel = true;
+        bool failed = false;
+        try {
+            model.train(kCount, data.data());
+        } catch (const std::bad_alloc&) { failed = true; }
+        fail_parallel = false;
+        if (!failed) {
+            // Concurrent workers may allocate a little less than the counted fit.
+            EXPECT_GT(GetParam(), 1U);
+            continue;
+        }
+        ++failures;
+        EXPECT_EQ(model.centroids, centroids);
+        EXPECT_EQ(model.assignments, assignments);
+        EXPECT_EQ(model.distances, distances);
+        EXPECT_EQ(model.iteration_stats.size(), iterations);
+        EXPECT_EQ(model.final_obj, final_obj);
+    }
+    if (GetParam() == 1) {
+        EXPECT_EQ(failures, allocations);
+    } else {
+        EXPECT_GE(failures, allocations / 2);
+    }
+    ASSERT_NO_THROW(model.train(kCount, data.data()));
+    EXPECT_EQ(model.centroids, centroids);
+}
 }  // namespace

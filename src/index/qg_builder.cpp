@@ -387,7 +387,14 @@ void QGBuilder::add_pruned_edges(
             }
             float djk_sqr = query.distance_to(neighbor.id);
             float numerator = dik_sqr + dij_sqr - djk_sqr;
-            float denominator = 2 * std::sqrt(dij_sqr * dik_sqr);
+            // Inner-product distances can have opposite signs. The square root of
+            // their product would be NaN, which never occludes; skip the pair
+            // instead of raising FE_INVALID.
+            const float product = dij_sqr * dik_sqr;
+            if (product < 0) {
+                continue;
+            }
+            float denominator = 2 * std::sqrt(product);
             // Distances can be zero, as between coincident points. Decide as the
             // division would: infinity occludes if it is positive, and 0/0 does not.
             const bool occludes =
