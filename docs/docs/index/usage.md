@@ -92,7 +92,7 @@ and `num_points` for a live count. Counts survive save/load.
 
 IVF-RaBitQ grows automatically and has no spare logical capacity after an append.
 HNSW-RaBitQ's `add` grows its capacity geometrically, `reserve` preallocates
-it, and `shrink_to_fit` reduces it to the stored count. SymphonyQG has no incremental
+it, and `shrink_to_fit` reduces it to the stored count, or to 1 for an empty index. SymphonyQG has no incremental
 updates: `add` builds the graph once, and both counts are equal afterwards.
 
 `repr(index)` shows dimension, metric, quantization bits and live point count,
@@ -186,8 +186,9 @@ native call, or pass `num_threads=1`, in such processes.
 CPUs (`None` or `0`); the clustering classes default to `0`. `search` defaults to one thread (`None` or `1`).
 Multithreaded HNSW-RaBitQ `add` links points in a nondeterministic order, and so
 does a multithreaded build of IVF-RaBitQ's HNSW centroid routing by `train`,
-`set_centroids` or the first `add`; pass `num_threads=1`, and `seed=` to the
-constructor, when a build must be reproducible.
+`set_centroids` or the first `add`. IVF-RaBitQ training of more than 2,000 clusters uses
+`QGKMeans`, whose multithreaded result can also vary between runs. Pass `num_threads=1`,
+and `seed=` to the constructor, when a build must be reproducible.
 On Linux, CPU detection accounts for affinity and OpenMP binding. Apply binding
 before starting the program.
 
@@ -273,11 +274,22 @@ The compatibility suite loads frozen files written by v0.5.2, v0.8.3 and v0.9.0,
 search IDs and distances, and verifies save/load migration and rejection of truncated
 or unsupported versions. Every index saves in
 [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2),
-which releases up to 0.8 cannot read, and which records the construction seed. See the
+which records the construction seed. See the
 [fixture provenance and coverage](https://github.com/VectorDB-NTU/RaBitQ-Library/tree/main/tests/fixtures/persistence).
-Compatibility is format-specific; preserving old readers' ability to open new
-files is not guaranteed. Consult each index's format documentation before
-downgrading the library.
+
+Which release can read a file depends on the direction:
+
+| File | Read by 0.10 | Read by 0.9 | Read by 0.8 and earlier |
+| --- | --- | --- | --- |
+| Saved by 0.8 or earlier | Yes | Yes | See each index's format notes |
+| Saved by 0.9 | Yes | Yes | No: format 2 |
+| An earlier file loaded and saved again by 0.10 | Yes | Yes: it keeps its FHT/Kac or matrix rotation | No: format 2 |
+| A new index created by 0.10 | Yes | No: `unknown rotator method 3` | No: format 2 |
+
+New indexes use the FHT/block rotation, which index files and `rabitqlib.quant` blobs
+store as rotator method 3 and which 0.9 rejects with `FormatError`. Preserving old
+readers' ability to open new files is not guaranteed, so if you may downgrade, keep a
+copy of each file saved by the older release before you upgrade.
 
 A truncated, corrupt, mismatched or unsupported file raises `rabitqlib.FormatError`,
 a subclass of both `ValueError` and `RuntimeError`, so `except RuntimeError`

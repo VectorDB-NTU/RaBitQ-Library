@@ -166,8 +166,10 @@ Python counterparts for complete examples.
 ## Persistence
 
 `save` writes [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2), which also records the seed, `ef_construction`
-and `init`, so they survive a reload. Releases up to 0.8 cannot read these files; every
-earlier file still loads, without these settings, and saving it writes format 2.
+and `init`, so they survive a reload. Releases up to 0.8 cannot read these files, and 0.9
+cannot read indexes that 0.10 creates (see
+[index file compatibility](usage.md#index-file-compatibility)); every
+file from a release up to 0.8 still loads, without these settings, and saving it writes format 2.
 
 All three modes pad the rotated domain to a multiple of 32. Loading an older
 index preserves its saved padded dimension, including historical multiples of 64.

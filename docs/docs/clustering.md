@@ -203,7 +203,9 @@ use [`assign`](#assign-new-vectors).
 
 QGEMeans runs mini-batch e-means (Algorithm 1 of
 [arXiv:2611.09501](https://arxiv.org/abs/2611.09501), with the constants of the
-Faiss reference implementation in `faiss/contrib/e_means`) and assigns each
+Faiss reference implementation in `faiss/contrib/e_means` at commit
+[b14b3d693](https://github.com/facebookresearch/faiss/tree/b14b3d693161c7b1cbc5f2e398c8234b42b04c8b/contrib/e_means);
+later Faiss commits changed its default batch and step laws) and assigns each
 mini-batch through a SymphonyQG graph over the current centroids. It starts
 from `k` distinct random training vectors chosen by `seed`. Each iteration visits
 the vectors in a seeded random order, in mini-batches. Before every mini-batch
@@ -234,7 +236,9 @@ Faiss's default; the closing handover is not implemented.
 C++ and Python use the same names. The centroid graph always stores raw
 float32 centroids, and QGEMeans has no `spherical`, sampling or early-stop
 setting. Mini-batch sums accumulate in
-float32, as in the Faiss reference.
+float32, as in the Faiss reference. Results do not depend on `num_threads`: with the
+same seed, build and standard library, every thread count gives the same centroids and
+assignments.
 
 `obj` and `iteration_stats` have one entry per iteration: `obj` sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's
@@ -287,6 +291,13 @@ Exact final assignment screens all centroids with blocked GEMM and refines
 possible winners in float64; ties select the smallest centroid index. Returned
 distances remain float32. Work is proportional to `n * k * d`; large coordinate
 offsets or near ties can require more refinement.
+
+The three classes keep vectors and centroids in float32. For squared-L2 clustering, when
+the training vectors share an offset that is large compared with their spread, the
+centroids and assignments of all three lose accuracy. Subtract the mean of the training
+vectors before training, add it back to the centroids, and subtract it from vectors you
+`assign`; squared-L2 distances do not change. Spherical mode expects normalized vectors;
+do not center them for it.
 
 ## Assign new vectors
 

@@ -1,13 +1,46 @@
-# Migrating to 0.7.0
+# C++ migration guide
 
-This guide covers upgrading from **0.6.0 to 0.7.0**. See the
-[release overview](releases/0.7.0.md).
+This guide collects the C++ changes since 0.7. [From 0.9 to 0.10](#from-09-to-010) lists
+the steps for 0.10; the sections after it describe the move from 0.6.0 to 0.7.0 (see the
+[0.7.0 release overview](releases/0.7.0.md)) and how later releases changed them.
 
 The former full-library CMake alias and forwarding header paths are removed.
 Version 0.7.0 introduces the stable float32 core API v1, reusing the existing
 quantization algorithms and code interpretation. Persisted index formats remain
 compatible with 0.6.0. Index count semantics are unified as described below.
 Rebuild C++ consumers against 0.7.0; no cross-version C++ binary ABI is promised.
+
+## From 0.9 to 0.10
+
+0.10 compiles most numerical code into the libraries and installs 54 headers instead of
+78. To upgrade a C++ program from 0.9:
+
+1. Install 0.10 into an empty prefix, and change `find_package(rabitqlib 0.9)` to `0.10`;
+   the package accepts only its own minor version. `cmake --install` does not remove the
+   31 headers that 0.10 no longer installs, nor the 8 files of the vendored hnswlib, so a
+   program that still includes one may compile against a stale copy and then fail to link.
+2. Rebuild every object file that includes RaBitQ-Library headers. Class layouts and
+   symbols change, and no binary compatibility is promised.
+3. Link the component whose functions you call. `fastscan::pack_codes` and `unpack_codes`,
+   the FastScan batch encoders and query classes, which 0.9 defined in headers, need
+   `rabitqlib::fastscan`, which `rabitqlib::index` links. Without CMake, link
+   `rabitq_index`, `rabitq_fastscan` and `rabitq_core` in that order and, when the library
+   was built with OpenMP, the OpenMP runtime (for example with `-fopenmp`).
+4. Replace what is no longer installed: see [headers](#headers-no-longer-installed),
+   [index classes](#index-classes-no-longer-installed), and the clustering internals and
+   `rabitq_impl` helpers and `one_bit_batch_code` under [internal headers](#internal-headers).
+5. Include the headers whose declarations you use. The clustering, encoder, query and
+   estimator headers and `index/training.hpp` bring in far fewer headers than in 0.9, and
+   no header outside `core/detail/` brings in Eigen.
+6. Use the types the templates are compiled for, as the
+   [0.10 notes](releases/0.10.0.md#templates-limited-to-supported-types) list; other types
+   fail with a `static_assert`.
+
+The new installed headers are `clustering/parameters.hpp`, `clustering/qgemeans.hpp`,
+`clustering/detail/emeans.hpp`, `clustering/detail/centroid_graph_cache.hpp`,
+`core/detail/random_matrix.hpp`, `core/detail/unsupported_type.hpp` and
+`fastscan/provisional/quantize.hpp`. The [0.10 notes](releases/0.10.0.md#c-changes)
+describe the other C++ changes, including the new default rotator.
 
 ## Choose a component explicitly
 
@@ -174,6 +207,16 @@ compile. `one_bit_compact_codes` is compiled in `rabitqlib::core` and takes `T*`
 iterators, fail to compile. With `Parallel = true` it encodes on OpenMP threads when the
 library was built with `RABITQ_USE_OPENMP`, whatever the caller's own OpenMP setting.
 
+0.10 compiles the `rabitq_impl` encoders in `rabitqlib::core` and no longer installs their
+library-only helpers: `rabitq_impl::CodeFactorTerms`, `code_factor_terms`, `direct_rescale`,
+`kConstEpsilon`, `one_bit::one_bit_code_with_factor_into`,
+`ex_bits::best_rescale_factor_with_scratch`, `quantize_ex_with_scratch`,
+`ex_bits_code_with_norm`, `code_with_factor_from_residual`, `event_sweep` and `kTightStart`,
+`total_bits::rabitq_full_impl_with_scratch` and `xy_bits::validate_bit_size`, and
+`core/detail/scratch.hpp` with `Scratch`, `ScratchAllocator`, `scratch_array`,
+`event_sweep_buffers` and `RescaleEvent`. They have no replacement; call the encoders in
+`core/encoder.hpp` or the remaining `rabitq_impl` functions.
+
 0.10 also removes `rabitq_impl::one_bit::one_bit_batch_code` from the installed headers. It
 wrote only the sign codes of any number of vectors, in `fastscan::pack_codes` order, and
 passed each vector's factors to caller accessors. Its replacements:
@@ -186,26 +229,23 @@ passed each vector's factors to caller accessors. Its replacements:
   `fastscan::pack_codes`, which is what the removed function did.
 
 0.10 compiles the clustering classes into `rabitqlib::index`. The headers in `clustering/`
-declare RaBitQKMeans, QGKMeans and QGEMeans, their parameters and the `LloydKMeans` and
-`EMeans` templates; `clustering/detail/qg_assigner.hpp` is replaced by
-`clustering/detail/centroid_graph_cache.hpp`, which declares only the graph cache a trained
-QG model keeps. These internals are no longer installed:
+declare RaBitQKMeans, QGKMeans and the new QGEMeans, their parameters and the `LloydKMeans`
+and `EMeans` templates. These 0.9 internals are no longer installed:
 `clustering::detail::l2norm_sqr_f64`, `euclidean_sqr_f64`, `exact_assign`,
-`sample_training_points`, `should_terminate_by_objective`, `copy_shared_parameters`,
-`validate_points`, `validate_common_parameters`, `assign_trained`, `assign_with_mode`,
-`QGAssigner`, `QuerySumCache`, `QGGraphSettings`, `validate_graph_parameters`,
-`kMinQuerySumDim`, `kMaxQGResults` and the definition of `CentroidGraphCache::Entry`;
-`qgkmeans::detail::graph_settings` and `reuses_query_sums`; and every `qgemeans::detail`
-function and constant, `EMeansState`, `Recipe`, `graph_settings`, `kName` and
-`kSearchResults`. `rabitqkmeans::detail::RaBitQAssignment`, `qgkmeans::detail::QGAssignment`
-and `qgemeans::detail::QGEAssignment` are now policy types without a constructor or member
-functions; their training classes are library-only, and `LloydKMeans` and `EMeans` link only
-for the library's own policies. `qgkmeans::QGAssigner` keeps its interface and holds its
-implementation behind a pointer (still movable, not copyable). The clustering headers no
-longer bring in FastScan, rotator, OpenMP, SymphonyQG graph, builder, search-scratch,
-visited-set or numerical utility headers (`clustering/qgemeans.hpp` also no longer brings in
-`core/metric.hpp`, `<iostream>`, `<random>` or `<algorithm>`), and `index/training.hpp`
-includes only `clustering/parameters.hpp`: include the headers whose declarations you use.
+`sample_training_points`, `should_terminate_by_objective` and `copy_shared_parameters` from
+`clustering/detail/kmeans.hpp`, and `qgkmeans::detail::qg_quantization_bits`
+and `QuerySumCache` from `clustering/qgkmeans.hpp`. `qgkmeans::detail::CentroidGraphCache`, the
+graph cache a trained QG model keeps, becomes `clustering::detail::CentroidGraphCache`, which the
+new `clustering/detail/centroid_graph_cache.hpp` only declares.
+`rabitqkmeans::detail::RaBitQAssignment` and `qgkmeans::detail::QGAssignment` are now policy
+types without a constructor or member functions; their training classes are library-only, and
+`LloydKMeans` and `EMeans` link only for the library's own policies. `qgkmeans::QGAssigner`
+keeps its interface and holds its implementation behind a pointer (still movable, not
+copyable). The clustering headers no longer bring in FastScan, rotator, OpenMP, SymphonyQG
+graph, builder, search-scratch, visited-set or numerical utility headers
+(`clustering/rabitqkmeans.hpp` also no longer brings in `core/metric.hpp`, `<string>` or
+`<stdexcept>`), and `index/training.hpp` includes only `clustering/parameters.hpp` and `core/metric.hpp`: include the
+headers whose declarations you use.
 
 <a id="headers-no-longer-installed"></a>
 
@@ -217,21 +257,22 @@ compiles them, from `src/`:
   `ivf::InitializerType` remains in `index/ivf/types.hpp`.
 - `index/hnsw/hnsw_quant.hpp` (`hnsw::detail::QuantQuery`).
 - `index/detail/exact_nn.hpp`, `parallel_for.hpp` (`index_detail::parallel_for`),
-  `candidate.hpp`, `visited_pool.hpp` (`VisitedSetPool`) and `visited_set_epoch.hpp`
+  `visited_pool.hpp` (`VisitedSetPool`) and `visited_set_epoch.hpp`
   (`EpochBasedVisitedSet`).
 - `index/symqg/detail/pipnn.hpp` and `search_scratch.hpp` (`SearchScratch`,
   `SearchScratchView`), `index/detail/buffer.hpp` (`buffer::SearchBuffer`), and
-  `parallel_exception.hpp` (`index_detail::ParallelException`). Installed headers only
-  forward-declare `SearchBuffer` and `SearchScratchView`, so programs can no longer call
-  `QuantizedGraph::search_with_scratch` and `symqg::detail::search_with_workspace`; call
-  `SymqgIndex::search`.
+  `parallel_exception.hpp` (`index_detail::ParallelException`). No installed header
+  declares them any more; call `SymqgIndex::search` instead of
+  `QuantizedGraph::search_with_scratch` and `symqg::detail::search_with_workspace`.
 - `index/detail/hnsw_dispatch.hpp` (`hnsw::detail::search_knn_sorted` and its per-ISA
-  variants).
+  variants, and `hnsw::detail::SearchLayersFn`).
 - `core/detail/simd/matrix_dispatch.hpp`, `quantization_dispatch.hpp` and
-  `warmup_dispatch.hpp`, `core/detail/quantized_level.hpp` and
-  `core/detail/fast_scale_table.hpp`.
-- `fastscan/detail/lut_prepare.hpp` and `fastscan/detail/simd.hpp` (the per-ISA FastScan
-  kernels).
+  `warmup_dispatch.hpp`, `core/detail/quantized_level.hpp`,
+  `core/detail/fast_scale_table.hpp` and `core/detail/scratch.hpp` (the exact encoder
+  scratch).
+- `fastscan/detail/lut_prepare.hpp`, `fastscan/detail/simd.hpp` (the per-ISA FastScan
+  kernels), `fastscan/detail/qg_estimator.hpp` and `fastscan/detail/encoder.hpp`
+  (`one_bit_batch_code`, [see above](#internal-headers)).
 - The vendored hnswlib (`third/hnswlib/`). Index installations carry its license as
   `share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
   `add_subdirectory` and FetchContent builds still see it in the source tree. The library
@@ -260,9 +301,8 @@ without a compatibility promise:
 - `index/hnsw/hnsw.hpp` (`hnsw::HierarchicalNSW`).
 - `index/symqg/qg.hpp` (`symqg::QuantizedGraph`, `symqg::QuantizedQuery`) and
   `index/symqg/qg_builder.hpp` (`symqg::QGBuilder`).
-- `index/detail/stored_metric.hpp` (`index_detail::StoredMetric`), `hnsw_search_layers.hpp`
-  (`hnsw::detail::SearchLayersFn`), `visited_set.hpp`, `visited_set_fwd.hpp` and
-  `visited_set_hash.hpp` (`HashBasedVisitedSet`, `VisitedSet`).
+- `index/detail/visited_set.hpp`, `visited_set_fwd.hpp` and `visited_set_hash.hpp`
+  (`HashBasedVisitedSet`, `VisitedSet`).
 
 `index/detail/hashset.hpp` and its `HashBasedBooleanSet` alias of `HashBasedVisitedSet` are
 deleted. No `index/detail/` or `index/hnsw/` directory is installed any more; `index/ivf/types.hpp`
