@@ -221,9 +221,29 @@ V090 = {
 }
 
 
+# The FHT/block rotator, method 3, that 0.10 writes into new indexes, in the same cases
+# without the matrix rotator.
+V0100 = {name: routing for name, routing in V090.items() if "matrix" not in name}
+
+
+def writer_version(data):
+    return data[112:128].rstrip(b"\0").decode()
+
+
 @pytest.mark.parametrize("name", V090)
 def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
-    path = FIXTURES / "v0.9.0" / f"{name}.index"
+    check_format2_fixture(
+        "v0.9.0", name, V090[name], 2 if "matrix" in name else 1, tmp_path
+    )
+
+
+@pytest.mark.parametrize("name", V0100)
+def test_v0100_format2_loads_with_recorded_settings(name, tmp_path):
+    check_format2_fixture("v0.10.0", name, V0100[name], 3, tmp_path)
+
+
+def check_format2_fixture(release, name, routing, rotator_method, tmp_path):
+    path = FIXTURES / release / f"{name}.index"
     lines = path.with_suffix(".expected").read_text().splitlines()
     count, dim, nq, k = map(int, lines[0].split())
     queries = np.fromstring(lines[1], sep=" ", dtype=np.float32).reshape(nq, dim)
@@ -240,10 +260,12 @@ def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
     resaved = tmp_path / "resaved.index"
     original = cls.load(str(path))
     original.save(str(resaved))
-    # A resave keeps the stored rotation, FHT/Kac or matrix, which the codes rely on.
-    expected_method = 2 if "matrix" in name else 1
-    assert format2_file.rotator_method(path.read_bytes()) == expected_method
-    assert format2_file.rotator_method(resaved.read_bytes()) == expected_method
+    # The fixture names its release as the writer, a resave the current library. A resave
+    # keeps the stored rotation, which the codes rely on.
+    assert writer_version(path.read_bytes()) == release[1:]
+    assert writer_version(resaved.read_bytes()) == rabitqlib.__version__
+    assert format2_file.rotator_method(path.read_bytes()) == rotator_method
+    assert format2_file.rotator_method(resaved.read_bytes()) == rotator_method
     assert not path.with_name(path.name + ".hnsw").exists()
     assert not resaved.with_name(resaved.name + ".hnsw").exists()
     for index in (original, cls.load(str(resaved))):
@@ -252,7 +274,7 @@ def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
         assert index.num_stored_points == count
         assert index.num_points == count - removed
         if cls is IvfIndex:
-            assert index.routing == V090[name]
+            assert index.routing == routing
         elif cls is HnswIndex:
             assert (index.M, index.ef_construction) == (8, 64)
         else:

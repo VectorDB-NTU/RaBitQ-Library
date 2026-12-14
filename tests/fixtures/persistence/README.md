@@ -36,6 +36,8 @@ not represented by fixtures; Python tests cover it with headers built around the
 v0.8.3 layout.
 The [v0.9.0](v0.9.0/README.md) set freezes index format 2 as its first release wrote it,
 for every index type and metric, including cosine, and every section kind 0.9 writes.
+The [v0.10.0](v0.10.0/README.md) set freezes the FHT/block rotator, which 0.10 writes into
+new indexes, in the same cases without the matrix rotator.
 The [v0.7.2](v0.7.2/README.md) file is an HNSW-RaBitQ index saved before training,
 which the C++ API of releases before 0.8 could write and later releases refuse to.
 

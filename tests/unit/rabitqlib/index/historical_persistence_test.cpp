@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -334,14 +335,26 @@ TEST(HistoricalPersistenceTest, EarlierIvfFilesAcceptAddRemoveSearchAndSave) {
     }
 }
 
-// Index format 2 as release v0.9.0 wrote it, read through the supported index classes.
-// The metric ends each name; IVF-RaBitQ and HNSW-RaBitQ files have points 0 and 32 removed.
-class Format2FixtureTest : public ::testing::TestWithParam<const char*> {};
+// Index format 2 as releases v0.9.0 and v0.10.0 wrote it, read through the supported index
+// classes. The metric ends each name; IVF-RaBitQ and HNSW-RaBitQ files have points 0 and 32
+// removed.
+struct Format2FixtureCase {
+    const char* release;  // the fixture directory, "v" and the writer version
+    const char* name;
+    uint32_t rotator_method;  // 1 FHT/Kac, 2 matrix, 3 FHT/block
+};
+
+void PrintTo(const Format2FixtureCase& value, std::ostream* output) {
+    *output << value.release << '/' << value.name;
+}
+
+class Format2FixtureTest : public ::testing::TestWithParam<Format2FixtureCase> {};
 
 TEST_P(Format2FixtureTest, LoadsSearchesAndResavesWithRecordedSettings) {
     namespace fs = std::filesystem;
-    const std::string name = GetParam();
-    const fs::path directory = fs::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.9.0";
+    const std::string release = GetParam().release;
+    const std::string name = GetParam().name;
+    const fs::path directory = fs::path(RABITQ_TEST_FIXTURE_ROOT) / release;
     const auto path = (directory / (name + ".index")).string();
     std::ifstream expected(directory / (name + ".expected"));
     ASSERT_TRUE(expected.is_open());
@@ -368,9 +381,30 @@ TEST_P(Format2FixtureTest, LoadsSearchesAndResavesWithRecordedSettings) {
         ends_with("_cosine") ? METRIC_COSINE : (ends_with("_ip") ? METRIC_IP : METRIC_L2);
     const rabitq_test::TempFile output("format2_" + name);
     const fs::path output_path = fs::u8path(output.path());
+    using rabitq_test::format2::IndexKind;
+    const bool is_ivf = name.find("ivf") == 0, is_hnsw = name.find("hnsw") == 0;
+    const IndexKind kind =
+        is_ivf ? IndexKind::Ivf : (is_hnsw ? IndexKind::Hnsw : IndexKind::SymphonyQg);
+    const std::vector<uint32_t>& known_kinds =
+        is_ivf ? rabitq_test::kIvfSections
+               : (is_hnsw ? rabitq_test::kHnswSections : rabitq_test::kQgSections);
+    // The fixture names its release as the writer, a resave the current library. Both
+    // keep the stored rotation, which the codes rely on.
+    const auto check_file = [&](const std::string& file, const std::string& writer) {
+        auto contents = rabitq_test::read_format2_file(file, kind, known_kinds);
+        EXPECT_EQ(contents.writer_version, writer);
+        const std::string& rotator = contents.bytes(rabitq_test::format2::kRotatorSection);
+        ASSERT_GE(rotator.size(), 44U);
+        uint32_t method = 0;
+        std::memcpy(&method, rotator.data() + 40, sizeof(method));
+        EXPECT_EQ(method, GetParam().rotator_method);
+    };
     // Loads the fixture, then the file it saves, and checks both.
     const auto exercise = [&](const auto& load, const auto& check, size_t removed) {
         for (const auto& source : {path, output.path()}) {
+            check_file(
+                source, source == path ? release.substr(1) : RABITQ_TEST_LIBRARY_VERSION
+            );
             const auto index = load(source.c_str());
             EXPECT_EQ(index.dim(), dim);
             EXPECT_EQ(index.metric(), metric);
@@ -452,19 +486,37 @@ INSTANTIATE_TEST_SUITE_P(
     V090,
     Format2FixtureTest,
     ::testing::Values(
-        "ivf4_flat_l2",
-        "ivf7_flatrabitq_cosine",
-        "ivf32_hnsw_ip",
-        "ivf1_flat_matrix_l2",
-        "hnsw1_l2",
-        "hnsw5_cosine",
-        "hnsw9_ip",
-        "qg32_ip",
-        "qg4_cosine",
-        "qg8_l2",
-        "qg4_matrix_l2"
+        Format2FixtureCase{"v0.9.0", "ivf4_flat_l2", 1},
+        Format2FixtureCase{"v0.9.0", "ivf7_flatrabitq_cosine", 1},
+        Format2FixtureCase{"v0.9.0", "ivf32_hnsw_ip", 1},
+        Format2FixtureCase{"v0.9.0", "ivf1_flat_matrix_l2", 2},
+        Format2FixtureCase{"v0.9.0", "hnsw1_l2", 1},
+        Format2FixtureCase{"v0.9.0", "hnsw5_cosine", 1},
+        Format2FixtureCase{"v0.9.0", "hnsw9_ip", 1},
+        Format2FixtureCase{"v0.9.0", "qg32_ip", 1},
+        Format2FixtureCase{"v0.9.0", "qg4_cosine", 1},
+        Format2FixtureCase{"v0.9.0", "qg8_l2", 1},
+        Format2FixtureCase{"v0.9.0", "qg4_matrix_l2", 2}
     ),
-    [](const auto& info) { return std::string(info.param); }
+    [](const auto& info) { return std::string(info.param.name); }
+);
+
+// The FHT/block rotator that 0.10 writes into new indexes.
+INSTANTIATE_TEST_SUITE_P(
+    V0100,
+    Format2FixtureTest,
+    ::testing::Values(
+        Format2FixtureCase{"v0.10.0", "ivf4_flat_l2", 3},
+        Format2FixtureCase{"v0.10.0", "ivf7_flatrabitq_cosine", 3},
+        Format2FixtureCase{"v0.10.0", "ivf32_hnsw_ip", 3},
+        Format2FixtureCase{"v0.10.0", "hnsw1_l2", 3},
+        Format2FixtureCase{"v0.10.0", "hnsw5_cosine", 3},
+        Format2FixtureCase{"v0.10.0", "hnsw9_ip", 3},
+        Format2FixtureCase{"v0.10.0", "qg32_ip", 3},
+        Format2FixtureCase{"v0.10.0", "qg4_cosine", 3},
+        Format2FixtureCase{"v0.10.0", "qg8_l2", 3}
+    ),
+    [](const auto& info) { return std::string(info.param.name); }
 );
 // Damaged headers of the earlier layouts that pass the size checks raise FormatError
 // rather than the errors of the code that would use them.
