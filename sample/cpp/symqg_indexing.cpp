@@ -5,13 +5,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
-#include "rabitqlib/utils/io.hpp"
 #include "rabitqlib/utils/stopw.hpp"
-
-using data_type = rabitqlib::RowMajorArray<float>;
+#include "vecs_example.hpp"
 
 int run(int argc, char** argv) {
     if (argc < 5) {
@@ -50,9 +47,7 @@ int run(int argc, char** argv) {
         nbits = 32;
     }
 
-    data_type data;
-
-    rabitqlib::load_vecs<float, data_type>(data_file, data);
+    const auto data = vecs_example::read_vecs<float>(data_file);
 
     const std::string init = argc > 7 ? argv[7] : "pipnn";
     if (init != "random" && init != "pipnn") {
@@ -67,10 +62,10 @@ int run(int argc, char** argv) {
     options.ef_construction = ef;
     options.init = init == "pipnn" ? rabitqlib::symqg::QGInitialization::PiPNN
                                    : rabitqlib::symqg::QGInitialization::Random;
-    rabitqlib::SymqgIndex qg(data.cols(), options);
+    rabitqlib::SymqgIndex qg(data.cols, options);
 
     rabitqlib::StopW stopw;
-    qg.add(data.data(), data.rows(), threads);
+    qg.add(data.data(), data.rows, threads);
     auto milisecs = stopw.get_elapsed_mili();
 
     std::cout << "Indexing time " << milisecs / 1000.F << " secs\n";

@@ -7,11 +7,10 @@
 #include <vector>
 
 #include "querying_example.hpp"
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "rabitqlib/utils/io.hpp"
 #include "rabitqlib/utils/stopw.hpp"
+#include "vecs_example.hpp"
 
 std::vector<size_t> efs = {10,  20,  40,  50,  60,  80,  100, 150,  170,  190, 200,
                            250, 300, 400, 500, 600, 700, 800, 1000, 1500, 2000};
@@ -20,8 +19,6 @@ size_t test_round = 3;
 size_t topk = 10;
 
 using index_type = rabitqlib::HnswIndex;
-using data_type = rabitqlib::RowMajorArray<float>;
-using gt_type = rabitqlib::RowMajorArray<uint32_t>;
 
 int run(int argc, char* argv[]) {
     if (argc < 4) {
@@ -36,11 +33,9 @@ int run(int argc, char* argv[]) {
     char* query_file = argv[2];
     char* gt_file = argv[3];
 
-    data_type query;
-    gt_type gt;
-    rabitqlib::load_vecs<float, data_type>(query_file, query);
-    rabitqlib::load_vecs<uint32_t, gt_type>(gt_file, gt);
-    size_t nq = query.rows();
+    const auto query = vecs_example::read_vecs<float>(query_file);
+    const auto gt = vecs_example::read_vecs<uint32_t>(gt_file);
+    size_t nq = query.rows;
     size_t total_count = nq * topk;
 
     auto hnsw = index_type::load(index_file);
@@ -80,9 +75,7 @@ int run(int argc, char* argv[]) {
             for (size_t i = 0; i < nq; i++) {
                 for (size_t j = 0; j < topk; j++) {
                     for (size_t k = 0; k < topk; k++) {
-                        if (static_cast<rabitqlib::Id>(gt(
-                                static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(k)
-                            )) == results[i * topk + j]) {
+                        if (static_cast<rabitqlib::Id>(gt(i, k)) == results[i * topk + j]) {
                             total_correct++;
                             break;
                         }

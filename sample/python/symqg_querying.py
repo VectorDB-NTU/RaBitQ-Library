@@ -72,7 +72,8 @@ if __name__ == "__main__":
         type=str,
         default=METRIC,
         choices=["l2", "ip"],
-        help="Distance metric (l2 or ip)",
+        help="Metric label printed with the results; the search uses the metric "
+        "stored in the index",
     )
     parser.add_argument(
         "--topk",

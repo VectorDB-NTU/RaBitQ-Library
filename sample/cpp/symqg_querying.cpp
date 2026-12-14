@@ -5,15 +5,12 @@
 #include <vector>
 
 #include "querying_example.hpp"
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "rabitqlib/utils/io.hpp"
 #include "rabitqlib/utils/stopw.hpp"
+#include "vecs_example.hpp"
 
 using index_type = rabitqlib::SymqgIndex;
-using data_type = rabitqlib::RowMajorArray<float>;
-using gt_type = rabitqlib::RowMajorArray<uint32_t>;
 
 std::vector<size_t> efs = {
     10,
@@ -51,11 +48,9 @@ int run(int argc, char** argv) {
     char* query_file = argv[2];
     char* gt_file = argv[3];
 
-    data_type query;
-    gt_type gt;
-    rabitqlib::load_vecs<float, data_type>(query_file, query);
-    rabitqlib::load_vecs<uint32_t, gt_type>(gt_file, gt);
-    size_t nq = query.rows();
+    const auto query = vecs_example::read_vecs<float>(query_file);
+    const auto gt = vecs_example::read_vecs<uint32_t>(gt_file);
+    size_t nq = query.rows;
     size_t total_count = nq * topk;
 
     auto qg = index_type::load(index_file);
@@ -80,9 +75,7 @@ int run(int argc, char** argv) {
             for (size_t z = 0; z < nq; z++) {
                 for (size_t y = 0; y < topk; y++) {
                     for (size_t k = 0; k < topk; k++) {
-                        if (static_cast<rabitqlib::Id>(gt(
-                                static_cast<Eigen::Index>(z), static_cast<Eigen::Index>(k)
-                            )) == results[z * topk + y]) {
+                        if (static_cast<rabitqlib::Id>(gt(z, k)) == results[z * topk + y]) {
                             total_correct++;
                             break;
                         }

@@ -6,16 +6,11 @@
 #include <stdexcept>
 #include <string>
 
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "rabitqlib/utils/io.hpp"
 #include "rabitqlib/utils/stopw.hpp"
-
-using PID = rabitqlib::PID;
-using data_type = rabitqlib::RowMajorArray<float>;
-using cluster_ids_type = rabitqlib::RowMajorArray<uint32_t>;
+#include "vecs_example.hpp"
 
 int run(int argc, char** argv) {
     if (argc < 6) {
@@ -60,17 +55,13 @@ int run(int argc, char** argv) {
     size_t total_bits = atoi(argv[4]);
     char* index_file = argv[5];
 
-    data_type data;
-    data_type centroids;
-    cluster_ids_type cluster_ids;
+    const auto data = vecs_example::read_vecs<float>(data_file);
+    const auto centroids = vecs_example::read_vecs<float>(centroids_file);
+    const auto cluster_ids = vecs_example::read_vecs<uint32_t>(cluster_ids_file);
 
-    rabitqlib::load_vecs<float, data_type>(data_file, data);
-    rabitqlib::load_vecs<float, data_type>(centroids_file, centroids);
-    rabitqlib::load_vecs<PID, cluster_ids_type>(cluster_ids_file, cluster_ids);
-
-    size_t num_points = data.rows();
-    size_t dim = data.cols();
-    size_t num_clusters = centroids.rows();
+    size_t num_points = data.rows;
+    size_t dim = data.cols;
+    size_t num_clusters = centroids.rows;
 
     std::cout << "data loaded\n";
     std::cout << "\tN: " << num_points << '\n';
@@ -86,11 +77,11 @@ int run(int argc, char** argv) {
     add_options.cluster_ids = cluster_ids.data();
     add_options.fast_quantization = faster_quant;
     ivf.add(data.data(), num_points, add_options);
-    float miniutes = stopw.get_elapsed_mili() / 1000 / 60;
+    float minutes = stopw.get_elapsed_sec() / 60;
     std::cout << "ivf constructed \n";
     ivf.save(index_file);
 
-    std::cout << "Indexing time " << miniutes << '\n';
+    std::cout << "Indexing time " << minutes << " min\n";
 
     return 0;
 }

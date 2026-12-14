@@ -7,15 +7,14 @@
 #include <vector>
 
 #include "querying_example.hpp"
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "rabitqlib/utils/io.hpp"
 #include "rabitqlib/utils/stopw.hpp"
+#include "vecs_example.hpp"
 
 using index_type = rabitqlib::IvfIndex;
-using data_type = rabitqlib::RowMajorArray<float>;
-using gt_type = rabitqlib::RowMajorArray<uint32_t>;
+using data_type = vecs_example::Matrix<float>;
+using gt_type = vecs_example::Matrix<uint32_t>;
 
 static std::vector<size_t> get_nprobes(
     const index_type& ivf,
@@ -32,7 +31,7 @@ static size_t test_round = 5;
 
 int run(int argc, char** argv) {
     if (argc < 4) {
-        std::cerr << "Usage: " << argv[0] << " <arg1> <arg2> <arg3> <arg4>\n"
+        std::cerr << "Usage: " << argv[0] << " <arg1> <arg2> <arg3> [arg4]\n"
                   << "arg1: path for index \n"
                   << "arg2: path for query file, format .fvecs\n"
                   << "arg3: path for groundtruth file format .ivecs\n"
@@ -55,11 +54,9 @@ int run(int argc, char** argv) {
         }
     }
 
-    data_type query;
-    gt_type gt;
-    rabitqlib::load_vecs<float, data_type>(query_file, query);
-    rabitqlib::load_vecs<uint32_t, gt_type>(gt_file, gt);
-    size_t nq = query.rows();
+    const auto query = vecs_example::read_vecs<float>(query_file);
+    const auto gt = vecs_example::read_vecs<uint32_t>(gt_file);
+    size_t nq = query.rows;
     size_t total_count = nq * topk;
 
     auto ivf = index_type::load(index_file);
@@ -149,9 +146,7 @@ static size_t count_correct(
     for (size_t i = 0; i < nq; i++) {
         for (size_t j = 0; j < topk; j++) {
             for (size_t k = 0; k < topk; k++) {
-                if (static_cast<rabitqlib::Id>(
-                        gt(static_cast<Eigen::Index>(i), static_cast<Eigen::Index>(k))
-                    ) == results[i * topk + j]) {
+                if (static_cast<rabitqlib::Id>(gt(i, k)) == results[i * topk + j]) {
                     total_correct++;
                     break;
                 }
@@ -167,7 +162,7 @@ static std::vector<size_t> get_nprobes(
     const data_type& query,
     const gt_type& gt
 ) {
-    size_t nq = query.rows();
+    size_t nq = query.rows;
     size_t total_count = topk * nq;
     float old_recall = 0;
     std::vector<size_t> nprobes;
