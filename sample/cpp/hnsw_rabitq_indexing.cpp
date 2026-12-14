@@ -6,20 +6,16 @@
 #include <stdexcept>
 #include <string>
 
-#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "rabitqlib/utils/io.hpp"
 #include "rabitqlib/utils/stopw.hpp"
-
-using data_type = rabitqlib::RowMajorArray<float>;
-using cluster_ids_type = rabitqlib::RowMajorArray<uint32_t>;
+#include "vecs_example.hpp"
 
 int run(int argc, char* argv[]) {
     if (argc < 8) {
         std::cerr << "Usage: " << argv[0]
-                  << " <arg1> <arg2> <arg3> <arg4> <arg5> <arg6> <arg7> <arg8>\n"
+                  << " <arg1> <arg2> <arg3> <arg4> <arg5> <arg6> <arg7> [arg8] [arg9]\n"
                   << "arg1: path for data file, format .fvecs\n"
                   << "arg2: path for centroids file, format .fvecs\n"
                   << "arg3: path for cluster_ids file, format .ivecs\n"
@@ -64,21 +60,17 @@ int run(int argc, char* argv[]) {
         }
     }
 
-    data_type data;
-    data_type centroids;
-    cluster_ids_type cluster_ids;
+    const auto data = vecs_example::read_vecs<float>(data_file);
+    const auto centroids = vecs_example::read_vecs<float>(centroid_file);
+    const auto cluster_ids = vecs_example::read_vecs<uint32_t>(cluster_ids_file);
 
-    rabitqlib::load_vecs<float, data_type>(data_file, data);
-    rabitqlib::load_vecs<float, data_type>(centroid_file, centroids);
-    rabitqlib::load_vecs<uint32_t, cluster_ids_type>(cluster_ids_file, cluster_ids);
-
-    size_t num_points = data.rows();
-    size_t dim = data.cols();
+    size_t num_points = data.rows;
+    size_t dim = data.cols;
 
     rabitqlib::HnswOptions options;
     options.metric = metric_type;
     options.nbits = total_bits;
-    options.num_clusters = centroids.rows();
+    options.num_clusters = centroids.rows;
     options.M = m;
     options.ef_construction = ef;
     options.seed = 100;

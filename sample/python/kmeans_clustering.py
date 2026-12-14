@@ -5,6 +5,10 @@ from time import time
 
 import numpy as np
 from rabitqlib import QGKMeans, RaBitQKMeans
+
+# Private helpers, used only to print the thread count the library resolves (0: the
+# available CPUs capped by OMP_NUM_THREADS; more than available: the CPU count).
+# rabitqlib has no public equivalent; passing num_threads unchanged trains the same.
 from rabitqlib._rabitqlib import _available_cpu_count, _default_thread_count
 
 from utils import read_fvecs

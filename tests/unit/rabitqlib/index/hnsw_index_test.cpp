@@ -370,8 +370,9 @@ TEST(HnswIndexTest, ClusterIdOfReturnsTheClusterOfEachId) {
     for (auto& cluster_id : cluster_ids) {
         cluster_id = static_cast<PID>(rng() % kNumClusters);
     }
-    // With several threads the first add, which links into an empty graph, can give
-    // points slots out of order; the second links quantized points as one block.
+    // Until 0.10, the first add on several threads, which links into an empty graph,
+    // could give points slots out of order; the second links quantized points as one
+    // block. Cover both adds with one and several threads.
     for (const size_t num_threads : {size_t{1}, size_t{4}}) {
         SCOPED_TRACE(num_threads);
         HnswIndex index(kDim, options(8));

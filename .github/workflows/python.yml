@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main", "master"]
   pull_request:
-    branches: ["main", "master", "dev/0.10"]
+    branches: ["main", "master"]
 
 concurrency:
   group: ${{ github.event.pull_request.number || github.sha }}-${{ github.workflow }}
@@ -46,8 +46,8 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.python_build == 'true') }}
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
-    # Release wheel jobs build and fully test the oldest and newest ABIs on every PR, so
-    # one source build covers typing, editor metadata and source-installation smoke tests.
+    # Release wheel jobs build and fully test the oldest and newest ABIs on pull requests into
+    # main, so one source build covers typing, editor metadata and source-installation smoke tests.
     strategy:
       fail-fast: false
       matrix:
@@ -75,8 +75,8 @@ jobs:
       - name: Build and install wheel
         run: pip install ".[test,typing]" -v
 
-      # PR wheels own mypy and the full editor suite. Non-release branch pushes
-      # may skip wheels, so source installs must retain those checks on pushes.
+      # Wheels on pull requests into main own mypy and the full editor suite. Non-release
+      # branch pushes may skip wheels, so source installs must retain those checks on pushes.
       - name: Check source-installed Python declarations
         if: github.event_name == 'pull_request'
         run: python -m pytest tests/python/test_editor_support.py::test_installed_public_declarations --tb=short -q

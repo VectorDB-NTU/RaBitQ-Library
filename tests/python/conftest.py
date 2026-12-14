@@ -1,7 +1,7 @@
 """Shared fixtures and helpers for the rabitqlib Python test suite.
 
-All data fixtures use dim=64 (smallest FhtKacRotator-supported dimension) and a
-fixed seed so tests are deterministic and fast.
+All data fixtures use dim=64 (the smallest dimension the FHT rotators, including the
+default FhtBlockRotator, support) and a fixed seed so tests are deterministic and fast.
 """
 
 import numpy as np

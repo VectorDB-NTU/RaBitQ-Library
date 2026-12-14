@@ -155,9 +155,19 @@ TEST(FhtRotatorTest, RejectsUnaddressableDimensionsBeforeAllocation) {
         std::invalid_argument
     );
     EXPECT_THROW(
-        (std::unique_ptr<Rotator<float>>(
-            choose_rotator<float>(rotator_impl::FhtKacRotator::kMaxDim + 1)
-        )),
+        (std::unique_ptr<Rotator<float>>(choose_rotator<float>(
+            rotator_impl::FhtKacRotator::kMaxDim + 1, RotatorType::FhtKacRotator
+        ))),
+        std::invalid_argument
+    );
+    EXPECT_THROW(
+        (rotator_impl::FhtBlockRotator(64, std::numeric_limits<size_t>::max() - 63)),
+        std::invalid_argument
+    );
+    EXPECT_THROW(
+        (std::unique_ptr<Rotator<float>>(choose_rotator<float>(
+            rotator_impl::FhtBlockRotator::kMaxDim + 1, RotatorType::FhtBlockRotator
+        ))),
         std::invalid_argument
     );
 }

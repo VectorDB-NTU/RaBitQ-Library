@@ -67,7 +67,7 @@ set_source_files_properties(unit/rabitqlib/index/historical_persistence_test.cpp
     "RABITQ_TEST_FIXTURE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/fixtures/persistence\"")
 rabitq_configure_target(rabitq_tests)
 
-# Link google test and rabitqlib headers
+# Link GoogleTest and the library module under test
 target_link_libraries(rabitq_tests
     PRIVATE
         GTest::gtest_main

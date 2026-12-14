@@ -1838,8 +1838,8 @@ TEST(HnswRemoveTest, SurvivesSaveLoadResizeAndLaterAdds) {
         loaded.resize(kTotal);
         EXPECT_EQ(search_everything(loaded, fixture, 4), expected);
 
-        // New points can be linked through removed ones. Only the two loaded
-        // copies share insertion RNG state; save/load does not preserve it.
+        // New points can be linked through removed ones. A new point's level depends
+        // only on the index's seed, which save/load keeps, and on its label.
         const float* extra = fixture.data.data() + (kBuilt * AddFixture::kDim);
         plain->resize(kTotal);
         for (HierarchicalNSW* copy : {index.get(), &loaded, plain.get()}) {

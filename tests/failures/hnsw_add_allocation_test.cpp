@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
@@ -74,6 +73,13 @@ GTEST_NO_INLINE_ void operator delete(void* ptr, size_t) noexcept {
 }
 
 namespace rabitqlib::hnsw {
+// Reads the levels of the points; HierarchicalNSW befriends this name for tests.
+struct HnswTestAccess {
+    static int level(const HierarchicalNSW& index, PID label) {
+        return index.element_levels_.at(label);
+    }
+};
+
 namespace {
 constexpr size_t kDim = 64;
 constexpr size_t kAdded = 3;
@@ -328,30 +334,31 @@ TEST(HnswAddAllocationTest, EveryAllocationFailureLeavesUsableIndex) {
     const std::string path =
         ::testing::TempDir() + "rabitq_hnsw_add_allocation_failure.index";
     // Exercise interrupted promotions from level 0 (freeing the upper list) and
-    // level 1 (retaining its lower part). Use this platform's default engine,
-    // just as HNSW does, so the selected seeds work across standard libraries.
-    std::array<size_t, 2> seeds{};
-    for (size_t level = 0; level < seeds.size(); ++level) {
-        for (size_t seed = 1; seed < 10000; ++seed) {
-            std::default_random_engine generator(seed);
-            std::uniform_real_distribution<double> distribution(0, 1);
-            const auto built_level =
-                static_cast<size_t>(-std::log(distribution(generator)) / std::log(2.0));
-            const auto added_level =
-                static_cast<size_t>(-std::log(distribution(generator)) / std::log(2.0));
-            if (built_level == level && added_level > level) {
-                seeds[level] = seed;
-                break;
-            }
-        }
-        ASSERT_NE(seeds[level], 0U);
+    // level 1 (retaining its lower part). With seed 71, point 0 has level 0, and with
+    // seed 7 level 1; in both, the first added point (label 1) is higher and the other
+    // two stay at level 0. Levels are a function of the seed and the label only
+    // (point_level in src/index/hnsw.cpp), so the seeds hold on every platform; check
+    // them, since a change of that function would silently lose the coverage.
+    constexpr std::array<std::pair<size_t, int>, 2> kSeedLevels{{{71, 0}, {7, 1}}};
+    for (const auto& [seed, level] : kSeedLevels) {
+        SCOPED_TRACE(seed);
+        HierarchicalNSW index(kCapacity, kDim, 4, 2, 10, seed);
+        fixture.build(index);
+        index.add(fixture.data.data() + kDim, kAdded, fixture.clusters.data());
+        ASSERT_EQ(HnswTestAccess::level(index, 0), level);
+        ASSERT_GT(HnswTestAccess::level(index, 1), level);
+        ASSERT_EQ(HnswTestAccess::level(index, 2), 0);
+        ASSERT_EQ(HnswTestAccess::level(index, 3), 0);
     }
-    for (const size_t seed : seeds) {
+    for (const auto& [seed, level] : kSeedLevels) {
         SCOPED_TRACE(seed);
         for (const size_t threads : {1U, 4U}) {
             SCOPED_TRACE(threads);
             size_t failures = 0;
             size_t linking_failures = 0;
+            // Failures that leave label 1 at the level of point 0: its promotion was
+            // interrupted (and, from level 0, possibly not yet started).
+            size_t promotion_failures = 0;
             bool succeeded = false;
             for (size_t allocation = 0; allocation < 256; ++allocation) {
                 SCOPED_TRACE(allocation);
@@ -372,6 +379,10 @@ TEST(HnswAddAllocationTest, EveryAllocationFailureLeavesUsableIndex) {
                 }
                 failures += failed ? 1 : 0;
                 linking_failures += (failed && index.num_points() > 1) ? 1 : 0;
+                promotion_failures += (failed && index.num_points() > 1 &&
+                                       HnswTestAccess::level(index, 1) == level)
+                                          ? 1
+                                          : 0;
                 const auto results = index.search(fixture.data.data(), 1, 1, kCapacity, 1);
                 ASSERT_EQ(results.size(), 1U);
                 ASSERT_EQ(results[0].size(), 1U);
@@ -397,6 +408,7 @@ TEST(HnswAddAllocationTest, EveryAllocationFailureLeavesUsableIndex) {
             }
             EXPECT_GT(failures, 0U);
             EXPECT_GT(linking_failures, 0U);
+            EXPECT_GT(promotion_failures, 0U);
             EXPECT_TRUE(succeeded);
         }
     }

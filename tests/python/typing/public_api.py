@@ -1,4 +1,8 @@
-"""Static-only fixture: assert precise types and reject invalid usage."""
+"""Typing fixture: assert precise types and reject invalid usage.
+
+mypy and Pyright check it statically; test_editor_support.py also runs
+check_numpy_scalars and check_input_contracts against the installed package.
+"""
 
 from os import PathLike
 from pathlib import Path

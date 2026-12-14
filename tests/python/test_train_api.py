@@ -405,7 +405,7 @@ def test_ivf_nprobe_defaults_to_a_sixteenth_of_the_clusters(base_data):
     index = IvfIndex(DIM, 40, nbits=4, seed=3)
     index.add(base_data)
     queries = base_data[:10]
-    expected = index.search(queries, 5, 3)  # round(40 / 16) = 2.5 -> 3
+    expected = index.search(queries, 5, 3)  # 40 / 16 = 2.5 rounds half up to 3
     for found in (index.search(queries, 5), index.search(queries, 5, None)):
         np.testing.assert_array_equal(found[0], expected[0])
         np.testing.assert_array_equal(found[1], expected[1])

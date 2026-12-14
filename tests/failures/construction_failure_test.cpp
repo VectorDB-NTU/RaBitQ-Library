@@ -205,7 +205,8 @@ void expect_failed_assignment_keeps_kmeans(
     size_t d, size_t k, size_t other_d, size_t other_k
 ) {
     const auto train = [](size_t dim, size_t clusters, size_t niter, uint32_t seed) {
-        // Distinct points: duplicate centroids make the QG builder divide by zero.
+        // Distinct points: before #293, duplicate centroids made the QG builder divide by
+        // zero.
         std::mt19937 rng(seed);
         std::normal_distribution<float> normal;
         std::vector<float> data(30 * clusters * dim);

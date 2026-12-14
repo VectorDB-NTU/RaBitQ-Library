@@ -60,8 +60,8 @@ change detection fails, so a detection error cannot silently waive a check.
 
 Every Linux and macOS build job in the `Test` workflow that compiles the library with
 native tuning disabled uses `ccache` through CMake's compiler launcher, set up by
-`.github/actions/setup-ccache`. The C++ static analysis job and the wheel builds do not
-use it.
+`.github/actions/setup-ccache`. The C++ static analysis job, the two `Consumer ISA probe`
+jobs and the wheel builds do not use it.
 Every run restores the newest cache saved from `main` for its per-configuration key,
 so unchanged translation units are not recompiled. Only pushes to `main` save, in the
 job's final `.github/actions/save-ccache` step, so pull requests add no compiler cache
@@ -167,12 +167,10 @@ fallback runs the matrix and its success is required.
 Main's required status checks name these summaries, not the expanded matrix jobs:
 a skipped matrix does not emit the expanded names, which would leave
 documentation-only PRs waiting indefinitely. The summaries do not cover unrelated
-jobs, which stay required by their own names. `Consumer ISA probe` is the exception
-until 0.10 is released: only `dev/0.10` requires it. Workflow definitions do not update
-branch protection: when a required job is added or renamed, update the required
-checks to match, keeping the other contexts and their app IDs.
-`gh api repos/VectorDB-NTU/RaBitQ-Library/branches/main/protection/required_status_checks`
-lists them.
+jobs, which stay required by their own names. Workflow definitions do not update
+the `main-2` repository ruleset: when a required job is added or renamed, update the
+required checks to match, keeping the other contexts and their integration IDs.
+`gh api repos/VectorDB-NTU/RaBitQ-Library/rules/branches/main` lists them.
 
 ## Publishing a release
 
