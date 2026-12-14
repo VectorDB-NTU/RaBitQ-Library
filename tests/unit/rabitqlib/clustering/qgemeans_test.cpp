@@ -522,8 +522,8 @@ TEST(QGEMeansTest, ExplicitBatchSizesFromThreeVectorsPerBatch) {
     const auto data = clustered_data(kClusters, 3);
     const size_t count = kClusters * 3;
     // Not 1 or 2: steps on one or two vectors can move centroids onto the same
-    // point, and the SymphonyQG builder's pruning cosine then divides by zero, which
-    // the sanitizer build reports.
+    // point. Before #293 the SymphonyQG builder's pruning cosine then divided by zero,
+    // which the sanitizer build reported.
     for (size_t batch : {3U, 7U, 1000000U}) {
         QGEMeansParameters parameters = small_parameters();
         parameters.niter = 2;

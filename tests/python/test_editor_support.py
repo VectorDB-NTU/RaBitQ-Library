@@ -63,6 +63,12 @@ def normalized(text):
     return " ".join(text.split())
 
 
+def test_module_docs_match_runtime_help():
+    stub = ast.get_docstring(installed_stub())
+    assert stub is not None
+    assert normalized(stub) in normalized(rabitqlib.__doc__)
+
+
 def test_editor_docs_match_runtime_help():
     for name, cls in declarations().items():
         runtime = getattr(rabitqlib, name)

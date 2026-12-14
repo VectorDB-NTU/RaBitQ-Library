@@ -4,8 +4,8 @@
 
 #include "rabitqlib/index/symqg_index.hpp"
 
-// The supported SymphonyQG API compiles and works without the existing graph classes or
-// any implementation header.
+// The supported SymphonyQG API compiles and works from its installed header, without any
+// implementation header; the graph classes behind it are library-private since 0.10.
 int symqg_index_header_smoke() {
     constexpr size_t kDim = 64;
     constexpr size_t kNumPoints = 40;

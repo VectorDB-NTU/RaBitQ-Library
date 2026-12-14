@@ -461,7 +461,7 @@ def test_cluster_id_of_returns_the_cluster_of_each_id(
     base_data, clusters, num_threads, tmp_path
 ):
     centroids, cluster_ids = clusters
-    # With several threads the first add can give points slots out of order.
+    # Until 0.10, the first add on several threads could give points slots out of order.
     index = _built(
         base_data[:300],
         centroids,

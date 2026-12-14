@@ -4,8 +4,8 @@
 
 #include "rabitqlib/index/ivf_index.hpp"
 
-// The supported IVF API compiles and works without the existing IVF class, k-means or
-// any implementation header.
+// The supported IVF API compiles and works from its installed header, without k-means or
+// any implementation header; the IVF class behind it is library-private since 0.10.
 int ivf_index_header_smoke() {
     constexpr size_t kDim = 64;
     constexpr size_t kNumPoints = 40;

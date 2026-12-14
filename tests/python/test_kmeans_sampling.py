@@ -1,4 +1,7 @@
-"""Training-set sampling and assignment of new vectors for both k-means classes."""
+"""Training-set sampling and assignment of new vectors for RaBitQKMeans and QGKMeans.
+
+QGEMeans trains on mini-batches without a sampling option; test_qgemeans.py covers it.
+"""
 
 import numpy as np
 import pytest
