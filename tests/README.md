@@ -74,7 +74,7 @@ OMP_NUM_THREADS=2 ctest --no-tests=error --test-dir build --output-on-failure
 
 Native Linux ARM64 CI runs the C++ suite and installed CMake consumer. Its wheel
 job builds and tests repaired CPython 3.11–3.14 wheels (3.11 and 3.14 on pull
-requests). Set
+requests into main). Set
 `RABITQ_TEST_WHEEL=1` after installing a repaired wheel locally to check the
 AArch64 extension and bundled OpenMP runtime. AVX backend tests skip on ARM.
 
@@ -99,7 +99,7 @@ NEON kernels; explicit AVX backend tests are guarded or skipped.
 
 For Python source builds, pass `-Ccmake.define.OpenMP_ROOT=<libomp-prefix>` as well
 as the native-optimization setting below. Release CI uses native `macos-15` runners,
-builds CPython 3.11–3.14 ARM64 wheels (3.11 and 3.14 on pull requests), bundles
+builds CPython 3.11–3.14 ARM64 wheels (3.11 and 3.14 on pull requests into main), bundles
 OpenMP with delocate, then installs and
 runs the core Python suite for each wheel (excluding the separately tested FAISS
 comparison, C++ clustering examples and benchmark-protocol tests). The minimum wheel OS target is macOS 14.
@@ -405,7 +405,7 @@ python -m pytest tests/python/test_editor_support.py tests/python/test_quant_edi
 The suite checks installed declarations, signatures, documentation, examples, and
 runtime metadata on every wheel. Strict mypy valid/invalid-call checks live in
 `tests/test_mypy.py`, run for source installs on pushes and for each Linux x86-64
-wheel ABI that CI builds (3.11 and 3.14 on pull requests). Other wheel platforms
+wheel ABI that CI builds (3.11 and 3.14 on pull requests into main). Other wheel platforms
 do not repeat static analysis. CI requires mypy for these selected checks; missing mypy fails the test. Keep its pins in the
 `test` extra and Linux x86-64 wheel override synchronized.
 Benchmark protocol tests run in Python quality CI, separately from wheel tests.
