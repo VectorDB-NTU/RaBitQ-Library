@@ -1,0 +1,2874 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Compact quantization and accurate vector search for C++ and Python">
+      
+      
+      
+        <link rel="canonical" href="https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.0/">
+      
+      
+        <link rel="prev" href="../../cpp_integration/">
+      
+      
+        <link rel="next" href="../0.9.0/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>0.10.0 - RaBitQ Library</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#rabitq-library-0100" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="RaBitQ Library" class="md-header__button md-logo" aria-label="RaBitQ Library" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            RaBitQ Library
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              0.10.0
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/VectorDB-NTU/RaBitQ-Library" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    VectorDB-NTU/RaBitQ-Library
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="RaBitQ Library" class="md-nav__button md-logo" aria-label="RaBitQ Library" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="logo">
+
+    </a>
+    RaBitQ Library
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/VectorDB-NTU/RaBitQ-Library" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    VectorDB-NTU/RaBitQ-Library
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../quick_start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python_migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python migration guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cpp_integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Release notes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6_1" id="__nav_6_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.10
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    0.10
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.10.0
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.10.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#index-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Index files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-to-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes to results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#python-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#c-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ changes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#installation-and-linking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation and linking
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#index-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Index classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rotators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rotators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates-limited-to-supported-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates limited to supported types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed-and-moved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed and moved
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deprecated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecated
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clustering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Clustering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fastscan-additions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FastScan additions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fewer-transitive-includes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fewer transitive includes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#downstream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Downstream
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_2" id="__nav_6_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    0.9
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.9.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.9.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_3" id="__nav_6_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    0.8
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.8.5/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8.5
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.8.4/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8.4
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.8.3/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8.3
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.8.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.8.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.8.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.8.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_4" id="__nav_6_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.7
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    0.7
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.7.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.7.2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.7.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.7.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.7.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.7.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_5" id="__nav_6_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.6
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    0.6
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../0.6.0/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.6.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RaBitQ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    RaBitQ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/rabitq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/rotator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rotation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/quantizer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quantization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/core_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stable core API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/advanced_api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Provisional advanced API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/quant_python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python building blocks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../modular_migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C++ migration guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/estimator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Estimation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../rabitq/reranking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reranking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_10" id="__nav_7_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kernels
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Kernels
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compact_code/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compact code storage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kernel_ip/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Inner product
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vector search
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Vector search
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index/usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared contracts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index/ivf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IVF-RaBitQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index/hnsw/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HNSW-RaBitQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index/qg/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SymphonyQG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Integrations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/txtai/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    txtai
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../integrations/zvec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Zvec
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clustering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clustering
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../papers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Papers and citations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Benchmarks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/bench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/ivf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IVF indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/graphs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Graph indexes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/kmeans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    K-means
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#index-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Index files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-to-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes to results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#python-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Python changes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#c-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C++ changes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="C++ changes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#installation-and-linking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation and linking
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#index-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Index classes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rotators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rotators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates-limited-to-supported-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates limited to supported types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#removed-and-moved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Removed and moved
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deprecated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deprecated
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#clustering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Clustering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fastscan-additions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        FastScan additions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fewer-transitive-includes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fewer transitive includes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Performance
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#downstream" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Downstream
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upgrading" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrading
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/edit/main/docs/docs/releases/0.10.0.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="rabitq-library-0100">RaBitQ Library 0.10.0<a class="headerlink" href="#rabitq-library-0100" title="Permanent link">&para;</a></h1>
+<p>This release makes a new rotation, FHT/block, the default for new indexes, quantizers and
+k-means, adds the QGEMeans clustering class, and speeds up batched IVF search with Flat
+routing. In C++, it compiles the numerical helpers, rotators, encoders, FastScan classes
+and clustering into the library, restricts their templates to the types the library
+supports, and stops installing the index classes behind <code>IvfIndex</code>, <code>HnswIndex</code> and
+<code>SymqgIndex</code>: 31 headers in all, including those of these classes. Files from every
+earlier release still load, but 0.9 cannot read the new indexes and FHT/block rotators
+that 0.10 creates.</p>
+<h2 id="index-files">Index files<a class="headerlink" href="#index-files" title="Permanent link">&para;</a></h2>
+<ul>
+<li>New indexes, <code>rabitqlib.quant.Rotator</code> objects and k-means models use the FHT/block rotation (#268). It transforms every coordinate in every round; FHT/Kac, the previous default, leaves some input coordinates as fixed spikes in the output when the largest power of two not above the dimension is below three quarters of the padded dimension (for example at 768, 960, 1000 or 1536 dimensions). In IVF-RaBitQ on 200,000-vector samples of MSong, Contriever, GIST, mxbai and DBpedia-OpenAI (1,024 clusters, 1 and 4 bits, <code>nprobe</code> 16 to 128), Recall@10 changed by at most 0.0041; HNSW-RaBitQ and SymphonyQG were not compared. See <a href="../../rabitq/rotator/#fhtblock-default">random rotation</a>.</li>
+<li>The index files stay in <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2">index format 2</a>, but their rotation is stored as rotator method 3, which 0.9 does not know. 0.9 rejects every new index that 0.10 creates, including raw-vector indexes, and every <code>quant.Rotator</code> blob (<code>to_bytes</code>) or pickle that uses FHT/block, the new default, with <code>data has an unknown rotator method 3</code>. Rotators created with <code>method="fht_kac"</code> or <code>"matrix"</code> stay readable by 0.9. Keep a copy written by 0.9 if you may downgrade.</li>
+<li>Files from every earlier release still load and keep their FHT/Kac or matrix rotation. Saving such a file in 0.10 keeps that rotation, so 0.9 can still read the result. The <a href="../../index/usage/#index-file-compatibility">compatibility table</a> lists each direction.</li>
+<li>An HNSW-RaBitQ file saved by 0.9 or earlier after a multi-threaded first <code>add</code> stores points in slots that differ from their IDs. 0.10 moves each point to the slot equal to its ID on every <code>load</code> (#297), which took about 37–38 ms more for 1M-point GIST and SIFT files on one Xeon Gold 6418H core (+15% and +27%). Save the index once with 0.10 to avoid it. Files built with one thread are not affected.</li>
+<li>An HNSW-RaBitQ file whose point IDs are not exactly <code>0</code> to <code>n - 1</code>, in some order, is rejected with <code>FormatError</code> (#297). No release writes such files.</li>
+</ul>
+<h2 id="changes-to-results">Changes to results<a class="headerlink" href="#changes-to-results" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Same files, same results.</strong> Searching a file saved by 0.9 returns the same IDs and distances in 0.10. This was measured on x86-64 with the AVX-512 kernels, for L2 IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG files built from GIST1M and SIFT1M, at batch sizes 1 and 1000 with 1 or 16 threads. The exception is IVF-RaBitQ with Flat routing, which <code>routing="auto"</code> selects below 5,000 clusters, when several centroids are at exactly the same distance from a query at the <code>nprobe</code> boundary: 0.10 probes the clusters with the smallest IDs, in single-query and batched search alike (#265), whereas 0.9's choice depended on the standard library's <code>std::partial_sort</code>. This needs centroids whose returned float distances are exactly equal: duplicate or symmetric centroids, L2 distances that round to the same float after the square root, or inner-product data whose products are far below 1. A larger <code>nprobe</code> covers them all.</li>
+<li><strong>New indexes differ.</strong> The same seed now gives a different rotation (#268), so codes, graphs and results of new indexes differ from 0.9. So do <code>RaBitQKMeans</code> and <code>QGKMeans</code> results, which rotate their inputs, and the centroids that <code>IvfIndex</code> and <code>HnswIndex</code> train. With each version's own defaults, Recall@10 stayed within 0.0035 for all three indexes on GIST1M (L2) and OpenAI-1536 (inner product), averaged over seeds 1–3.</li>
+<li><strong>HNSW-RaBitQ levels depend only on the seed and the point ID</strong> (#288). A point's level no longer depends on the order in which threads insert points or on whether the index was saved and loaded in between. One-threaded builds that are saved, loaded and extended with <code>add</code> now give the same graph as builds that never leave memory, in C++ and Python. With more threads the levels are fixed, but the links, and the centroids that a training first <code>add</code> learns, can still vary between runs. The same seed therefore builds a different graph than in 0.9. A file without a recorded seed, from 0.8 or earlier or re-saved from such a file, draws the levels of points added in 0.10 with seed 100; <code>seed</code> still reports none. Loading a file does not change its levels.</li>
+<li><strong>SymphonyQG cosine and inner-product graphs</strong> improve on some data (#298). Since 0.3.5, PiPNN, the default <code>init</code>, pruned far too many candidate edges under these metrics, on some data nearly all of them, because it divided negative distances. It now prunes by squared L2 under every metric. The effect depends on the data. In the measurements behind the fix (100,000 vectors, cosine, degree 32, two seeds), Recall@10 at <code>ef_search</code> 40 rose from 0.48 to 0.94 on imagenet-CLIP and from 0.84 to 0.97 on arxiv-nomic, and changed by about 0.01 or less on mxbai, wiki, yahoo, landmark, Contriever, OpenAI and GloVe. On 400,000 rows of GIST and MSong normalized for cosine, it rose from 0.050 and 0.058 to 0.755 and 0.950. Spherical <code>QGKMeans</code>, which IVF-RaBitQ uses for <code>"ip"</code> and <code>"cosine"</code> training above 2,000 clusters, assigns through the same graph: on held-out vectors it chose the exact nearest centroid 0.99 of the time instead of 0.65–0.68 (GIST 150k, k = 2048; MSong 200k, k = 3000). L2 graphs do not change. A saved graph keeps loading with the same results; rebuild it from the original vectors to get the better graph.</li>
+<li><code>RaBitQKMeans</code> and <code>QGKMeans</code> with more than one thread sum the <code>shift</code> of <code>iteration_stats</code> in a fixed order, so its last bits no longer vary between runs (#292). With one thread it does not change. <code>QGKMeans</code> with <code>k</code> of 256 or more and several threads can still vary, because its graph build is not deterministic.</li>
+<li>The library now computes with its own compiler flags code that 0.9 compiled into the calling program (see <a href="#c-changes">C++ changes</a>). Rounding can therefore differ from 0.9 where the two sets of flags differ, while each build stays reproducible:</li>
+<li><code>rabitqlib.quant</code> on platforms whose compiler fuses multiply and add, such as the Linux ARM64 and macOS wheels: the matrix of a seeded <code>Rotator(method="matrix")</code>, which 0.9 computed in a binding file compiled with <code>-ffp-contract=off</code>, may differ in the last bits.</li>
+<li>C++ programs whose flags differ from the library's, for example programs compiled with <code>-mavx2</code>, <code>-mfma</code>, <code>-march=native</code> or <code>-ffast-math</code> against a portable library, programs with default flags against a library built with <code>RABITQ_ENABLE_NATIVE_OPTIMIZATION=ON</code>, and AArch64 builds with GCC, which fuses multiply and add by default: the seeded matrix rotator and <code>MatrixRotator&lt;double&gt;::rotate</code>, <code>reconstruct_vec</code> and <code>reconstruct_full_vec</code>, the corrections of <code>qg_batch_estdist&lt;double&gt;</code>, the queries of <code>BatchQuery</code> and <code>SplitBatchQuery</code>, and k-means may differ in the last bits. A matrix rotator saved with <code>save()</code> keeps its matrix.</li>
+<li>With the library's own flags nothing changes: on x86-64 with <code>RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF</code>, the outputs of the encoders, queries, estimators and <code>rabitqlib.quant</code> were compared bit for bit with those of the development tree before this code moved into the library, and did not change. Compared with 0.9, the default rotation of <code>rabitqlib.quant</code> changed anyway (#268).</li>
+</ul>
+<h2 id="python-changes">Python changes<a class="headerlink" href="#python-changes" title="Permanent link">&para;</a></h2>
+<ul>
+<li>New <code>QGEMeans</code> and <code>QGEMeansParameters</code> (#261): mini-batch e-means (<a href="https://arxiv.org/abs/2611.09501">arXiv:2611.09501</a>) that assigns each mini-batch through a SymphonyQG graph over the current centroids. They follow the other clustering classes: <code>train</code>, <code>assign</code>, <code>centroids</code>, <code>assignments</code>, <code>distances</code>, <code>obj</code>, <code>final_obj</code> and <code>iteration_stats</code>, with <code>final_assignment</code> <code>'approximate'</code> or <code>'exact'</code>. A failed <code>train</code> raises and keeps the previous results, and results do not depend on the thread count. Defaults are <code>niter=8</code>, <code>batch_size=0</code> (the e-means batch-size law), <code>max_degree=32</code>, <code>ef_construction=240</code>, <code>ef_search=16</code> and <code>graph_build_iterations=1</code>; training needs <code>n &gt;= k &gt; max_degree</code>. The contributor measured, at the commit of #261, with one thread on a Xeon Gold 6418H and GCC 14 with <code>-march=native</code>, one run each: on GIST1M with k = 4096, 8 iterations gave a 0.66% lower WCSS than 25 iterations of <code>QGKMeans</code> in 157.7 s instead of 215.2 s, and on SIFT1M with k = 2048 a 0.39% lower WCSS in 53.4 s instead of 94.3 s. The GIST1M runs shared the machine with other jobs. See <a href="../../clustering/#qgemeans">QGEMeans</a>.</li>
+<li>New <code>HnswIndex.cluster_id_of(id)</code>, which returns the cluster of a stored point, also after <code>remove</code>, and <code>HnswIndex.shrink_to_fit()</code>, which reduces the capacity to <code>max(1, num_stored_points)</code> (#294).</li>
+<li>New <code>rabitqlib.VectorIndex</code>, a <code>typing.Protocol</code> of the members that the three index classes share, for type annotations (#287). It is not <code>runtime_checkable</code>, so <code>isinstance</code> raises <code>TypeError</code>. <code>rabitqlib.__all__</code> now has 12 names: <code>QGEMeans</code>, <code>QGEMeansParameters</code> and <code>VectorIndex</code> are new.</li>
+<li><code>quant.Rotator(dim)</code> defaults to <code>method="fht_block"</code> (#268). <code>"fht"</code> still means <code>"fht_kac"</code>, so code that passes <code>method="fht"</code> keeps the old rotation. <code>method</code> and <code>repr</code> can return <code>"fht_block"</code>. Code that recreates an old rotator from its <code>seed</code> alone must now pass <code>method="fht_kac"</code>; a blob from <code>to_bytes</code> records its method. Rotators whose <code>padded_dim</code> exceeds the limit in the next item can only be restored from their <code>to_bytes()</code> blob.</li>
+<li>A new <code>quant.Rotator</code> with <code>method="fht_kac"</code> (or <code>"fht"</code>) accepts <code>padded_dim</code> up to twice the largest power of two not above <code>dim</code> (#268). Beyond that some coordinates were never transformed; for example, <code>Rotator(65, method="fht_kac", padded_dim=160)</code> raises <code>ValueError: padded_dim must be at most 128 for method 'fht_kac' and dim 65; got 160</code>. Rotators of that shape saved by earlier releases still load with <code>from_bytes</code>.</li>
+<li>Messages that name the rotator change (#268): an invalid <code>method</code> raises <code>method must be 'fht_block', 'fht_kac' (alias 'fht') or 'matrix'</code>, a <code>quant.Rotator</code> of fewer than 64 dimensions <code>dim must be at least 64 for method 'fht_block'; got 63</code>, and an index of an unsupported dimension <code>Unsupported dimension for FhtBlockRotator</code>. The exception types do not change.</li>
+<li>A failed <code>HnswIndex.save</code> while writing still raises <code>RuntimeError</code>, but its message now comes from the standard library, for example <code>basic_ios::clear: iostream error</code>, instead of <code>HNSW index file cannot be written</code> (#273). Failing to open the file keeps its message.</li>
+<li><code>QGKMeans.train</code> checks <code>max_degree</code>, <code>ef_construction</code>, <code>ef_search</code> and <code>graph_build_iterations</code> before the input (#272). Input with several errors may now report a graph setting first, for example <code>ValueError: QGKMeans max_degree must be a positive multiple of 32</code> instead of the dimension mismatch.</li>
+<li><code>quant.pack_fastscan_blocks</code> packs with the library's C++ code (#286). Its output is byte-identical; bit sets whose rows are not contiguous are first copied, which needs <code>n * d / 8</code> more bytes.</li>
+</ul>
+<h2 id="c-changes">C++ changes<a class="headerlink" href="#c-changes" title="Permanent link">&para;</a></h2>
+<h3 id="installation-and-linking">Installation and linking<a class="headerlink" href="#installation-and-linking" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Rebuild every C++ program against 0.10; no binary compatibility with 0.9 is promised, and object layouts change (<code>IvfIndex</code> and <code>HnswIndex</code> hold one more pointer, <code>Rotator</code> has a new virtual function).</li>
+<li><code>find_package(rabitqlib 0.9)</code> does not find 0.10, because the package accepts only its own minor version. Request <code>0.10</code>, or a range such as <code>0.10...&lt;0.11</code>.</li>
+<li>Install 0.10 into an empty prefix. <code>cmake --install</code> does not remove files, so installing over 0.9 leaves the 31 headers that 0.10 no longer installs and the 8 files of the vendored hnswlib. A program that still includes one may then compile against the stale header and fail to link.</li>
+<li>0.10 installs 54 first-party headers instead of 78: 31 are removed and 7 added. The <a href="../../modular_migration/#from-09-to-010">C++ migration guide</a> lists them and what to use instead.</li>
+<li>The vendored hnswlib is no longer installed (#295). Index installations carry its license as <code>share/doc/rabitqlib/hnswlib-LICENSE</code>, and wheels as <code>rabitqlib/licenses/hnswlib.txt</code>. The library compiles its copy under a namespace of its own (#307), so a program can also link upstream hnswlib; before, the program's copy could replace the library's at link time and drop the library's <code>addPoint</code> fixes.</li>
+<li><code>RABITQ_ENABLE_NATIVE_OPTIMIZATION</code> defaults to ON only when RaBitQ-Library is the top-level CMake project (#284). Under <code>add_subdirectory</code> or FetchContent it defaults to OFF, giving portable code; set it to ON to opt in. An existing build directory keeps the cached value. Run-time dispatch to AVX2, AVX-512 and NEON kernels does not change. Top-level builds, including a local <code>pip install .</code>, still default to ON, so builds for distribution must pass OFF.</li>
+<li>New <code>RABITQ_ENABLE_TSAN</code> option, OFF by default, builds the C++ tests with ThreadSanitizer under Clang or GCC (#285). It cannot be combined with <code>RABITQ_ENABLE_SANITIZERS</code> or the Python bindings.</li>
+<li>Several functions that 0.9 defined in headers are now compiled in the library: <code>fastscan::pack_codes</code> and <code>unpack_codes</code>, the FastScan batch encoders (<code>quantize_one_batch</code>, <code>quantize_qg_batch</code>, <code>quantize_split_batch</code>) and the query classes need <code>rabitqlib::fastscan</code>; the rotators, encoders and <code>rabitq_impl</code> functions need <code>rabitqlib::core</code>. CMake targets link them already. A program that builds without CMake must link <code>rabitq_index</code>, <code>rabitq_fastscan</code> and <code>rabitq_core</code> in that order and, when the library was built with OpenMP, the OpenMP runtime (for example with <code>-fopenmp</code>). <code>quantize_one_batch&lt;T, true&gt;</code> and <code>one_bit_compact_codes&lt;..., true, ...&gt;</code> now run in parallel when the library was built with OpenMP, whatever the caller's flags (#283, #308).</li>
+<li>The <a href="../../cpp_integration/#choose-a-component">C++ integration guide</a> explains the limits that remain for programs that compile files including RaBitQ-Library headers with different instruction-set flags, or at <code>-O0</code>.</li>
+</ul>
+<h3 id="index-classes">Index classes<a class="headerlink" href="#index-classes" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code> are now the only installed index classes (#302). <code>ivf::IVF</code>, <code>ivf::Cluster</code>, <code>hnsw::HierarchicalNSW</code>, <code>symqg::QuantizedGraph</code>, <code>symqg::QuantizedQuery</code> and <code>symqg::QGBuilder</code>, which 0.9 installed without a compatibility promise, compile from <code>src/index/</code> and are removed from the installed headers with their helpers, such as the visited sets, search buffers and IVF initializers (#295, #296). The supported classes read every file the removed classes wrote. The <a href="../../modular_migration/#index-classes-no-longer-installed">C++ migration guide</a> maps each removed call. Choosing the rotator, dimensions below 64 or above 65,536, building a SymphonyQG graph in steps and rebuilding a loaded index in place have no replacement.</li>
+<li><code>IvfIndex::seed()</code> and <code>SymqgIndex::seed()</code> return <code>std::optional&lt;uint64_t&gt;</code> instead of <code>std::optional&lt;uint32_t&gt;</code>, like <code>HnswIndex::seed()</code> (#287). <code>auto</code> and <code>has_value()</code> keep working; <code>uint32_t s{*index.seed()}</code> is a narrowing error under Clang (a warning under GCC). The seeds these classes record still fit in 32 bits.</li>
+<li>The thread count of <code>IvfIndex::set_centroids</code> and of <code>SymqgIndex::add</code> is a <code>std::optional&lt;size_t&gt;</code>, as on the other methods (#287). Calls with an integer compile unchanged and, without a value, still use every available CPU, capped by <code>OMP_NUM_THREADS</code>. Member function pointers, <code>decltype</code> and mangled names change, and <code>{}</code> now means no value.</li>
+<li><code>IvfIndex::add(nullptr, n)</code> with <code>n &gt; 0</code> throws <code>std::invalid_argument("IvfIndex add data must not be null")</code> before checking the other arguments (#287).</li>
+<li>New <code>HnswIndex::cluster_id_of(Id)</code> and <code>HnswIndex::shrink_to_fit()</code>, as in Python (#294). <code>cluster_id_of</code> throws <code>std::logic_error</code> before training and <code>std::invalid_argument</code> for an ID outside the stored points.</li>
+<li>A failed <code>HnswIndex::save</code> while writing throws <code>std::ios_base::failure</code> from the stream, like IVF-RaBitQ and SymphonyQG, instead of <code>std::runtime_error("HNSW index file cannot be written")</code> (#273). Under the old libstdc++ ABI, <code>catch (std::runtime_error&amp;)</code> does not catch it.</li>
+<li><code>HnswIndex::search</code> writes its results straight into the caller's buffers (#285). If it throws, the outputs may be partly written. Inputs and outputs must not overlap.</li>
+<li>New <code>clustering/parameters.hpp</code> declares <code>RaBitQKMeansParameters</code> and <code>FinalAssignmentMode</code> with standard headers only; <code>index/ivf_index.hpp</code> and <code>index/hnsw_index.hpp</code> include it, so <code>cp()</code> needs no further include (#287). <code>index/training.hpp</code> now includes only that header and <code>core/metric.hpp</code> (#289); include <code>clustering/rabitqkmeans.hpp</code> for the model.</li>
+<li>The <a href="../../index/usage/#shared-index-class-contract">shared index class contract</a> documents the defaults, thread counts and seeds that the three classes share.</li>
+</ul>
+<h3 id="rotators">Rotators<a class="headerlink" href="#rotators" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>RotatorType::FhtBlockRotator</code>, value 2, is new, and <code>choose_rotator</code> defaults to it (#268). Index files and blobs store it as method 3, not 2. A <code>switch</code> over <code>RotatorType</code> without a <code>default</code> may warn about it.</li>
+<li><code>choose_rotator</code> with <code>RotatorType::FhtKacRotator</code> throws <code>std::invalid_argument</code> for a <code>padded_dim</code> above twice the largest power of two not above <code>dim</code> (#268). Rotators of that shape saved earlier still load.</li>
+<li>Code that saved a rotator's state without its type and restores it into <code>choose_rotator&lt;float&gt;(dim)</code> now reads that state into an FHT/block rotator without an error. Pass <code>RotatorType::FhtKacRotator</code> for state saved by 0.9, or store the type with the state.</li>
+<li><code>Rotator&lt;T&gt;</code> can no longer be implemented outside the library (#281): its constructors are private and the three rotators are <code>final</code>. Use <code>dim()</code> and <code>padded_dim()</code> instead of the protected <code>dim_</code> and <code>padded_dim_</code>. The new pure virtual <code>type()</code> changes the virtual table, and copy assignment through a <code>Rotator</code> reference, which copied only the dimensions, no longer compiles.</li>
+<li>New <code>supported_dim(RotatorType, size_t)</code> tells whether a rotator type accepts a dimension.</li>
+<li><code>core/rotator.hpp</code> now includes <code>utils/memory.hpp</code>, which needs C11 <code>aligned_alloc</code>, and no longer provides <code>&lt;optional&gt;</code>, <code>&lt;atomic&gt;</code>, <code>&lt;cassert&gt;</code> or Eigen. It still includes <code>utils/space.hpp</code>, but include that header yourself if you use it.</li>
+</ul>
+<h3 id="templates-limited-to-supported-types">Templates limited to supported types<a class="headerlink" href="#templates-limited-to-supported-types" title="Permanent link">&para;</a></h3>
+<p>The templates that 0.10 compiles in the library accept only the types it compiles them for; other types fail to compile with a <code>static_assert</code> (#276, #279–#283, #308). Some combinations below did not compile in 0.9 either; they are marked as before.</p>
+<ul>
+<li><code>utils/space.hpp</code> and <code>utils/input_checks.hpp</code>: <code>euclidean_sqr</code>, <code>dot_product_dis</code>, <code>l2norm_sqr</code>, <code>dot_product</code>, <code>vec_rescale</code>, <code>normalize_vec</code>, <code>data_range</code>, <code>compute_centroid</code> and <code>all_finite</code> take <code>float</code> or <code>double</code>; <code>scalar_quantize</code> codes are <code>uint8_t</code>, <code>uint16_t</code> or <code>uint32_t</code>; <code>pack_binary</code> and <code>pack_binary_to_bytes</code> words <code>uint8_t</code> to <code>uint64_t</code>; <code>ip_fxi</code> takes <code>float</code> or <code>double</code> with <code>uint8_t</code>, <code>uint16_t</code>, <code>uint32_t</code> or <code>int</code> codes. <code>long double</code> is no longer accepted.</li>
+<li><code>core/encoder.hpp</code> and <code>core/detail/rabitq_impl.hpp</code>: data is <code>float</code> or <code>double</code>, and codes are <code>uint8_t</code>, <code>uint16_t</code>, <code>uint32_t</code> or <code>int</code>, so <code>quantize_full_single</code> or <code>quantize_scalar</code> with <code>uint64_t</code>, signed 8-, 16- or 64-bit, <code>char</code> or <code>bool</code> codes no longer compile. <code>ex_bits_compact_code</code> takes <code>uint8_t</code> codes, as before. The code words of <code>quantize_compact_one_bit</code> (pointers), <code>one_bit_compact_code</code>, <code>one_bit_compact_codes</code> and <code>one_bit_compact_code_to_bytes</code> must be exactly <code>uint8_t</code>, <code>uint16_t</code>, <code>uint32_t</code> or <code>uint64_t</code>; an unsigned type of the same width under another name, such as <code>unsigned long long</code> on Linux, is rejected. <code>one_bit_compact_codes</code> takes <code>T*</code> or <code>detail::PackedArrayView&lt;T&gt;</code> for each factor accessor; iterators no longer compile.</li>
+<li><code>SplitSingleQuery</code> is usable only with <code>float</code>, as before, and its copy, move, assignment and <code>set_g_add</code> no longer compile for other types.</li>
+<li><code>choose_rotator</code> and <code>MatrixRotator</code> take <code>float</code> or <code>double</code>; the FHT rotators take <code>float</code>, as before.</li>
+<li><code>fastscan</code>: <code>Lut</code>, <code>BatchQuery</code> and <code>pack_lut</code> take <code>float</code> or <code>double</code>, even for default construction and <code>sizeof</code>; <code>SplitBatchQuery</code> takes only <code>float</code> (use <code>Lut&lt;double&gt;</code> for the same LUT bytes); <code>qg_batch_estdist</code> takes <code>float</code> or <code>double</code>, with <code>int32_t</code> accumulators as before; <code>quantize_one_batch</code> and <code>quantize_qg_batch</code> take <code>float</code> or <code>double</code>.</li>
+</ul>
+<h3 id="removed-and-moved">Removed and moved<a class="headerlink" href="#removed-and-moved" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>rabitqlib::random_gaussian_matrix&lt;T&gt;</code> moves to <code>rabitqlib::detail</code> in <code>core/detail/random_matrix.hpp</code> and takes <code>float</code> or <code>double</code> (#276). Prefer <code>choose_rotator</code> for a random rotation.</li>
+<li><code>fastscan::get_column</code> is removed (#282).</li>
+<li><code>rabitq_impl::one_bit::one_bit_batch_code</code> is no longer installed (#283). Call <code>quant::quantize_one_batch</code> or <code>quant::quantize_qg_batch</code> for each block of 32 vectors, or <code>one_bit_compact_codes</code> followed by <code>fastscan::pack_codes</code> to keep the factors yourself.</li>
+<li>Library-only helpers of <code>rabitq_impl</code> and of the clustering classes are no longer installed (#279, #289–#291); the <a href="../../modular_migration/#internal-headers">migration guide</a> lists them.</li>
+<li>The installed headers declare no per-ISA kernels (<code>*_generic</code>, <code>*_avx2</code>, <code>*_avx512</code>, <code>*_neon</code>) any more, except <code>simd::unpacking_excode_generic</code> (#296). Call the dispatching functions instead, for example <code>Rotator&lt;float&gt;::rotate</code> for <code>simd::fht_rotate_avx2</code>; they select the best kernel for the CPU, and there is no supported way to call a specific ISA.</li>
+</ul>
+<h3 id="deprecated">Deprecated<a class="headerlink" href="#deprecated" title="Permanent link">&para;</a></h3>
+<p>These functions in <code>utils/space.hpp</code> and <code>utils/warmup_space.hpp</code> have no caller in the library and are marked <code>[[deprecated]]</code>, to be removed in a later release (#276): <code>load_unaligned_u64</code> (use <code>std::memcpy</code>), <code>vec_rescale</code>, <code>normalize_vec</code>, <code>excode_ipimpl::ip_fxi</code>, <code>reverse_bits</code>, <code>reverse_bits_u64</code>, <code>mask_ip_x0_q_old</code> (use <code>mask_ip_x0_q</code>), <code>ip_x0_q</code>, <code>ip_bin_bin</code>, <code>ip_byte_bin</code>, <code>popcount</code> and <code>warmup_ip_x0_q</code>. Builds with <code>-Werror</code> fail on their use.</p>
+<h3 id="clustering">Clustering<a class="headerlink" href="#clustering" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>qgkmeans::QGKMeans</code> checks its graph settings in the constructor (#272): <code>max_degree</code> must be a positive multiple of 32 below <code>k</code>, so with the default degree of 32, <code>k</code> must be above 32; <code>ef_construction</code>, <code>ef_search</code> and <code>graph_build_iterations</code> must be positive. 0.9 reported them only when training or graph construction started.</li>
+<li>RaBitQKMeans, QGKMeans and their workers are compiled in <code>rabitqlib::index</code> (#289–#291). <code>LloydKMeans</code> and <code>EMeans</code> link only for the library's own policies, and the policy types are declarations without constructors or member functions. <code>qgkmeans::QGAssigner</code> keeps its interface but holds its implementation through a pointer: it is still movable and not copyable, and a moved-from object can only be destroyed, assigned or given <code>clear_hints()</code>. Layouts and constructor symbols change, so rebuild.</li>
+<li><code>CentroidGraphCache</code> moves from <code>qgkmeans::detail</code> in <code>clustering/qgkmeans.hpp</code> to <code>clustering::detail</code> in the new <code>clustering/detail/centroid_graph_cache.hpp</code>, which only declares it (#290, #291). It has a <code>noexcept</code> move, so <code>QGKMeans</code> moves without throwing. The graph a trained model keeps no longer holds a graph builder and search scratch: at k = 20,000 and d = 128 its heap use fell from 61.5 to 39.8 MiB in the measurement of #290 against the preceding development commit; 0.9 keeps the same builder and scratch.</li>
+<li>New <code>qgemeans::QGEMeans</code> and <code>QGEMeansParameters</code> in <code>clustering/qgemeans.hpp</code>, as in Python (#261).</li>
+</ul>
+<h3 id="fastscan-additions">FastScan additions<a class="headerlink" href="#fastscan-additions" title="Permanent link">&para;</a></h3>
+<p>These follow the <a href="../../rabitq/advanced_api/#changes-in-010">provisional advanced API</a>, which lists them with the 0.10 changes to its members (#286):</p>
+<ul>
+<li><code>split_batch_estdist(batch, query, est, lower, ip)</code> takes the dimension and the high-accuracy mode from the prepared <code>SplitBatchQuery&lt;float&gt;</code>. The seven-argument form is unchanged and not deprecated. Taking the address of <code>split_batch_estdist</code> now needs a cast to the wanted overload.</li>
+<li><code>qg_batch_estdist_mask</code> scores a <code>QGBatchDataMap</code> batch and returns a bit mask of candidates.</li>
+<li><code>ConstBatchDataMap&lt;T&gt;::data_bytes</code> is new; <code>BatchDataMap&lt;T&gt;::data_bytes</code> and <code>BaseDataMap&lt;T&gt;::data_bytes</code> throw <code>std::length_error</code> when the size does not fit in <code>size_t</code>, where they wrapped around.</li>
+<li><code>quant::provisional::pack_fastscan_blocks</code> in <code>fastscan/provisional/quantize.hpp</code> packs v1 sign bits and factors into FastScan blocks, as <code>rabitqlib.quant.pack_fastscan_blocks</code> does.</li>
+</ul>
+<h3 id="fewer-transitive-includes">Fewer transitive includes<a class="headerlink" href="#fewer-transitive-includes" title="Permanent link">&para;</a></h3>
+<p>The clustering, encoder, query and estimator headers and <code>index/training.hpp</code> include far fewer headers, because their implementations moved into the library (#276–#283, #289–#291); most other headers are unchanged, and <code>index/ivf_index.hpp</code> and <code>index/hnsw_index.hpp</code> add <code>clustering/parameters.hpp</code>. No header outside <code>core/detail/</code> brings in Eigen any more, where 18 did in 0.9; <code>core/detail/eigen.hpp</code> and <code>core/detail/random_matrix.hpp</code> still do. For example, <code>index/training.hpp</code> brings in 2 other first-party headers instead of 40, <code>clustering/rabitqkmeans.hpp</code> 3 instead of 39, and <code>core/encoder.hpp</code> 9 instead of 18. <code>core/api.hpp</code> is unchanged. Code that used declarations from a header it did not include, such as <code>&lt;optional&gt;</code>, <code>&lt;vector&gt;</code>, <code>&lt;random&gt;</code>, <code>&lt;stdexcept&gt;</code>, <code>core/metric.hpp</code>, <code>utils/space.hpp</code> or the FastScan headers, must include them itself.</p>
+<h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A failed refit of <code>RaBitQKMeans</code> or <code>QGKMeans</code>, in C++ or Python, keeps the previous model, as documented (#269). It used to leave the centroids half updated, and <code>assign</code> then used them. A refit now keeps the old results in memory until it succeeds.</li>
+<li>Copy assignment of <code>MatrixRotator</code>, <code>FhtKacRotator</code>, <code>Lut</code>, <code>BatchQuery</code> and <code>SplitBatchQuery</code> leaves the target unchanged when it throws (#281, #282). With libc++ or the MSVC standard library, a failed allocation could leave an FHT rotator without its signs or a query unprepared. Copy assignment of a query now always allocates, and the target keeps only the source's size.</li>
+<li><code>MatrixRotator</code> throws <code>std::invalid_argument</code> for <code>padded_dim &lt; dim</code>, where it overflowed a buffer, and for <code>dim == 0</code>, which was undefined behavior, and <code>std::bad_alloc</code> before allocating a matrix whose size does not fit (#281).</li>
+<li>SymphonyQG graph construction no longer divides by zero when it completes the degree of a vertex next to a point at distance zero, such as a duplicate (#293). Graphs do not change.</li>
+<li>SymphonyQG inner-product builds (<code>metric="ip"</code>) no longer take the square root of a negative number when they complete node degrees (#311). The negative product came from two build distances of opposite sign; its NaN result already kept the edge, so graphs, saved files and search results do not change. The square root could raise the floating-point invalid flag (<code>FE_INVALID</code>), set <code>errno</code> to <code>EDOM</code> where <code>std::sqrt</code> reports through <code>errno</code>, and stop C++ programs that enable floating-point traps with <code>SIGFPE</code>. Every earlier release with inner-product SymphonyQG builds had the same square root.</li>
+<li>A program that compiled files including RaBitQ-Library headers with AVX-512 flags could supply its copy of an inline function to the library's own calls, so a build meant for any x86-64 CPU could execute AVX-512 instructions (#276–#283, #308, #309). These functions are now compiled in the library, and its Eigen and hnswlib code uses private namespaces. A CI check compiles probe programs against the installed headers with GCC 14 and Clang 23 and finds no such divergent copy; the <a href="../../cpp_integration/#choose-a-component">C++ integration guide</a> lists what it does not cover.</li>
+</ul>
+<h2 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Batched IVF search with Flat routing</strong> reads each centroid once for a block of queries and spreads the cluster scans over the threads (#265). It applies to batches large enough to give each thread at least 32 queries, with at least 256 clusters and <code>nprobe</code> at most a quarter of them; other searches route each query on its own as before. On GIST1M (4096 clusters, 5 bits, L2, a file saved by 0.9), a Xeon Gold 6418H with GCC 14 and NATIVE=OFF measured, per query on one thread, 0.63 and 0.55 of the 0.9 time at batches of 32 and 64 with <code>nprobe</code> 64, and 0.32–0.73 at batch 1000 with <code>nprobe</code> 16 to 256; batch 1000 with <code>nprobe</code> 64 on 4 threads took 0.56. Batch 1 and batch 8, which route each query on its own, took 0.97–1.00 of the 0.9 time. Results and Recall@10 were identical.</li>
+<li>FastScan on ARM64 accumulates the lookup-table bytes of each 32-vector batch with NEON in 16-bit lanes (#265). The contributor measured GIST1M IVF search on an Apple M5 Pro at the commit of the pull request, without CPU pinning: 458 µs per query instead of 623 µs at batch 1 and <code>nprobe</code> 64.</li>
+<li>FHT/block costs more than FHT/Kac to rotate a vector on AVX-512, for example 1.32 µs instead of 0.79 µs at 960 dimensions, and within 15% with NEON (#268). This adds about 0.2–0.55 µs per query, estimated rather than measured end to end, under 1% of IVF-RaBitQ search time.</li>
+<li>Microbenchmarks that call the encoders directly are slower: by 9% on one thread and 11% on four threads at 64 dimensions with GCC 14, and by 6% at 960 dimensions with Clang 23 on one thread (Xeon Gold 6418H), compared with the development tree before the encoders moved into the library. The cause is not known. Adding vectors to IVF-RaBitQ and search showed no measurable change, and 0.10 makes no performance claim for encoding.</li>
+<li>SymphonyQG cosine builds that #298 repairs can take longer, because refinement now works on a full initial graph: 400,000 GIST and MSong rows took 14.2 and 7.4 s instead of 8.9 and 4.6 s with 24 threads, still faster than <code>init="random"</code>. Raw inner-product builds of the same rows took about 11–12% longer and are slower than <code>init="random"</code>.</li>
+</ul>
+<h2 id="downstream">Downstream<a class="headerlink" href="#downstream" title="Permanent link">&para;</a></h2>
+<p>The release candidate was checked with two downstream projects on Linux x86-64 (Xeon Gold
+6418H, GCC 14.3, Python 3.13, with the Python wheel built with native optimization OFF):</p>
+<ul>
+<li><strong>txtai 9.15.0</strong>, through its <code>rabitq</code> backend: its <code>testrabitq</code> passes 6 of 6, as with rabitqlib 0.9.0. In a seeded 10,000 × 240 check through <code>ANNFactory</code>, IVF-RaBitQ (nbits 1, 4 and 32) and HNSW-RaBitQ (nbits 1 and 4) build, search, save and load as with 0.9.0, with the same ID and score conventions and identical results after reloading. IVF appends and deletes work, and deleted IDs stay absent after save and load. Indexes saved by txtai with 0.9.0 load with identical IDs and scores. Recall@10 matches 0.9.0: on 20,000 Contriever embeddings and on 10,000 × 240 Gaussian vectors, over 33 fixed seeds, the mean differences for HNSW-RaBitQ nbits 1 and 4 (<code>efsearch</code> 64, 128 and 1000) and for IVF-RaBitQ nbits 1 after deletes lie between −0.0013 and +0.0019, with every Welch 95% interval inside ±0.01. Because of #268 and #288, a single seed builds a different HNSW graph than in 0.9.0: at txtai's default seed on the Gaussian data, HNSW-RaBitQ nbits 4 recall is 0.48 instead of 0.51.</li>
+<li><strong>zvec main <code>02a48109</code></strong>, which uses core and FastScan with OpenMP and native optimization OFF, in C++17: its four RaBitQ test targets pass 39 of 39, as with its v0.7.0 pin, and all 14 files that use rabitqlib compile unchanged. zvec needs three changes of its own: rebasing its patch of <code>rotator_avx512.cpp</code> onto 0.10 (its <code>rotator_kernels.hpp</code> part is no longer needed), renaming <code>kbxsumq()</code> to <code>g_kbxsumq()</code> in a test (a 0.8.0 change), and replacing the test's direct call of <code>simd::fht_rotate_avx2</code>, which no installed header declares since 0.10. The rabitqlib members zvec uses are those of the <a href="../../rabitq/advanced_api/">provisional advanced API</a>.</li>
+<li>Not tested: zvec on Windows, ARM64 and macOS; txtai with GPUs or at large scale.</li>
+</ul>
+<p>Programs that use core and FastScan directly, as zvec does, should check these points when they move to 0.10:</p>
+<ul>
+<li>No installed header declares <code>simd::fht_rotate_avx2</code> and the other per-ISA functions. <code>Rotator&lt;float&gt;::rotate</code> dispatches to the best kernel for the CPU; there is no supported way to call a specific ISA.</li>
+<li>Code that restores a raw rotator state must pass its <code>RotatorType</code>, as described under <a href="#rotators">Rotators</a>; code that always passes the type is unaffected.</li>
+<li>The <a href="../../rabitq/advanced_api/#changes-in-010">provisional advanced API</a> lists the 0.10 changes to the members that integrations use.</li>
+<li>Programs that move from 0.7 also need the changes of 0.8 and 0.9: for example, <code>SplitSingleQuery::kbxsumq()</code> became <code>g_kbxsumq()</code> in 0.8.0, and patches written against the 0.7 sources of <code>src/simd/rotator_avx512.cpp</code> do not apply since 0.8.0.</li>
+</ul>
+<h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
+<p>Install 0.10 into an empty prefix, update <code>find_package(rabitqlib ...)</code> to 0.10, and
+rebuild every C++ program; follow the <a href="../../modular_migration/#from-09-to-010">C++ migration guide</a>
+for removed headers and classes, restricted templates and transitive includes. Python
+code that runs on 0.9 runs on 0.10, except that a new <code>"fht"</code> or <code>"fht_kac"</code> rotator
+rejects a <code>padded_dim</code> above twice the largest power of two not above <code>dim</code>; see the
+<a href="../../python_migration/#from-09-to-010">migration guide</a> for the changes that come without
+an error, including the default rotation. Files from every earlier release load in 0.10,
+but 0.9 cannot read the new indexes and FHT/block rotators that 0.10 creates, so keep a
+copy written by 0.9 if you may downgrade.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../../cpp_integration/" class="md-footer__link md-footer__link--prev" aria-label="Previous: C++ Integration">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                C++ Integration
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../0.9.0/" class="md-footer__link md-footer__link--next" aria-label="Next: 0.9.0">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                0.9.0
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; VectorDB Group, Nanyang Technological University
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/VectorDB-NTU/RaBitQ-Library" target="_blank" rel="noopener" title="RaBitQ Library on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://pypi.org/project/rabitqlib/" target="_blank" rel="noopener" title="RaBitQ Library on PyPI" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "content.code.copy", "navigation.footer", "navigation.indexes", "navigation.sections", "navigation.top", "search.highlight", "search.suggest"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
