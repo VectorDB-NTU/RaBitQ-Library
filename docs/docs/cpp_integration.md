@@ -86,12 +86,12 @@ The core example is built as the `core_example` CMake target. For the GIST bench
 
 The [core quantization v1 API](rabitq/core_api.md) has a C++ source-compatibility contract.
 Other C++ APIs may evolve, and no cross-version C++ binary ABI is promised.
-Pin the `v0.9.0` release and include RaBitQ-Library as a Git submodule:
+Pin the `v0.10.0` release and include RaBitQ-Library as a Git submodule:
 
 ```bash
 git submodule add https://github.com/VectorDB-NTU/RaBitQ-Library.git third_party/rabitqlib
 git submodule update --init --recursive
-git -C third_party/rabitqlib checkout v0.9.0
+git -C third_party/rabitqlib checkout v0.10.0
 git add third_party/rabitqlib
 ```
 
@@ -103,14 +103,13 @@ add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
 
-The pinned v0.9.0 enables native CPU tuning by default here too, so configure it with
-`-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` (or
-`set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)` before
-`add_subdirectory`) when the program runs on other machines; the library still selects
-AVX2, AVX-512 or NEON kernels at run time. From 0.10, native tuning is off by default
-under `add_subdirectory` and FetchContent; set the option to `ON` to tune for the build
-machine. A build directory configured with an earlier version keeps its cached value
-until you set the option or configure a new build directory.
+Under `add_subdirectory` and FetchContent, native CPU tuning is off by default, so the
+program runs on other machines; the library still selects AVX2, AVX-512 or NEON kernels
+at run time. Set `RABITQ_ENABLE_NATIVE_OPTIMIZATION` to `ON` to tune for the build
+machine. Releases before 0.10 enable native tuning here too; with them, configure
+`-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`. A build directory configured with an earlier
+version keeps its cached value until you set the option or configure a new build
+directory.
 
 Update the pinned revision deliberately when adopting upstream changes:
 
@@ -166,10 +165,10 @@ target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
 
 To require a release, pass its version, for example
-`find_package(rabitqlib 0.9 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
+`find_package(rabitqlib 0.10 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
 API, so only the same minor release, at or above a requested patch, satisfies the request:
-0.9.x does, 0.8 and 0.10 do not. A version range must stay within one minor release, for
-example `0.9...<0.10`.
+0.10.x does, 0.9 and 0.11 do not. A version range must stay within one minor release, for
+example `0.10...<0.11`.
 
 From your application's source directory, point CMake to the library installation.
 
@@ -258,7 +257,6 @@ Source-tree integration:
 set(RABITQ_BUILD_INDEX OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_FASTSCAN OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::core)
 ```
@@ -271,7 +269,6 @@ include(FetchContent)
 set(RABITQ_BUILD_INDEX OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_FASTSCAN OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(rabitqlib SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rabitqlib")
 FetchContent_MakeAvailable(rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::core)

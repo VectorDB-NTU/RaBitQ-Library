@@ -27,14 +27,16 @@ approximate nearest-neighbor search. See the [research papers](https://vectordb-
 
 ## News
 
+- **v0.10.0:** makes FHT/block the default rotation for new indexes (0.9 cannot
+  read them), adds `QGEMeans` clustering, speeds up batched IVF search with Flat routing,
+  and compiles most C++ numerical code into the library
+  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.0/)).
 - **v0.9.0:** removes the Python forms 0.8 deprecated, saves index format 2, and adds
   the cosine metric, `int64` IDs and C++ index classes that match the Python API
   ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.9.0/)).
 - **v0.8.5:** accepts the names 0.9 will use (`capacity`, `routing`, `ef_search`,
   k-means `nbits`) and deprecates the 0.8 spellings they replace
   ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.8.5/)).
-- **v0.8.4:** input validation reads each batch once instead of twice
-  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.8.4/)).
 
 Earlier versions: [all releases](https://github.com/VectorDB-NTU/RaBitQ-Library/releases).
 
@@ -62,7 +64,7 @@ settings, and limitations.
 ### Python
 
 ```bash
-python -m pip install --upgrade "rabitqlib>=0.9.0"
+python -m pip install --upgrade "rabitqlib>=0.10.0"
 ```
 
 Wheels support CPython 3.11–3.14 on Linux x86-64/ARM64, Windows x86-64,
@@ -93,8 +95,8 @@ distance, with smaller values first. Without `nprobe`, search probes
 Quantization remains approximate even when all clusters are probed.
 The [complete quick start](https://vectordb-ntu.github.io/RaBitQ-Library/quick_start/) explains result handling,
 measures recall while varying `nprobe`, and shows save/load. Code written for
-0.8 may need changes for 0.9; see the
-[migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/#from-08-to-09).
+0.9 runs on 0.10 with one exception, but 0.9 cannot read the indexes 0.10 creates; see the
+[migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/#from-09-to-010).
 
 For other indexes, see the [HNSW-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-Library/index/hnsw/#minimal-workflow) and
 [SymphonyQG](https://vectordb-ntu.github.io/RaBitQ-Library/index/qg/#minimal-workflow) examples.
