@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <cfenv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +42,7 @@
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/format_error.hpp"
+#include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
@@ -520,6 +523,65 @@ TEST(QgConstructionTest, ZeroDenominatorsDecideBySign) {
         0.75F
     );
     EXPECT_EQ(result.size(), 2U);
+}
+
+// Inner-product distances of opposite signs have a negative product, whose square root
+// is NaN. Such a pair does not occlude, as the NaN comparison decided before, and the
+// check must not raise FE_INVALID or, where std::sqrt reports through errno, set EDOM.
+TEST(QgConstructionTest, OppositeSignDistancesDoNotOcclude) {
+    constexpr size_t kDim = 64;
+    constexpr size_t kCount = 65;
+    // Inner-product distance 1 - dot: points 1 and 2 are at 1.
+    std::vector<float> data(kCount * kDim, 0.0F);
+    data[1 * kDim] = 1.0F;
+    data[2 * kDim + 1] = 1.0F;
+    QuantizedGraph<float> graph(
+        kCount, kDim, 32, METRIC_IP, RotatorType::FhtBlockRotator, 0, 42
+    );
+    QGBuilder builder(graph, 64, data.data(), 1, QGInitialization::Random, 42);
+    ASSERT_EQ(QGConstructionTestAccess::build_distance(builder, 2, 1), 1.0F);
+
+    // The numerator is 3 - 0.1 - 1 > 0. With the product clamped to zero, or its
+    // magnitude used, the neighbor would occlude the candidate.
+    std::feclearexcept(FE_ALL_EXCEPT);
+    errno = 0;
+    const auto result = QGConstructionTestAccess::probe_pruned_edges(
+        builder, {AnnCandidate<float>(1, -0.1F)}, {AnnCandidate<float>(2, 3.0F)}, 0.75F
+    );
+    EXPECT_NE(errno, EDOM);
+    EXPECT_EQ(std::fetestexcept(FE_INVALID), 0);
+    EXPECT_EQ(result.size(), 2U);
+}
+
+// Mixed-norm inner-product data gives opposite-sign distance pairs during refinement.
+// One thread builds, so the flags of the calling thread cover the whole build. On x86,
+// LLVM's OpenMP runtime clears these flags when a parallel region ends, so with it only
+// OppositeSignDistancesDoNotOcclude detects the invalid operation.
+TEST(QgConstructionTest, InnerProductBuildRaisesNoInvalidOperation) {
+    constexpr size_t kDim = 65;
+    constexpr size_t kCount = 512;
+    std::vector<float> data(kCount * kDim);
+    uint32_t state = 42;
+    for (size_t i = 0; i < kCount; ++i) {
+        const float scale = i % 32 == 0 ? 8.0F * 0.16F : 0.16F;
+        for (size_t j = 0; j < kDim; ++j) {
+            state = 1664525U * state + 1013904223U;
+            const int level = static_cast<int>(state >> 24) - 128;
+            data[i * kDim + j] = static_cast<float>(level) * 0.0078125F * scale;
+        }
+    }
+    for (const uint32_t bits : {32U, 4U}) {
+        SCOPED_TRACE(bits);
+        SymqgOptions options;
+        options.metric = METRIC_IP;
+        options.nbits = bits;
+        options.seed = 42;
+        SymqgIndex index(kDim, options);
+        std::feclearexcept(FE_ALL_EXCEPT);
+        index.add(data.data(), kCount, 1);
+        EXPECT_EQ(std::fetestexcept(FE_INVALID), 0);
+        EXPECT_EQ(index.num_points(), kCount);
+    }
 }
 
 TEST(QgConstructionTest, BuildsCompleteRowsOverDuplicatePoints) {
