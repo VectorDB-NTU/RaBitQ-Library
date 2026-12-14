@@ -139,8 +139,8 @@ combinations remain in the native Release and sanitizer suites. The job prints
 the runner CPU information before applying SDE's emulated CPU models.
 These are correctness checks, not hardware performance measurements.
 
-Source-install Python jobs check imports, index persistence, and both clustering
-APIs. Repaired-wheel jobs run the full core Python suite. Large-dimension Python
+Source-install Python jobs check imports, index persistence, and the three clustering
+classes (`RaBitQKMeans`, `QGKMeans` and `QGEMeans`). Repaired-wheel jobs run the full core Python suite. Large-dimension Python
 cases check representative binding/persistence paths; C++ covers each clustering
 dimension and storage layout.
 
@@ -295,6 +295,9 @@ sources compiling Eigen under a private namespace reference nothing under `Eigen
 `defines.hpp`.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
 index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/`.
+`unit/rabitqlib/utils/` also tests private index headers: the search buffer
+(`buffer_test.cpp`), the visited sets (`visited_set_test.cpp`) and HNSW's NEON search
+(`neon_hnsw_test.cpp`).
 `CoreModuleBoundary` also rejects format-specific declarations/constants in core and
 numerical utilities, complementing include-path and symbol checks. For the templates
 that the library compiles for fixed types (`utils/space.hpp`, `utils/input_checks.hpp`,

@@ -46,6 +46,7 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/fastscan/` | All 32-vector batch layouts, encoding adapters, packing, LUT/estimation and FastScan/HACC |
 | `include/rabitqlib/core/types.hpp`, `core/detail/eigen.hpp` | Numerical configuration/types and internal Eigen aliases, respectively |
 | `include/rabitqlib/index/types.hpp` | Point IDs, add and graph search options, and ANN candidate values; no Eigen dependency |
+| `include/rabitqlib/index/format_error.hpp`, `index/training.hpp` | `FormatError`, thrown when an index file is damaged, mismatched or unreadable by this release; the default centroid training parameters of `IvfIndex` and `HnswIndex` (`default_training_parameters`) |
 | `include/rabitqlib/index/ivf_index.hpp` | `IvfIndex`, the supported C++ IVF API: the Python workflow over `ivf::IVF` |
 | `include/rabitqlib/index/hnsw_index.hpp` | `HnswIndex`, the supported C++ HNSW API: the Python workflow over `hnsw::HierarchicalNSW` |
 | `include/rabitqlib/index/symqg_index.hpp` | `SymqgIndex`, the supported C++ SymphonyQG API: the Python workflow over `symqg::QuantizedGraph<float>` and `QGBuilder` |
@@ -60,12 +61,14 @@ factors estimate L2 distance or inner product.
 | `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,qg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), the unsupported index classes behind the supported ones (`ivf.hpp` with `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`, `qg_builder.hpp`: construction, in-memory record layouts, search, save and load; no compatibility promise), the stored metric (`stored_metric.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache and traversal function type, and the visited sets with their pool) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `src/index/` |
-| `python_bindings/` | pybind11 extension binding the supported index classes (`*_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
+| `python_bindings/` | pybind11 extension: the module entry point with `FormatError` and the thread-count helpers, which registers the other parts (`rabitq_bindings.cpp`), the supported index classes (`ivf_bindings.cpp`, `hnsw_bindings.cpp`, `symqg_bindings.cpp`), the native k-means classes (`kmeans_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
 | `sample/cpp/`, `sample/python/` | Usage examples |
+| `benchmarks/` | ANN and k-means benchmark workflows (Python), the standalone core benchmark (`core/`) and the component hot-path benchmarks (`hotpaths/`); see `benchmarks/README.md` |
 | `tests/` | C++ reference/unit tests (`unit/`), Python tests (`python/`), frozen fixtures (`fixtures/`), and consumer, dispatch, failure and allocation tests; see [Test structure](../tests/README.md#test-structure) |
 | `docs/docs/` | MkDocs site sources |
 | `docs/maintaining.md` | CI routing, required checks, pull request labels and releases |
-| `scripts/`, `.github/` | Format and analysis scripts; CI workflows, actions and automation scripts (see `docs/maintaining.md`) |
+| `cmake/` | The installed package configuration template (`rabitqlibConfig.cmake.in`) and OpenMP discovery (`rabitqOpenMP.cmake`) |
+| `scripts/`, `.github/` | Format and analysis scripts, and the [consumer ISA probe](#consumer-isa-probe)'s probe list, allowlists and checker (`scripts/consumer_isa/`); CI workflows, actions and automation scripts (see `docs/maintaining.md`) |
 
 ## Development checks
 
@@ -265,7 +268,8 @@ vendored Eigen stays installed). `WORK_DIR/report.json` records which units foun
 `WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
 temporary directory is kept when the check fails.
 
-CI runs the check when `include/`, `src/`, the root CMake files or the checker change, as
+CI runs the check when `include/`, `src/`, the root `CMakeLists.txt`, `cmake/`,
+`.github/workflows/test.yaml` or the checker change, as
 one job per compiler, `Consumer ISA probe (gcc)` and `Consumer ISA probe (clang)`: compiling
 takes most of the time on a four-core runner. `Consumer ISA probe`, a required check on
 `main`, [summarizes them](maintaining.md#matrix-summary-checks). Each job uploads its `WORK_DIR`'s
@@ -949,9 +953,8 @@ its upper and base layers use `upper_layer_max_degree_` and
 `base_layer_max_degree_`. QG's `max_degree_` is its fixed row degree, a multiple
 of 32. These settings are not interchangeable.
 
-Public names and Python keywords are compatibility contracts. For example,
-`Cluster::num()` and QG's `degree_bound()` retain their existing spellings, as do the Python vocabulary `seed`, `train`,
-`obj`, `nsplit`, `final_obj` and `niter`. Since 0.9, Python
+Public names and Python keywords are compatibility contracts. For example, the Python
+vocabulary `seed`, `train`, `obj`, `nsplit`, `final_obj` and `niter` retains its spelling. Since 0.9, Python
 spells each concept one way on the index and k-means classes: `ef_search`,
 `ef_construction`, `max_degree`, `nbits` (32 for raw storage), `routing` and `capacity`
 (#232, #233). The C++ index classes and `QGKMeansParameters` use the same names; the index
@@ -984,7 +987,7 @@ public and protected names, Python keywords, field order and numerical operation
 - Clustering's private state uses `dim_`, `num_points_`, `num_clusters_`,
   `num_workers_` and `data_`. Keep public `d`, `k`, `num_threads` and the graph parameter
   names (`ef_search`, `graph_build_iterations` and, since 0.9, `max_degree`,
-  `ef_construction` and `nbits`) compatible. The private graph iteration count is `graph_build_iterations_`.
+  `ef_construction` and `nbits`) compatible.
   Per-point centroid IDs are `assignments` (arrays) and `cluster_id` (scalars);
   `label` stays reserved for HNSW's caller-visible labels.
 - FHT backend arguments use `rotated_data`, `padded_dim`, `trunc_dim` and

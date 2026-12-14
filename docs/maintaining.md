@@ -60,8 +60,8 @@ change detection fails, so a detection error cannot silently waive a check.
 
 Every Linux and macOS build job in the `Test` workflow that compiles the library with
 native tuning disabled uses `ccache` through CMake's compiler launcher, set up by
-`.github/actions/setup-ccache`. The C++ static analysis job and the wheel builds do not
-use it.
+`.github/actions/setup-ccache`. The C++ static analysis job, the two `Consumer ISA probe`
+jobs and the wheel builds do not use it.
 Every run restores the newest cache saved from `main` for its per-configuration key,
 so unchanged translation units are not recompiled. Only pushes to `main` save, in the
 job's final `.github/actions/save-ccache` step, so pull requests add no compiler cache

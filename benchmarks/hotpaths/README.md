@@ -12,6 +12,7 @@ Enable `RABITQ_BUILD_BENCHMARKS=ON` in a Release build. Targets follow enabled c
 | `rabitq_fastscan_hotpaths` | FastScan | Cached standard/HACC batch scoring |
 | `rabitq_load_hotpaths` | index | HNSW centroid-sidecar load and validation |
 | `rabitq_ivf_add_hotpaths` | index | One `IvfIndex::add` call on a freshly loaded index |
+| `rabitq_ivf_search_hotpaths` | index | Batched IVF search and Recall@10 on a saved index; see [below](#timing-and-correctness-contract) |
 | `rabitq_facade_benchmark` | index, public classes only | IVF, HNSW and SymphonyQG build, load and search; see [below](#public-class-driver) |
 | `rabitq_ids_benchmark` module + `ids.py` | Python bindings | Production cluster-ID conversion helper |
 
@@ -74,7 +75,7 @@ indexes without a saved seed). Build the index once and
 use the same file in both revisions. For example, with a 4096-cluster GIST1M index:
 
 ```bash
-build/benchmarks/hotpaths/rabitq_ivf_search_hotpaths \
+./build-hotpaths/benchmarks/hotpaths/rabitq_ivf_search_hotpaths \
   gist.index gist_query.fvecs gist_groundtruth.ivecs 64 64 1 5 1000
 ```
 

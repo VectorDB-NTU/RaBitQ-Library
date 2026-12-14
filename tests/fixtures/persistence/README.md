@@ -40,6 +40,9 @@ The [v0.10.0](v0.10.0/README.md) set freezes the FHT/block rotator, which 0.10 w
 new indexes, in the same cases without the matrix rotator.
 The [v0.7.2](v0.7.2/README.md) file is an HNSW-RaBitQ index saved before training,
 which the C++ API of releases before 0.8 could write and later releases refuse to.
+The [pre-ivf-per-cluster-storage](pre-ivf-per-cluster-storage/README.md) set, written by a
+`main` commit rather than a release, freezes the IVF-RaBitQ layout from before per-cluster
+storage, with empty, single-point, full-batch and partial-batch clusters.
 
 ## Deliberate regeneration
 
