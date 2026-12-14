@@ -5,8 +5,8 @@ store their own record layouts or score 32-vector FastScan batches use advanced 
 FastScan interfaces instead. This page lists the advanced interfaces that real
 integrations use, so that they can see what a release changes. The list is taken from the
 symbols [zvec](../integrations/zvec.md) calls (zvec main
-[`037340f`](https://github.com/alibaba/zvec/tree/037340f7da9fb2ea453ca50624b76a35974ca646),
-2026-12-09).
+[`02a48109`](https://github.com/alibaba/zvec/tree/02a48109e3fe1701ff865fdd8b0efb3833baa0a1),
+2026-12-14, which uses the same set as `037340f` of 2026-12-09).
 
 These interfaces are **provisional**:
 
@@ -29,8 +29,8 @@ tests.
 | `core/encoder.hpp` | `quant::faster_config`, `quant::quantize_split_single` |
 | `core/query.hpp` | `SplitSingleQuery<float>` constructor and `kNumBits` |
 | `core/estimator.hpp` | `split_single_estdist`, `split_single_fulldist`, `split_distance_boosting` |
-| `core/data_layout.hpp` | `BinDataMap<float>::data_bytes`; `ExDataMap<float>`: constructor, `data_bytes`, `ex_code` |
-| `fastscan/query.hpp` | `SplitBatchQuery<float>`: default constructor, `reset` with caller scratch, `set_g_add`, `lut`, `delta`, `g_add`, `g_error`, `g_kbxsumq` *(tests)*, `rotated_query` |
+| `core/data_layout.hpp` | `BinDataMap<float>::data_bytes`; `ExDataMap<float>`: constructor *(tests)*, `data_bytes`, `ex_code` *(tests)* |
+| `fastscan/query.hpp` | `SplitBatchQuery<float>`: default constructor, `reset` with caller scratch, `set_g_add`, `lut` *(tests)*, `delta` *(tests)*, `g_add` *(tests)*, `g_error` *(tests)*, `g_kbxsumq` *(tests)*, `rotated_query` *(tests)* |
 | `fastscan/estimator.hpp` | `split_batch_estdist`, both forms |
 | `fastscan/encoder.hpp` | `quant::quantize_split_batch` |
 | `fastscan/data_layout.hpp` | `BatchDataMap<float>::data_bytes` |
@@ -45,8 +45,8 @@ tests.
 - `detail` namespaces and headers, and `rabitq_impl::*`. Their use binds a caller to one
   library revision.
 - Per-ISA entry points such as `simd::fht_rotate_avx2`, which zvec's tests still call.
-  Since 0.10 no installed header declares them; call `Rotator<float>::rotate`, which
-  selects the backend at run time.
+  Since 0.10 no installed header declares them. `Rotator<float>::rotate` dispatches to the
+  best kernel for the CPU; there is no supported way to call a specific ISA.
 - `mask_ip_x0_q`, `warmup_ip_x0_q_512` and the other kernels behind the inline
   estimators. The inline bodies of `split_single_fulldist` and `split_single_estdist` call
   them, so the library keeps exporting them while those bodies stay inline, but they are

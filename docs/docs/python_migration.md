@@ -1,4 +1,4 @@
-# Migrating Python code to 0.9
+# Python migration guide
 
 Since 0.8, `IvfIndex`, `HnswIndex` and `SymqgIndex` follow a `train` → `add` →
 `search` workflow, as Faiss indexes do; since 0.8.2 the first `add` trains, so
@@ -12,7 +12,8 @@ attribute `AttributeError`.
 
 If your code already uses the 0.8 forms, go to
 [From 0.8 to 0.9](#from-08-to-09): 0.9 renames some of them. Code that runs on 0.9
-runs on 0.10; [From 0.9 to 0.10](#from-09-to-010) lists what changes. 0.8.5 accepts both
+runs on 0.10, with one exception that
+[From 0.9 to 0.10](#from-09-to-010) describes with the other changes. 0.8.5 accepts both
 spellings, so you can make every change on 0.8.5, with its warnings as a guide,
 before upgrading.
 
@@ -80,8 +81,10 @@ work if you want to run k-means yourself.
   cannot be saved. `repr` shows `is_trained` instead of `is_built`.
 - **Seeds.** `IvfIndex` still draws a random rotation seed by default, and now
   reports it as `index.seed`; pass it back as `seed=` to reproduce an index with the same
-  release, build, data and parameters (with HNSW routing, also pass `num_threads=1`
-  where the routing graph is built).
+  release, build, data and parameters. Also pass `num_threads=1` wherever training runs
+  (`train` or a training first `add`; above 2,000 clusters training uses `QGKMeans`, whose
+  multithreaded result can vary between runs) and, with HNSW routing, wherever the
+  routing graph is built.
   Indexes loaded from files written by releases up to 0.8 report `seed=None`.
 - **HNSW-RaBitQ `num_clusters`** reports the configured count (16 by default)
   before training, where 0.7 reported 0 before `build`.
@@ -223,19 +226,28 @@ See the [0.9 notes](releases/0.9.0.md) for every change.
 
 ## From 0.9 to 0.10
 
-0.10 removes and renames nothing in Python, so code that runs on 0.9 runs on 0.10. These
-changes come without an error:
+0.10 removes and renames nothing in Python, so code that runs on 0.9 runs on 0.10, with
+one exception: a new `quant.Rotator` with `method="fht"` or `"fht_kac"` raises
+`ValueError` for a `padded_dim` above twice the largest power of two not above `dim`, for
+example `Rotator(100, method="fht", padded_dim=256)`. Beyond that limit some coordinates
+were never transformed. Rotators of that shape saved with `to_bytes()` still load with
+`from_bytes`.
+
+These changes come without an error:
 
 - New indexes, `quant.Rotator` objects and k-means models use the FHT/block rotation, so
-  the same seed builds a different index than in 0.9. 0.9 cannot read the indexes,
-  `quant.Rotator` blobs and pickles that 0.10 creates; files from earlier releases still
-  load, and saving them in 0.10 keeps their rotation, so 0.9 can read those. Keep a copy
-  written by 0.9 if you may downgrade; see
+  the same seed builds a different index than in 0.9. 0.9 cannot read any new index that
+  0.10 creates, nor `quant.Rotator` blobs and pickles that use FHT/block; rotators created
+  with `method="fht_kac"` or `"matrix"` stay readable by 0.9. Files from earlier releases
+  still load, and saving them in 0.10 keeps their rotation, so 0.9 can read those. Keep a
+  copy written by 0.9 if you may downgrade; see
   [index file compatibility](index/usage.md#index-file-compatibility).
 - `quant.Rotator(dim)` defaults to `method="fht_block"`; `"fht"` still means `"fht_kac"`.
   To recreate a 0.9 rotator from its seed, pass `method="fht_kac"`, or keep its
-  `to_bytes()` blob, which records the method. A new `"fht_kac"` rotator now raises
-  `ValueError` for a `padded_dim` above twice the largest power of two not above `dim`.
+  `to_bytes()` blob, which records the method. Rotators whose `padded_dim` exceeds the
+  limit above can only be restored from their `to_bytes()` blob.
+- On the Linux ARM64 and macOS wheels, a seeded `Rotator(method="matrix")` may differ from
+  0.9 in the last bits: the library now computes the matrix with its own compiler flags.
 - HNSW-RaBitQ chooses each point's level from the seed and the point ID, so the same seed
   builds a different graph than in 0.9; with `num_threads=1` the graph is now the same
   whether or not the index is saved and loaded between `add` calls.

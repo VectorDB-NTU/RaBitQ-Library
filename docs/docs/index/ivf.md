@@ -53,7 +53,7 @@ centroids and cluster IDs.
 | `dim` | Original input dimension, 64–65,536; the index pads internally. |
 | `num_clusters` | Number of centroids `train` or the first `add` learns, or `set_centroids` supplies; every cluster ID must be in `[0, num_clusters)`. |
 | `nbits` | 1–9 total bits including the sign bit, or 32 for owned raw-vector reranking. Defaults to 7. |
-| `seed` | Rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random; `seed` reports it (C++ `std::optional<uint64_t>`, always below 2^32), and passing it back reproduces the index with the same release and build, the same data and parameters, and, for HNSW routing, `num_threads=1` wherever the routing graph is built. |
+| `seed` | Rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random; `seed` reports it (C++ `std::optional<uint64_t>`, always below 2^32), and passing it back reproduces the index with the same release and build, the same data and parameters, and `num_threads=1` wherever training runs (`train` or a training first `add`; above 2,000 clusters training uses QGKMeans, whose multithreaded result can vary between runs) and, for HNSW routing, wherever the routing graph is built. |
 | `metric` | Python `"l2"`, `"ip"` or `"cosine"` (C++ `METRIC_L2`, `METRIC_IP` or `METRIC_COSINE`); defaults to L2. See [the cosine metric](usage.md#the-cosine-metric). |
 | `routing` | Defaults to `"auto"` (C++ `ivf::Routing::Auto`); see [centroid routing](#centroid-routing). It replaces `initializer`, which 0.9 removed. |
 | `k`, `nprobe` | Result count, from 1 to 2^31, and positive cluster probe count. `k` may exceed the stored point count; missing results are padded with ID `-1` (C++ `kNoId`) and `+inf`. `nprobe` defaults to `num_clusters / 16`, rounded and at least 1, when omitted (Python `None`); an explicit 0 raises `ValueError` (C++ `std::invalid_argument`). |
@@ -509,8 +509,9 @@ independently of cluster sizes. `add` without cluster IDs on an index with Flat
 routing first rotates the vectors to find their nearest centroids, in blocks of at
 most `min(n, 128 MiB / (4 * padded_dim))` rows, which take up to about 128 MiB of
 `float` storage for the whole call in addition. With `metric="cosine"`, `add` also
-keeps a normalized copy of the whole batch, `n * dim * sizeof(float)` bytes. To bound
-these, train first and add the vectors in batches.
+keeps a normalized copy of the whole batch, `n * dim * sizeof(float)` bytes. To bound the
+cosine copy, train first and add in batches; the routing block never exceeds about
+128 MiB.
 
 New indexes pad the rotated dimension to a multiple of 32 for every supported
 bit width, including raw mode (32). This applies to every rotator type.

@@ -169,7 +169,7 @@ Python counterparts for complete examples.
 and `init`, so they survive a reload. Releases up to 0.8 cannot read these files, and 0.9
 cannot read indexes that 0.10 creates (see
 [index file compatibility](usage.md#index-file-compatibility)); every
-earlier file still loads, without these settings, and saving it writes format 2.
+file from a release up to 0.8 still loads, without these settings, and saving it writes format 2.
 
 All three modes pad the rotated domain to a multiple of 32. Loading an older
 index preserves its saved padded dimension, including historical multiples of 64.

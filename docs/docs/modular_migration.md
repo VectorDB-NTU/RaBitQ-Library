@@ -1,4 +1,4 @@
-# Migrating to 0.7.0
+# C++ migration guide
 
 This guide covers upgrading from **0.6.0 to 0.7.0**. See the
 [release overview](releases/0.7.0.md).
@@ -17,18 +17,21 @@ Later releases extend the sections below; the next section collects the steps fo
 
 1. Install 0.10 into an empty prefix, and change `find_package(rabitqlib 0.9)` to `0.10`;
    the package accepts only its own minor version. `cmake --install` does not remove the
-   31 headers that 0.10 no longer installs, so a program that still includes one may
-   compile against a stale copy and then fail to link.
+   31 headers that 0.10 no longer installs, nor the 8 files of the vendored hnswlib, so a
+   program that still includes one may compile against a stale copy and then fail to link.
 2. Rebuild every object file that includes RaBitQ-Library headers. Class layouts and
    symbols change, and no binary compatibility is promised.
 3. Link the component whose functions you call. `fastscan::pack_codes` and `unpack_codes`,
    the FastScan batch encoders and query classes, which 0.9 defined in headers, need
-   `rabitqlib::fastscan`, which `rabitqlib::index` links.
+   `rabitqlib::fastscan`, which `rabitqlib::index` links. Without CMake, link
+   `rabitq_index`, `rabitq_fastscan` and `rabitq_core` in that order and, when the library
+   was built with OpenMP, the OpenMP runtime (for example with `-fopenmp`).
 4. Replace what is no longer installed: see [headers](#headers-no-longer-installed),
    [index classes](#index-classes-no-longer-installed), and the clustering internals and
-   `one_bit_batch_code` under [internal headers](#internal-headers).
-5. Include the headers whose declarations you use. Installed headers bring in far fewer
-   headers than in 0.9, and none outside `core/detail/` brings in Eigen.
+   `rabitq_impl` helpers and `one_bit_batch_code` under [internal headers](#internal-headers).
+5. Include the headers whose declarations you use. The clustering, encoder, query and
+   estimator headers and `index/training.hpp` bring in far fewer headers than in 0.9, and
+   no header outside `core/detail/` brings in Eigen.
 6. Use the types the templates are compiled for, as the
    [0.10 notes](releases/0.10.0.md#templates-limited-to-supported-types) list; other types
    fail with a `static_assert`.
@@ -204,6 +207,16 @@ compile. `one_bit_compact_codes` is compiled in `rabitqlib::core` and takes `T*`
 iterators, fail to compile. With `Parallel = true` it encodes on OpenMP threads when the
 library was built with `RABITQ_USE_OPENMP`, whatever the caller's own OpenMP setting.
 
+0.10 compiles the `rabitq_impl` encoders in `rabitqlib::core` and no longer installs their
+library-only helpers: `rabitq_impl::CodeFactorTerms`, `code_factor_terms`, `direct_rescale`,
+`kConstEpsilon`, `one_bit::one_bit_code_with_factor_into`,
+`ex_bits::best_rescale_factor_with_scratch`, `quantize_ex_with_scratch`,
+`ex_bits_code_with_norm`, `code_with_factor_from_residual`, `event_sweep` and `kTightStart`,
+`total_bits::rabitq_full_impl_with_scratch` and `xy_bits::validate_bit_size`, and
+`core/detail/scratch.hpp` with `Scratch`, `ScratchAllocator`, `scratch_array`,
+`event_sweep_buffers` and `RescaleEvent`. They have no replacement; call the encoders in
+`core/encoder.hpp` or the remaining `rabitq_impl` functions.
+
 0.10 also removes `rabitq_impl::one_bit::one_bit_batch_code` from the installed headers. It
 wrote only the sign codes of any number of vectors, in `fastscan::pack_codes` order, and
 passed each vector's factors to caller accessors. Its replacements:
@@ -219,8 +232,8 @@ passed each vector's factors to caller accessors. Its replacements:
 declare RaBitQKMeans, QGKMeans and the new QGEMeans, their parameters and the `LloydKMeans`
 and `EMeans` templates. These 0.9 internals are no longer installed:
 `clustering::detail::l2norm_sqr_f64`, `euclidean_sqr_f64`, `exact_assign`,
-`sample_training_points`, `should_terminate_by_objective`, `copy_shared_parameters` and
-`validate_points` from `clustering/detail/kmeans.hpp`, and `qgkmeans::detail::qg_quantization_bits`
+`sample_training_points`, `should_terminate_by_objective` and `copy_shared_parameters` from
+`clustering/detail/kmeans.hpp`, and `qgkmeans::detail::qg_quantization_bits`
 and `QuerySumCache` from `clustering/qgkmeans.hpp`. `qgkmeans::detail::CentroidGraphCache`, the
 graph cache a trained QG model keeps, becomes `clustering::detail::CentroidGraphCache`, which the
 new `clustering/detail/centroid_graph_cache.hpp` only declares.
@@ -231,7 +244,7 @@ keeps its interface and holds its implementation behind a pointer (still movable
 copyable). The clustering headers no longer bring in FastScan, rotator, OpenMP, SymphonyQG
 graph, builder, search-scratch, visited-set or numerical utility headers
 (`clustering/rabitqkmeans.hpp` also no longer brings in `core/metric.hpp`, `<string>` or
-`<stdexcept>`), and `index/training.hpp` includes only `clustering/parameters.hpp`: include the
+`<stdexcept>`), and `index/training.hpp` includes only `clustering/parameters.hpp` and `core/metric.hpp`: include the
 headers whose declarations you use.
 
 <a id="headers-no-longer-installed"></a>
@@ -252,7 +265,7 @@ compiles them, from `src/`:
   declares them any more; call `SymqgIndex::search` instead of
   `QuantizedGraph::search_with_scratch` and `symqg::detail::search_with_workspace`.
 - `index/detail/hnsw_dispatch.hpp` (`hnsw::detail::search_knn_sorted` and its per-ISA
-  variants).
+  variants, and `hnsw::detail::SearchLayersFn`).
 - `core/detail/simd/matrix_dispatch.hpp`, `quantization_dispatch.hpp` and
   `warmup_dispatch.hpp`, `core/detail/quantized_level.hpp`,
   `core/detail/fast_scale_table.hpp` and `core/detail/scratch.hpp` (the exact encoder

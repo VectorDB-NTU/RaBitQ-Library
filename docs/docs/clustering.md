@@ -236,7 +236,9 @@ Faiss's default; the closing handover is not implemented.
 C++ and Python use the same names. The centroid graph always stores raw
 float32 centroids, and QGEMeans has no `spherical`, sampling or early-stop
 setting. Mini-batch sums accumulate in
-float32, as in the Faiss reference.
+float32, as in the Faiss reference. Results do not depend on `num_threads`: with the
+same seed, build and standard library, every thread count gives the same centroids and
+assignments.
 
 `obj` and `iteration_stats` have one entry per iteration: `obj` sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's

@@ -346,8 +346,8 @@ IDs, so do not open such a file with them.
 `save` writes [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2), which also records the construction seed, so
 `seed` survives a reload. Releases up to 0.8 cannot read these files, and 0.9 cannot
 read indexes that 0.10 creates (see
-[index file compatibility](usage.md#index-file-compatibility)); every earlier
-file still loads, without a recorded seed, and saving it writes format 2.
+[index file compatibility](usage.md#index-file-compatibility)); every file
+from a release up to 0.8 still loads, without a recorded seed, and saving it writes format 2.
 The C++ API of earlier releases could also save an index before training it. Such a
 file loads untrained, with `num_clusters` 16; its first `add` does not train it, so
 call `train` or `set_centroids` before `add`.
