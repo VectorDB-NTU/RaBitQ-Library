@@ -1,14 +1,14 @@
 # C++ migration guide
 
-This guide covers upgrading from **0.6.0 to 0.7.0**. See the
-[release overview](releases/0.7.0.md).
+This guide collects the C++ changes since 0.7. [From 0.9 to 0.10](#from-09-to-010) lists
+the steps for 0.10; the sections after it describe the move from 0.6.0 to 0.7.0 (see the
+[0.7.0 release overview](releases/0.7.0.md)) and how later releases changed them.
 
 The former full-library CMake alias and forwarding header paths are removed.
 Version 0.7.0 introduces the stable float32 core API v1, reusing the existing
 quantization algorithms and code interpretation. Persisted index formats remain
 compatible with 0.6.0. Index count semantics are unified as described below.
 Rebuild C++ consumers against 0.7.0; no cross-version C++ binary ABI is promised.
-Later releases extend the sections below; the next section collects the steps for 0.10.
 
 ## From 0.9 to 0.10
 
