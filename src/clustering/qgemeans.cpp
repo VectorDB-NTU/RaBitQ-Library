@@ -188,40 +188,38 @@ double accumulate(
         state.members[cursor[state.batch_assignments[i]]++] = i;
     }
     static_cast<void>(num_workers);
-#pragma omp parallel num_threads(num_workers)
-    {
-        std::vector<float> residual(d);
-#pragma omp for schedule(dynamic, 16)
-        for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(k); ++index) {
-            const auto cluster = static_cast<size_t>(index);
-            float* sums = state.batch_sums.data() + cluster * d;
-            float* removal = state.batch_removal.data() + cluster * (d + 1);
-            const float* centroid = state.centroids.data() + cluster * d;
-            const float* axis = state.axes.data() + cluster * d;
-            std::fill_n(sums, d, 0.0F);
-            std::fill_n(removal, d + 1, 0.0F);
-            double cluster_objective = 0.0;
-            for (size_t m = offsets[cluster]; m < offsets[cluster + 1]; ++m) {
-                const size_t i = state.members[m];
-                const float* row = x + rows[i] * d;
-                float projection = 0.0F;
-                for (size_t dim = 0; dim < d; ++dim) {
-                    sums[dim] += row[dim];
-                    residual[dim] = row[dim] - centroid[dim];
-                    projection += residual[dim] * axis[dim];
-                }
-                for (size_t dim = 0; dim < d; ++dim) {
-                    removal[dim] += projection * residual[dim];
-                }
-                const float margin =
-                    state.batch_second_distances[i] - state.batch_distances[i];
-                removal[d] += std::isfinite(margin) ? margin : 0.0F;
-                cluster_objective += state.batch_distances[i];
+    // The loop must not allocate: an exception thrown inside an OpenMP region
+    // terminates the process instead of reaching the caller. The second loop
+    // therefore recomputes each residual rather than storing it in a buffer; the
+    // file is compiled without floating-point contraction, so the values match.
+#pragma omp parallel for num_threads(num_workers) schedule(dynamic, 16)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(k); ++index) {
+        const auto cluster = static_cast<size_t>(index);
+        float* sums = state.batch_sums.data() + cluster * d;
+        float* removal = state.batch_removal.data() + cluster * (d + 1);
+        const float* centroid = state.centroids.data() + cluster * d;
+        const float* axis = state.axes.data() + cluster * d;
+        std::fill_n(sums, d, 0.0F);
+        std::fill_n(removal, d + 1, 0.0F);
+        double cluster_objective = 0.0;
+        for (size_t m = offsets[cluster]; m < offsets[cluster + 1]; ++m) {
+            const size_t i = state.members[m];
+            const float* row = x + rows[i] * d;
+            float projection = 0.0F;
+            for (size_t dim = 0; dim < d; ++dim) {
+                sums[dim] += row[dim];
+                projection += (row[dim] - centroid[dim]) * axis[dim];
             }
-            state.cluster_objectives[cluster] = cluster_objective;
-            state.batch_counts[cluster] =
-                static_cast<float>(offsets[cluster + 1] - offsets[cluster]);
+            for (size_t dim = 0; dim < d; ++dim) {
+                removal[dim] += projection * (row[dim] - centroid[dim]);
+            }
+            const float margin = state.batch_second_distances[i] - state.batch_distances[i];
+            removal[d] += std::isfinite(margin) ? margin : 0.0F;
+            cluster_objective += state.batch_distances[i];
         }
+        state.cluster_objectives[cluster] = cluster_objective;
+        state.batch_counts[cluster] =
+            static_cast<float>(offsets[cluster + 1] - offsets[cluster]);
     }
     // Summed in cluster order, so the objective does not depend on scheduling.
     return std::accumulate(
