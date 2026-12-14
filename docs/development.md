@@ -267,8 +267,8 @@ temporary directory is kept when the check fails.
 
 CI runs the check when `include/`, `src/`, the root CMake files or the checker change, as
 one job per compiler, `Consumer ISA probe (gcc)` and `Consumer ISA probe (clang)`: compiling
-takes most of the time on a four-core runner. The required check `Consumer ISA probe`
-[summarizes them](maintaining.md#matrix-summary-checks). Each job uploads its `WORK_DIR`'s
+takes most of the time on a four-core runner. `Consumer ISA probe`, a required check on
+`main`, [summarizes them](maintaining.md#matrix-summary-checks). Each job uploads its `WORK_DIR`'s
 lists and report, as the artifact `consumer-isa-lists-gcc` or `consumer-isa-lists-clang`,
 whether it passes or fails. The CI toolchain is
 the reference: `g++-14` of the Ubuntu 24.04 runner image and the official
