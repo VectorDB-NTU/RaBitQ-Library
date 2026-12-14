@@ -35,6 +35,16 @@ struct Workspace {
     api::Buffer view() { return {storage.data(), bytes}; }
 };
 
+// Reference inner product of a float query and unpacked codes, in place of the
+// deprecated excode_ipimpl::ip_fxi.
+float reference_ip(const float* query, const uint16_t* codes, size_t dim) {
+    float sum = 0;
+    for (size_t i = 0; i < dim; ++i) {
+        sum += query[i] * static_cast<float>(codes[i]);
+    }
+    return sum;
+}
+
 api::CodeView view(api::CodeOutput output) {
     return {
         output.layout,
@@ -219,7 +229,7 @@ TEST(CoreApiTest, CodesFactorsAndBothLayoutsMatchExistingEncoder) {
                     const float expected = rabitqlib::quant::full_est_dist(
                         reference.data(),
                         query.data(),
-                        rabitqlib::excode_ipimpl::ip_fxi<float, uint16_t>,
+                        reference_ip,
                         dim,
                         bits,
                         add,

@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../simd/space_backends.hpp"
 #include "../simd/warmup_kernels.hpp"
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
 #include "rabitqlib/core/query.hpp"
 
 namespace rabitqlib::hnsw::detail {

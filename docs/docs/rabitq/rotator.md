@@ -33,6 +33,12 @@ a rotator, and no public C++ function restores it: only the internal
 `load` does. Index files and `rabitqlib.quant` store blobs, which load whatever the padding.
 
 The rotation interfaces are in `rabitqlib/core/rotator.hpp`.
+A rotator reports its `type()`, its input dimension `dim()` and its output dimension
+`padded_dim()`, which `size()` also returns. `rabitqlib::supported_dim(type, dim)` tells
+whether a rotation type accepts an input dimension. Only the library implements
+`Rotator`: its constructors are private, so a class derived from it cannot be
+constructed, and the rotators in `rabitqlib::rotator_impl` are `final`, so deriving from
+them does not compile. `Rotator<double>` exists for the matrix rotation.
 
 ### Example
 

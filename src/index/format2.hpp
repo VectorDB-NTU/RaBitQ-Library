@@ -16,6 +16,10 @@
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
 
+namespace rabitqlib::detail {
+struct DecodedRotator;
+}  // namespace rabitqlib::detail
+
 // The index container of format 2, specified in docs/formats.md ("Index files,
 // format 2"). This layer reads and writes the header, the section table and section
 // bytes; each index defines its own sections and validates their contents.
@@ -267,6 +271,16 @@ class Reader {
     [[nodiscard]] const std::string& writer_version() const { return writer_version_; }
     // The entry of a known section kind, or nullptr when the file has none.
     [[nodiscard]] const Section* find(uint32_t kind) const;
+    // The entry of a section kind the index requires, whose size, when given, must
+    // match; otherwise FormatError.
+    [[nodiscard]] const Section& require(
+        uint32_t kind, std::optional<uint64_t> size = std::nullopt
+    ) const;
+    // The whole of `section`; for small sections.
+    [[nodiscard]] std::vector<uint8_t> read_all(const Section& section);
+    // Decode the rotator section and check it against the header dimensions; an invalid
+    // or mismatched rotator raises FormatError.
+    [[nodiscard]] rabitqlib::detail::DecodedRotator read_rotator_section();
     // Read `size` bytes starting `offset` bytes into `section`.
     void read(const Section& section, uint64_t offset, void* out, size_t size);
     // Read `section` from its start in consecutive pieces; for large sections.

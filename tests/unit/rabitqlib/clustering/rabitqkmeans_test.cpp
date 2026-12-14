@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "rabitqkmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
@@ -189,7 +190,7 @@ TEST(RaBitQAssignmentTest, MatchesScalarPointCodesAcrossBatchTailsAndMovingCentr
                         RaBitQKMeansParameters parameters;
                         parameters.seed = kSeed;
                         parameters.spherical = metric == METRIC_IP;
-                        detail::RaBitQAssignment assigner(
+                        detail::RaBitQAssignment::Worker assigner(
                             dim, clusters, data.data(), points, threads, parameters
                         );
                         for (size_t pass = 0; pass < 2; ++pass) {
@@ -256,7 +257,7 @@ TEST(RaBitQAssignmentTest, ZeroAndDuplicateResidualsChooseFirstLogicalCentroid) 
                     data(kPoints * kDim, value);
                 RaBitQKMeansParameters parameters;
                 parameters.spherical = metric == METRIC_IP;
-                detail::RaBitQAssignment assigner(
+                detail::RaBitQAssignment::Worker assigner(
                     kDim, clusters, data.data(), kPoints, 2, parameters
                 );
                 std::vector<PID> assignments(kPoints, kPidMax);
@@ -289,7 +290,9 @@ TEST(RaBitQAssignmentTest, KeepsCentroidDependentCorrectionForZeroResidualPointC
         }
         RaBitQKMeansParameters parameters;
         parameters.spherical = metric == METRIC_IP;
-        detail::RaBitQAssignment assigner(kDim, 2, data.data(), kPoints, 2, parameters);
+        detail::RaBitQAssignment::Worker assigner(
+            kDim, 2, data.data(), kPoints, 2, parameters
+        );
         std::vector<PID> assignments(kPoints, kPidMax);
         std::vector<float> distances(kPoints);
         assigner.assign(centers.data(), assignments.data(), distances.data());

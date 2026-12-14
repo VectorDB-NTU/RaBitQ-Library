@@ -1,0 +1,28 @@
+{
+  "source_tag": "v0.10.0",
+  "source_commit": "21d006d9ae1f64583626e4323b99c7d2b08836c3",
+  "writer": "tests/fixtures/persistence/v0.10.0/generate.cpp",
+  "producer": "Linux x86-64, g++ 14.3.0, Release, one thread, native optimization OFF",
+  "byte_order": "little",
+  "size_t_bytes": 8,
+  "sha256": {
+    "v0.10.0/hnsw1_l2.expected": "b886a58d0d742e7b6693825ab698f23291114e25d85bd324628d3e955dc6c37c",
+    "v0.10.0/hnsw1_l2.index": "901b2f89360fa40bbc9152464e6fb17261c1f754e4057f0a7014943469a9078e",
+    "v0.10.0/hnsw5_cosine.expected": "078231644ef6a5b26b8f47fe1c1c8f57c9faa45c75813c7f44b6c11c6c2ac066",
+    "v0.10.0/hnsw5_cosine.index": "8fee026f6f3020186b1e8d95bd49024ce8a5235cf4351aefa06cc30b92388003",
+    "v0.10.0/hnsw9_ip.expected": "a77cedd17a0e198d6613573f685d832e76c1541f7f0dad0247357792a1aebb79",
+    "v0.10.0/hnsw9_ip.index": "bc56d60d19ee3e00380f59f711bb62d18e5fcae89a4328034b0a719aa8a48502",
+    "v0.10.0/ivf32_hnsw_ip.expected": "1e08fd7ae0e84825b6e85bd2ff36c45f1e5670a97798ade5de2cf8c94c4ff992",
+    "v0.10.0/ivf32_hnsw_ip.index": "193e77745a9c585386b07591d49f030f93ab10a69b4d408e7f18829511da3cd7",
+    "v0.10.0/ivf4_flat_l2.expected": "5c2b1a0f6834ca0ac983735e60018b04e80bccaca7d86fecb045aedf390e399f",
+    "v0.10.0/ivf4_flat_l2.index": "a98d5d7ae3b97e3027d171318d3b60d95e2ca56ba5ad25ab4e9d7211afce8e13",
+    "v0.10.0/ivf7_flatrabitq_cosine.expected": "07fd88e6771f6a6e8ec4ea3c355c7762effd1fd6309b676bdb5799653a7c442d",
+    "v0.10.0/ivf7_flatrabitq_cosine.index": "5e1a8e0188fe490a2e986031b8b733d6e0e50b5f6bde186b0902f14a7daecc0e",
+    "v0.10.0/qg32_ip.expected": "3ecb6604dce2108556e5e48130d4e9902d7ef7f0ef81aba39a3caa40b62230fe",
+    "v0.10.0/qg32_ip.index": "ea9f8c20cbc23d2a7eb2e75494f6a4bb750e39da954fb0842974c05c55777610",
+    "v0.10.0/qg4_cosine.expected": "0aca890620ec24fb4ea83c5d9a693cf95cdef1f5bd5eedd363fc4cd94d4d836c",
+    "v0.10.0/qg4_cosine.index": "725540c672d5359187ec7d3109a9604cc92567677cf9c63eb3331c9ab9c54b83",
+    "v0.10.0/qg8_l2.expected": "a384da1133b07de4a29a7535d097ff4cceb0b93a3458cafcca414d446fe8f3ac",
+    "v0.10.0/qg8_l2.index": "2cc131fc21f4a0ac1d71c399f1487908b373184abf3fc07f6ba175a1e84f93d1"
+  }
+}

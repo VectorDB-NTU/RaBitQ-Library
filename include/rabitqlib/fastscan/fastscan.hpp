@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "rabitqlib/core/detail/unsupported_type.hpp"
+
 namespace rabitqlib::fastscan {
 
 inline constexpr std::array<int, 16> kPos = {
@@ -39,23 +41,18 @@ void accumulate(
 );
 
 // Build one 16-entry table of subset sums for each group of 4 query coordinates.
-// Requires dim % 4 == 0.
+// Requires dim % 4 == 0. Accepts float, which uses runtime SIMD dispatch, and double;
+// both are compiled in the library.
 template <typename T>
-inline void pack_lut(size_t dim, const T* __restrict__ query, T* __restrict__ lut) {
-    size_t num_groups = dim >> 2;
-    // Preserve +0 when the first selected coordinate is -0.
-    volatile T zero = 0;
-    for (size_t group = 0; group < num_groups; ++group) {
-        lut[0] = zero;
-        for (size_t j = 1; j < 16; ++j) {
-            const size_t lowbit = j & (size_t{0} - j);
-            lut[j] = lut[j - lowbit] + query[kPos[j]];
-        }
-        lut += 16;
-        query += 4;
-    }
+void pack_lut(size_t, const T* __restrict__, T* __restrict__) {
+    static_assert(
+        rabitqlib::detail::kUnsupportedType<T>, "pack_lut supports only float and double"
+    );
 }
-// Float query tables use runtime SIMD dispatch; other types keep the generic path.
 template <>
 void pack_lut<float>(size_t dim, const float* __restrict__ query, float* __restrict__ lut);
+template <>
+void pack_lut<double>(
+    size_t dim, const double* __restrict__ query, double* __restrict__ lut
+);
 }  // namespace rabitqlib::fastscan

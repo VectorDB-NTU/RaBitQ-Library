@@ -10,11 +10,11 @@
 #include <random>
 #include <vector>
 
+#include "ivf.hpp"
+#include "ivf_initializer.hpp"
 #include "ivf_search.hpp"
-#include "rabitqlib/clustering/detail/kmeans.hpp"
+#include "kmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/ivf/initializer.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 
@@ -188,8 +188,9 @@ TEST(IvfFlatRoutingTest, BatchSearchStreamsBlocksAndPreservesRemovedPadding) {
     }
     for (auto metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
         for (size_t bits : {1U, 5U, 32U}) {
-            IVF index(kCount, kDim, kClusters, bits, metric);
-            index.construct(data.data(), centroids.data(), labels.data(), false, 1);
+            IVF index(kDim, kClusters, bits, metric, 42);
+            index.set_centroids(centroids.data(), 1);
+            index.add(data.data(), kCount, labels.data(), false, 1);
             std::vector<PID> removed{0, 17, 255, 511};
             ASSERT_EQ(index.remove(removed.data(), removed.size()), removed.size());
             for (size_t nprobe : {1U, 17U, 512U, 999U}) {

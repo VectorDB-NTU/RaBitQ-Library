@@ -33,6 +33,36 @@ TEST(FastScanDataLayoutTest, QgBatchSizeRejectsOverflow) {
     );
 }
 
+template <typename T>
+void expect_size_overflow(size_t padded_dim) {
+    const char* message = "BatchDataMap storage size exceeds size_t";
+    try {
+        (void)BatchDataMap<T>::data_bytes(padded_dim);
+        ADD_FAILURE() << "Expected std::length_error";
+    } catch (const std::length_error& error) { EXPECT_STREQ(error.what(), message); }
+    try {
+        (void)ConstBatchDataMap<T>::data_bytes(padded_dim);
+        ADD_FAILURE() << "Expected std::length_error";
+    } catch (const std::length_error& error) { EXPECT_STREQ(error.what(), message); }
+}
+
+TEST(FastScanDataLayoutTest, BatchSizeRejectsOverflow) {
+    const size_t max_size = std::numeric_limits<size_t>::max();
+    const size_t max_dim = max_size / fastscan::kBatchSize;
+    expect_size_overflow<float>(max_dim + 1);
+    expect_size_overflow<double>(max_dim + 1);
+    expect_size_overflow<float>(max_size);
+    EXPECT_EQ(
+        BatchDataMap<float>::data_bytes(max_dim),
+        max_dim * fastscan::kBatchSize / 8 + sizeof(float) * fastscan::kBatchSize * 3
+    );
+    EXPECT_EQ(
+        ConstBatchDataMap<double>::data_bytes(max_dim),
+        max_dim * fastscan::kBatchSize / 8 + sizeof(double) * fastscan::kBatchSize * 3
+    );
+    EXPECT_EQ(ConstBatchDataMap<float>::data_bytes(64), 64 * 4 + 384);
+}
+
 TEST(FastScanDataLayoutTest, BatchFactorsKeepPackedOffsetsOnUnalignedStorage) {
     constexpr size_t kDim = 64;
     constexpr size_t kCodeBytes = kDim * fastscan::kBatchSize / 8;

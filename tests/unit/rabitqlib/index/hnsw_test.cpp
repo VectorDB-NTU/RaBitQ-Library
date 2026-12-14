@@ -1,10 +1,11 @@
-#include "rabitqlib/index/hnsw/hnsw.hpp"
+#include "hnsw.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -14,6 +15,8 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numeric>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -21,19 +24,25 @@
 #include <utility>
 #include <vector>
 
+#include "blob.hpp"
 #include "cosine.hpp"
 #include "format2_file.hpp"
+#include "hnsw_dispatch.hpp"
+#include "hnsw_quant.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/hnsw_dispatch.hpp"
-#include "rabitqlib/index/hnsw/hnsw_quant.hpp"
+#include "rabitqlib/core/rotator.hpp"
+#include "rabitqlib/index/format_error.hpp"
+#include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
+#include "stored_metric.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib::hnsw {
@@ -73,26 +82,24 @@ struct HnswTestAccess {
     }
 
     static PID entry_point_label(const HierarchicalNSW& index) {
-        return index.external_label(index.entry_point_id_);
+        return index.entry_point_id_;
     }
 
-    static PID internal_id(const HierarchicalNSW& index, PID label) {
-        return index.label_lookup_.at(label);
+    static int level(const HierarchicalNSW& index, PID label) {
+        return index.element_levels_.at(label);
     }
 
     static void set_raw_cluster_id(HierarchicalNSW& index, PID label, PID value) {
-        index.set_raw_cluster_id(index.label_lookup_.at(label), value);
+        index.set_raw_cluster_id(label, value);
     }
 
-    // Give internal slot i the label count - 1 - i, as parallel construction can
-    // when threads take slots out of order.
+    // Label the record in slot i count - 1 - i, so that a save gives a file like those of
+    // releases up to 0.9 in which points are not in the slots of their labels. Use the
+    // index only to save it.
     static void reverse_labels(HierarchicalNSW& index) {
         const size_t count = index.num_stored_points();
-        index.label_lookup_.clear();
         for (size_t i = 0; i < count; ++i) {
-            const auto label = static_cast<PID>(count - 1 - i);
-            index.set_external_label(static_cast<PID>(i), label);
-            index.label_lookup_.emplace(label, static_cast<PID>(i));
+            index.set_external_label(static_cast<PID>(i), static_cast<PID>(count - 1 - i));
         }
     }
 };
@@ -152,11 +159,15 @@ TEST(HnswSearchTest, EqualDistancesUseExternalLabelOrder) {
             SCOPED_TRACE(metric);
             SCOPED_TRACE(bits);
             std::vector<PID> clusters(kCount, 0);
-            HierarchicalNSW index(kCount, kDim, bits, 8, 32, 42, metric);
-            index.construct(
+            HierarchicalNSW built(kCount, kDim, bits, 8, 32, 42, metric);
+            built.construct(
                 1, centroid.data(), kCount, data.data(), clusters.data(), 1, true
             );
-            HnswTestAccess::reverse_labels(index);
+            HnswTestAccess::reverse_labels(built);
+            const rabitq_test::TempFile path_file("rabitq_hnsw_equal_distances.index");
+            built.save(path_file.path().c_str());
+            HierarchicalNSW index;
+            index.load(path_file.path().c_str());
             const PID removed = 3;
             index.remove(&removed, 1);
             for (size_t threads : {1U, 3U}) {
@@ -932,12 +943,8 @@ TEST_F(HnswSaveTest, ReportsWriteOrCloseFailure) {
     if (!std::filesystem::exists("/dev/full")) {
         GTEST_SKIP() << "/dev/full is unavailable";
     }
-    try {
-        index_.save("/dev/full");
-        FAIL() << "Saving to a full destination must fail";
-    } catch (const std::runtime_error& error) {
-        EXPECT_STREQ(error.what(), "HNSW index file cannot be written");
-    }
+    // The writer's stream exception mask reports the failure, as for IVF and QG.
+    EXPECT_THROW(index_.save("/dev/full"), std::ios_base::failure);
 }
 
 TEST_F(HnswSaveTest, SuccessfulSavePreservesSearchAfterLoading) {
@@ -1024,9 +1031,57 @@ class HnswFormat2Test : public ::testing::Test {
         try {
             loaded.load(path_.c_str());
             ADD_FAILURE() << "accepted: " << message;
-        } catch (const std::runtime_error& error) {
+        } catch (const FormatError& error) {
             EXPECT_EQ(std::string(error.what()), message);
         }
+    }
+
+    // `file`, whose points are in the slots of their labels, with point `label` moved to
+    // slot_of[label].
+    [[nodiscard]] rabitq_test::Format2Contents with_moved_points(
+        rabitq_test::Format2Contents file, const std::vector<PID>& slot_of
+    ) const {
+        const auto move_links = [&slot_of](char* links) {
+            uint16_t degree = 0;
+            std::memcpy(&degree, links, sizeof(degree));
+            for (size_t edge = 1; edge <= degree; ++edge) {
+                PID neighbor = 0;
+                std::memcpy(&neighbor, links + (edge * sizeof(PID)), sizeof(PID));
+                std::memcpy(
+                    links + (edge * sizeof(PID)), &slot_of.at(neighbor), sizeof(PID)
+                );
+            }
+        };
+        const std::string records = file.bytes(514);
+        const std::string levels = file.bytes(515);
+        const std::string upper_links = file.bytes(516);
+        const size_t record_bytes = records.size() / kCount;
+        const size_t list_bytes = (index_.M() + 1) * sizeof(PID);
+        std::vector<std::string> lists(kCount);  // by slot
+        size_t offset = 0;
+        for (size_t label = 0; label < kCount; ++label) {
+            const size_t slot = slot_of[label];
+            std::string record = records.substr(label * record_bytes, record_bytes);
+            move_links(record.data());
+            file.bytes(514).replace(slot * record_bytes, record_bytes, record);
+            file.bytes(515).replace(slot * 4, 4, levels, label * 4, 4);
+            uint32_t level = 0;
+            std::memcpy(&level, levels.data() + (label * 4), sizeof(level));
+            lists[slot] = upper_links.substr(offset, level * list_bytes);
+            offset += lists[slot].size();
+            for (size_t list = 0; list < level; ++list) {
+                move_links(lists[slot].data() + (list * list_bytes));
+            }
+        }
+        file.bytes(516).clear();
+        for (const auto& list : lists) {
+            file.bytes(516) += list;
+        }
+        PID entry_point = 0;
+        char* stored_entry_point = file.bytes(512).data() + 64;
+        std::memcpy(&entry_point, stored_entry_point, sizeof(entry_point));
+        std::memcpy(stored_entry_point, &slot_of.at(entry_point), sizeof(entry_point));
+        return file;
     }
 };
 
@@ -1056,6 +1111,32 @@ TEST_F(HnswFormat2Test, RoundTripsTheGraphAndRecordsTheSeed) {
     const std::string first = rabitq_test::Format2Contents(saved).bytes(514);
     loaded.save(path_.c_str());
     EXPECT_EQ(contents().bytes(514), first);
+}
+
+// A crafted level multiplier cannot overflow the level of a new point.
+TEST_F(HnswFormat2Test, CapsTheLevelsAHugeLevelMultiplierGives) {
+    constexpr size_t kAdded = 4;
+    auto crafted = contents();
+    const double multiplier = std::numeric_limits<double>::max();
+    uint64_t multiplier_bits = 0;
+    std::memcpy(&multiplier_bits, &multiplier, sizeof(multiplier_bits));
+    rabitq_test::format2::put_u64(
+        reinterpret_cast<uint8_t*>(crafted.bytes(512).data()) + 48, multiplier_bits
+    );
+    rabitq_test::write_format2_file(path_, crafted);
+    HierarchicalNSW loaded;
+    loaded.load(path_.c_str());
+    loaded.resize(kCount + kAdded);
+    loaded.add(data_.data(), kAdded, nullptr, false, 1);
+    for (size_t label = kCount; label < kCount + kAdded; ++label) {
+        EXPECT_EQ(HnswTestAccess::level(loaded, static_cast<PID>(label)), 64) << label;
+    }
+}
+
+TEST_F(HnswFormat2Test, RejectsDimensionsBelowTheFhtMinimum) {
+    auto damaged = contents();
+    damaged.header.dim = 63;  // the padded dimension stays 64
+    expect_rejected(damaged, "HNSW index file has an invalid code width or dimension");
 }
 
 TEST_F(HnswFormat2Test, RejectsContentsThatDoNotFitTheGraph) {
@@ -1101,6 +1182,42 @@ TEST_F(HnswFormat2Test, RejectsContentsThatDoNotFitTheGraph) {
     expect_rejected(damaged, "HNSW index file is invalid or truncated");
 }
 
+TEST_F(HnswFormat2Test, RejectsAnInvalidOrMismatchedRotator) {
+    const auto saved = contents();
+    const auto with_rotator = [&](RotatorType type, size_t dim, size_t padded_dim) {
+        const std::unique_ptr<Rotator<float>> rotator(
+            choose_rotator<float>(dim, type, padded_dim, 1)
+        );
+        std::string blob(rabitqlib::detail::rotator_blob_bytes(*rotator), '\0');
+        rabitqlib::detail::encode_rotator_blob(
+            *rotator, std::nullopt, reinterpret_cast<uint8_t*>(blob.data())
+        );
+        auto damaged = saved;
+        damaged.bytes(1) = blob;
+        return damaged;
+    };
+
+    auto damaged = saved;
+    damaged.bytes(1)[70] ^= 1;
+    expect_rejected(
+        damaged,
+        "HNSW index file has an invalid rotator (data checksum mismatch (corrupt blob))"
+    );
+    expect_rejected(
+        with_rotator(RotatorType::FhtKacRotator, kDim, 2 * kDim),
+        "HNSW index file rotator does not match its dimensions"
+    );
+    // HNSW writes only FHT rotations, so a matrix rotation of the right size is rejected.
+    expect_rejected(
+        with_rotator(RotatorType::MatrixRotator, kDim, kDim),
+        "HNSW index file rotator does not match its dimensions"
+    );
+    // The same file with its own rotation still loads.
+    EXPECT_NO_THROW(rabitq_test::write_format2_file(path_, saved));
+    HierarchicalNSW loaded;
+    EXPECT_NO_THROW(loaded.load(path_.c_str()));
+}
+
 TEST_F(HnswFormat2Test, UnknownReadOnlyFeaturesAllowSearchButNoChanges) {
     rabitq_test::patch_format2_header(path_, 24, 1, 8);  // an unknown ro_compat bit
     HierarchicalNSW loaded;
@@ -1127,6 +1244,161 @@ TEST_F(HnswFormat2Test, UnknownReadOnlyFeaturesAllowSearchButNoChanges) {
     expect_refused([&] { loaded.remove(&label, 1); }, "remove");
     expect_refused([&] { loaded.save((path_ + ".copy").c_str()); }, "save");
     EXPECT_EQ(loaded.num_points(), kCount - 1);
+
+    // HnswIndex reads clusters, and shrink_to_fit is refused only when it would change
+    // the capacity.
+    HnswIndex fitted = HnswIndex::load(path_.c_str());
+    EXPECT_EQ(fitted.cluster_id_of(9), cluster_ids_[9]);
+    EXPECT_EQ(fitted.cluster_id_of(5), cluster_ids_[5]);  // removed
+    fitted.shrink_to_fit();
+    EXPECT_EQ(fitted.capacity(), kCount);
+    index_.resize(kCount + 10);
+    index_.save(path_.c_str());
+    rabitq_test::patch_format2_header(path_, 24, 1, 8);
+    HnswIndex roomy = HnswIndex::load(path_.c_str());
+    expect_refused([&] { roomy.shrink_to_fit(); }, "resize");
+    EXPECT_EQ(roomy.capacity(), kCount + 10);
+}
+
+// Releases up to 0.9 saved files in which points are not in the slots of their labels: a
+// multi-threaded first add took slots in thread order. cluster_id_of looks a point up by
+// label.
+TEST_F(HnswFormat2Test, ClusterIdOfLooksPointsUpByLabel) {
+    const HnswIndex original = HnswIndex::load(path_.c_str());
+    try {
+        static_cast<void>(index_.cluster_id_of(static_cast<PID>(kCount)));
+        ADD_FAILURE() << "a label not in the index was accepted";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "HNSW label is not in the index");
+    }
+
+    HnswTestAccess::reverse_labels(index_);
+    index_.save(path_.c_str());
+    HnswIndex loaded = HnswIndex::load(path_.c_str());
+    // Clusters alternate by slot and kCount is even, so a lookup by the slot in the file
+    // always returns the other cluster.
+    for (size_t slot = 0; slot < kCount; ++slot) {
+        EXPECT_EQ(
+            loaded.cluster_id_of(static_cast<Id>(kCount - 1 - slot)), cluster_ids_[slot]
+        );
+    }
+    // Slot 5 was removed and now has label kCount - 1 - 5.
+    constexpr Id kRemovedLabel = kCount - 1 - 5;
+    EXPECT_EQ(loaded.cluster_id_of(kRemovedLabel), cluster_ids_[5]);
+
+    constexpr size_t kQueries = 3, kTop = 10;
+    std::vector<Id> expected_ids(kQueries * kTop), ids(kQueries * kTop);
+    std::vector<float> expected_distances(kQueries * kTop), distances(kQueries * kTop);
+    original.search(
+        data_.data(), kQueries, kTop, expected_ids.data(), expected_distances.data()
+    );
+    loaded.search(data_.data(), kQueries, kTop, ids.data(), distances.data());
+    for (auto& id : expected_ids) {
+        id = static_cast<Id>(kCount) - 1 - id;
+    }
+    EXPECT_EQ(ids, expected_ids);
+    EXPECT_EQ(distances, expected_distances);
+    const Id removed[] = {kRemovedLabel};
+    EXPECT_EQ(loaded.remove(removed, 1), 0U);
+}
+
+// Loading such a file gives the index whose points are in the slots of their labels: the
+// same saved bytes, upper layers and removals included, and the same results of later
+// changes.
+TEST_F(HnswFormat2Test, LoadMovesPointsToTheSlotsOfTheirLabels) {
+    const auto file_bytes = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    // Change an index and save it; returns the file and the results of a search.
+    const rabitq_test::TempFile changed_file("rabitq_hnsw_moved_points_changed.index");
+    const auto change = [&](HierarchicalNSW& index) {
+        const std::vector<PID> removed{HnswTestAccess::entry_point_label(index), 0};
+        EXPECT_EQ(index.remove(removed.data(), removed.size()), 2U);
+        index.resize(kCount + 20);
+        index.add(data_.data(), 20);
+        EXPECT_EQ(index.num_points(), kCount + 20 - 3);
+        index.save(changed_file.path().c_str());
+        return std::make_pair(
+            file_bytes(changed_file.path()), index.search(data_.data(), 8, 10, 64, 1)
+        );
+    };
+    const auto original = contents();
+    const std::string original_bytes = file_bytes(path_);
+    HierarchicalNSW unmoved;
+    unmoved.load(path_.c_str());
+    ASSERT_NE(HnswTestAccess::entry_point_label(unmoved), 0U);
+    const auto changed = change(unmoved);
+
+    std::vector<PID> slots(kCount);
+    std::iota(slots.begin(), slots.end(), PID{0});
+    std::vector<std::vector<PID>> cases(4, slots);
+    std::shuffle(cases[0].begin(), cases[0].end(), std::mt19937(5));
+    std::reverse(cases[1].begin(), cases[1].end());
+    std::rotate(cases[2].begin(), cases[2].begin() + 1, cases[2].end());
+    std::swap(cases[3][kCount - 2], cases[3][kCount - 1]);
+    for (size_t i = 0; i < cases.size(); ++i) {
+        SCOPED_TRACE(i);
+        rabitq_test::write_format2_file(path_, with_moved_points(original, cases[i]));
+        ASSERT_NE(file_bytes(path_), original_bytes);
+        HierarchicalNSW loaded;
+        loaded.load(path_.c_str());
+        loaded.save(path_.c_str());
+        EXPECT_TRUE(file_bytes(path_) == original_bytes);
+        EXPECT_TRUE(change(loaded) == changed);
+    }
+}
+
+// Loading replaces an index built in memory with another capacity, code width and metric,
+// and later adds, also on several threads, use the loaded capacity and locks.
+TEST_F(HnswFormat2Test, LoadReplacesAnIndexBuiltInMemory) {
+    const auto file_bytes = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    constexpr size_t kAdded = 20;
+    const rabitq_test::TempFile expected_file("rabitq_hnsw_load_over_built_expected.index");
+    const rabitq_test::TempFile actual_file("rabitq_hnsw_load_over_built_actual.index");
+    HierarchicalNSW expected;
+    expected.load(path_.c_str());
+    expected.resize(kCount + (2 * kAdded));
+    expected.add(data_.data(), kAdded, nullptr, false, 1);
+    expected.save(expected_file.path().c_str());
+
+    AddFixture other(300, 5);
+    HierarchicalNSW index(300, AddFixture::kDim, 2, 8, 50, 3, METRIC_L2);
+    index.construct(
+        1, other.centroid.data(), 300, other.data.data(), other.cluster_ids.data(), 4
+    );
+    index.load(path_.c_str());
+    EXPECT_EQ(index.max_elements(), kCount);
+    index.resize(kCount + (2 * kAdded));
+    index.add(data_.data(), kAdded, nullptr, false, 1);
+    index.save(actual_file.path().c_str());
+    EXPECT_TRUE(file_bytes(actual_file.path()) == file_bytes(expected_file.path()));
+
+    index.add(data_.data() + (kAdded * kDim), kAdded, nullptr, false, 8);
+    EXPECT_EQ(index.num_points(), kCount - 1 + (2 * kAdded));
+    for (const auto& hits : index.search(data_.data(), 4, 5, 64, 1)) {
+        EXPECT_EQ(hits.size(), 5U);
+    }
+}
+
+TEST_F(HnswFormat2Test, RejectsLabelsThatAreNotAPermutationOfTheSlots) {
+    const auto saved = contents();
+    const size_t record_bytes =
+        rabitq_test::Format2Contents(saved).bytes(514).size() / kCount;
+    const size_t label_offset = ((2 * index_.M()) + 2) * sizeof(PID);
+    for (const PID label : {PID{4}, static_cast<PID>(kCount), kPidMax}) {
+        SCOPED_TRACE(label);
+        auto damaged = saved;
+        char* stored = damaged.bytes(514).data() + (3 * record_bytes) + label_offset;
+        PID previous = 0;
+        std::memcpy(&previous, stored, sizeof(previous));
+        ASSERT_EQ(previous, 3U);
+        std::memcpy(stored, &label, sizeof(label));
+        expect_rejected(damaged, "HNSW index file is invalid or truncated");
+    }
 }
 
 TEST_F(HnswSaveTest, RejectsTruncatedFileWithoutLosingExistingIndex) {
@@ -1143,6 +1415,27 @@ TEST_F(HnswSaveTest, RejectsTruncatedFileWithoutLosingExistingIndex) {
         EXPECT_NE(std::string(error.what()).find("HNSW"), std::string::npos);
     }
     EXPECT_EQ(loaded.search(data_.data(), 1, 2, kCount, 1), expected);
+}
+
+// Every index holds its metric this way. The kernels must never see METRIC_COSINE, so the
+// value converts to MetricType only through kernel() or metric().
+TEST(StoredMetricTest, SeparatesTheCallerMetricFromTheKernelMetric) {
+    using index_detail::StoredMetric;
+    static_assert(!std::is_convertible_v<StoredMetric, MetricType>);
+    static_assert(!std::is_convertible_v<MetricType, StoredMetric>);
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        const StoredMetric stored(metric);
+        EXPECT_EQ(stored.metric(), metric);
+        EXPECT_EQ(stored.kernel(), metric == METRIC_COSINE ? METRIC_IP : metric);
+        EXPECT_EQ(stored.cosine(), metric == METRIC_COSINE);
+    }
+    EXPECT_EQ(StoredMetric().metric(), METRIC_L2);
+    // Files before format 2 store the kernel metric; an invalid one is kept for the
+    // readers to reject, and is never read as cosine.
+    const auto read = StoredMetric::from_kernel(METRIC_COSINE);
+    EXPECT_EQ(read.kernel(), METRIC_COSINE);
+    EXPECT_FALSE(read.cosine());
+    EXPECT_EQ(StoredMetric::from_kernel(METRIC_IP).metric(), METRIC_IP);
 }
 
 TEST(HnswCosineTest, MatchesInnerProductOverNormalizedVectors) {
@@ -1509,27 +1802,6 @@ TEST(HnswRemoveTest, SearchReachesLivePointsThroughRemovedOnes) {
             search_everything(*index, fixture, kCount), without_removed(before, removed)
         );
     }
-}
-
-TEST(HnswRemoveTest, UsesLabelsNotInternalIds) {
-    constexpr size_t kCount = 256;
-    const RemoveCase config{METRIC_L2, 4};
-    AddFixture fixture(kCount, 71);
-    auto index = build_for_remove(fixture, kCount, kCount, config);
-    HnswTestAccess::reverse_labels(*index);
-    const Results before = search_everything(*index, fixture, 1);
-
-    // Every fifth label below kCount / 2: no removed label shares a slot with
-    // another removed label, so treating labels as slots would hide other points.
-    std::vector<PID> labels;
-    std::vector<bool> removed(kCount, false);
-    for (PID label = 0; label < kCount / 2; label += 5) {
-        labels.push_back(label);
-        removed[label] = true;
-    }
-    ASSERT_EQ(index->remove(labels.data(), labels.size()), labels.size());
-
-    EXPECT_EQ(search_everything(*index, fixture, 1), without_removed(before, removed));
 }
 
 TEST(HnswRemoveTest, SurvivesSaveLoadResizeAndLaterAdds) {
@@ -1924,6 +2196,189 @@ TEST(HnswTrainTest, SetCentroidsAndFirstAddMatchConstructByteForByte) {
     }
 }
 
+// With one thread, a saved and reloaded index continues exactly as the original: the
+// level of each new point depends only on the seed and its label.
+TEST(HnswAddTest, SerialAddAfterLoadMatchesAddWithoutSaving) {
+    constexpr size_t kBuilt = 128;
+    constexpr size_t kFirst = 64;
+    constexpr size_t kSecond = 64;
+    constexpr size_t kTotal = kBuilt + kFirst + kSecond;
+    TrainFixture fixture(kTotal, 59);
+    const rabitq_test::TempFile middle_file("rabitq_hnsw_serial_middle.index");
+    const rabitq_test::TempFile final_file("rabitq_hnsw_serial_final.index");
+    const auto* first = fixture.data.data() + (kBuilt * AddFixture::kDim);
+    const auto* second = first + (kFirst * AddFixture::kDim);
+
+    // Built by construct, or by set_centroids and a first add into the empty graph.
+    for (const bool first_add : {false, true}) {
+        SCOPED_TRACE(first_add ? "first add" : "construct");
+        HierarchicalNSW index(kTotal, AddFixture::kDim, 4, 8, 50, 31);
+        if (first_add) {
+            index.set_centroids(2, fixture.centroids.data());
+            index.add(fixture.data.data(), kBuilt, fixture.cluster_ids.data(), false, 1);
+        } else {
+            auto cluster_ids = fixture.cluster_ids;
+            index.construct(
+                2,
+                fixture.centroids.data(),
+                kBuilt,
+                fixture.data.data(),
+                cluster_ids.data(),
+                1
+            );
+        }
+        index.add(first, kFirst, fixture.cluster_ids.data(), false, 1);
+        index.save(middle_file.path().c_str());
+        index.add(second, kSecond, fixture.cluster_ids.data(), false, 1);
+        const auto expected = saved_bytes(index, final_file.path());
+
+        HierarchicalNSW loaded;
+        loaded.load(middle_file.path().c_str());
+        loaded.add(second, kSecond, fixture.cluster_ids.data(), false, 1);
+        EXPECT_TRUE(saved_bytes(loaded, final_file.path()) == expected);
+    }
+}
+
+// A file from a release that did not record the seed chooses the levels of new points
+// with seed 100, before and after a save that still records no seed.
+TEST(HnswAddTest, SeedlessFilesDrawNewLevelsWithSeed100) {
+    constexpr size_t kAdded = 32;
+    const auto path =
+        std::filesystem::path(RABITQ_TEST_FIXTURE_ROOT) / "v0.8.3" / "hnsw1_l2.index";
+    HierarchicalNSW index;
+    index.load(path.string().c_str());
+    ASSERT_FALSE(index.seed().has_value());
+    const size_t stored = index.num_stored_points();
+    const size_t dim = index.dimension();
+    index.resize(stored + (2 * kAdded));
+
+    std::mt19937 generator(61);
+    std::uniform_real_distribution<float> distribution(-1, 1);
+    std::vector<float> data((stored + (2 * kAdded)) * dim);
+    for (auto& value : data) {
+        value = distribution(generator);
+    }
+    const auto* first = data.data() + (stored * dim);
+    const auto* second = first + (kAdded * dim);
+    const rabitq_test::TempFile middle_file("rabitq_hnsw_seedless_middle.index");
+    const rabitq_test::TempFile final_file("rabitq_hnsw_seedless_final.index");
+    index.add(first, kAdded, nullptr, false, 1);
+    index.save(middle_file.path().c_str());
+    index.add(second, kAdded, nullptr, false, 1);
+    const auto expected = saved_bytes(index, final_file.path());
+
+    HierarchicalNSW loaded;
+    loaded.load(middle_file.path().c_str());
+    EXPECT_FALSE(loaded.seed().has_value());
+    loaded.add(second, kAdded, nullptr, false, 1);
+    EXPECT_TRUE(saved_bytes(loaded, final_file.path()) == expected);
+
+    // A new index with seed 100 and the file's M gives the same labels the same levels.
+    HierarchicalNSW seeded(data.size() / dim, dim, 1, index.M(), 64, 100);
+    std::vector<float> centroid(dim, 0.0F);
+    std::vector<PID> cluster_ids(data.size() / dim, 0);
+    seeded.construct(
+        1, centroid.data(), data.size() / dim, data.data(), cluster_ids.data(), 1
+    );
+    size_t upper = 0;
+    for (size_t label = stored; label < data.size() / dim; ++label) {
+        const auto id = static_cast<PID>(label);
+        EXPECT_EQ(HnswTestAccess::level(loaded, id), HnswTestAccess::level(seeded, id))
+            << label;
+        upper += HnswTestAccess::level(seeded, id) > 0 ? 1 : 0;
+    }
+    EXPECT_GT(upper, 0U);
+}
+
+// An index over every fixture point with M = 8: construct links the first
+// `constructed` points and add the rest.
+std::unique_ptr<HierarchicalNSW> build_levels(
+    const AddFixture& fixture, size_t threads, size_t constructed, size_t seed
+) {
+    const size_t count = fixture.cluster_ids.size();
+    auto index = std::make_unique<HierarchicalNSW>(count, AddFixture::kDim, 1, 8, 32, seed);
+    auto cluster_ids = fixture.cluster_ids;
+    index->construct(
+        1,
+        fixture.centroid.data(),
+        constructed,
+        fixture.data.data(),
+        cluster_ids.data(),
+        threads
+    );
+    if (constructed < count) {
+        index->add(
+            fixture.data.data() + (constructed * AddFixture::kDim),
+            count - constructed,
+            fixture.cluster_ids.data(),
+            false,
+            threads
+        );
+    }
+    return index;
+}
+
+// Construct and a first add take levels on the exact path, later adds on the quantized
+// path; both give a label the same level, also after a save and load in between, and
+// the seed changes it.
+TEST(HnswConstructionTest, LevelsDependOnlyOnTheSeedAndLabel) {
+    constexpr size_t kCount = 1024;
+    AddFixture fixture(kCount, 67);
+    const auto exact = build_levels(fixture, 1, kCount, 9);
+    const auto quantized = build_levels(fixture, 1, 1, 9);
+    const auto reseeded = build_levels(fixture, 1, kCount, 10);
+
+    HierarchicalNSW reloaded;
+    {
+        const rabitq_test::TempFile path_file("rabitq_hnsw_levels_reloaded.index");
+        // Saving needs a stored point, so construct one before reloading.
+        HierarchicalNSW one(kCount, AddFixture::kDim, 1, 8, 32, 9);
+        auto cluster_ids = fixture.cluster_ids;
+        one.construct(
+            1, fixture.centroid.data(), 1, fixture.data.data(), cluster_ids.data(), 1
+        );
+        one.save(path_file.path().c_str());
+        reloaded.load(path_file.path().c_str());
+    }
+    reloaded.add(
+        fixture.data.data() + AddFixture::kDim,
+        kCount - 1,
+        fixture.cluster_ids.data(),
+        false,
+        1
+    );
+    size_t upper = 0;
+    size_t changed = 0;
+    for (size_t label = 0; label < kCount; ++label) {
+        const auto id = static_cast<PID>(label);
+        const int expected = HnswTestAccess::level(*exact, id);
+        EXPECT_EQ(HnswTestAccess::level(*quantized, id), expected) << label;
+        EXPECT_EQ(HnswTestAccess::level(reloaded, id), expected) << label;
+        upper += expected > 0 ? 1 : 0;
+        changed += HnswTestAccess::level(*reseeded, id) != expected ? 1 : 0;
+    }
+    EXPECT_GT(upper, 0U);
+    EXPECT_GT(changed, 0U);
+}
+
+// Threads change the links but not the level of each label, on either path.
+TEST(HnswConstructionTest, LevelsDoNotDependOnThreads) {
+    if (total_threads() < 2) {
+        GTEST_SKIP() << "needs at least two threads";
+    }
+    constexpr size_t kCount = 1024;
+    AddFixture fixture(kCount, 67);
+    const auto serial = build_levels(fixture, 1, kCount, 9);
+    const auto parallel = build_levels(fixture, 4, kCount, 9);
+    const auto quantized = build_levels(fixture, 4, 1, 9);
+    for (size_t label = 0; label < kCount; ++label) {
+        const auto id = static_cast<PID>(label);
+        const int expected = HnswTestAccess::level(*serial, id);
+        EXPECT_EQ(HnswTestAccess::level(*parallel, id), expected) << label;
+        EXPECT_EQ(HnswTestAccess::level(*quantized, id), expected) << label;
+    }
+}
+
 TEST(HnswTrainTest, ReplacesCentroidsOnlyWhileEmpty) {
     constexpr size_t kCount = 96;
     TrainFixture fixture(kCount, 107);
@@ -2162,6 +2617,92 @@ TEST(HnswSearchTest, ConcurrentCallsKeepIndependentSearchWindows) {
             EXPECT_TRUE(first.get());
             EXPECT_TRUE(second.get());
         }
+    }
+}
+
+TEST(HnswSearchTest, BufferSearchMatchesNestedResultsAndPads) {
+    using namespace rabitqlib;
+    // k exceeds the point count, so every query leaves slots to pad.
+    constexpr size_t kCount = 40, kDim = 64, kNumQueries = 3, kTopK = 50;
+    std::mt19937 random(5);
+    std::normal_distribution<float> value;
+    std::vector<float> queries(kNumQueries * kDim), centroid(kDim, 0.0F);
+    for (auto& x : queries) {
+        x = value(random);
+    }
+    // Identical points tie on distance; ties are ordered by label.
+    for (const bool tied : {false, true}) {
+        SCOPED_TRACE(tied);
+        std::vector<float> data(kCount * kDim, 0.5F);
+        if (!tied) {
+            for (auto& x : data) {
+                x = value(random);
+            }
+        }
+        std::vector<PID> clusters(kCount, 0);
+        hnsw::HierarchicalNSW index(kCount, kDim, 4, 8, 64, 42);
+        index.construct(1, centroid.data(), kCount, data.data(), clusters.data(), 1);
+
+        const auto nested = index.search(queries.data(), kNumQueries, kTopK, 0, 1);
+        std::vector<Id> ids(kNumQueries * kTopK, 7);
+        std::vector<float> distances(ids.size(), -1.0F);
+        index.search(
+            queries.data(), kNumQueries, kTopK, 0, 2, ids.data(), distances.data()
+        );
+        for (size_t i = 0; i < kNumQueries; ++i) {
+            SCOPED_TRACE(i);
+            const auto& found = nested[i];
+            ASSERT_FALSE(found.empty());
+            ASSERT_LT(found.size(), kTopK);
+            for (size_t j = 0; j < kTopK; ++j) {
+                const size_t slot = (i * kTopK) + j;
+                if (j < found.size()) {
+                    EXPECT_EQ(ids[slot], static_cast<Id>(found[j].second));
+                    EXPECT_EQ(distances[slot], found[j].first);
+                } else {
+                    EXPECT_EQ(ids[slot], kNoId);
+                    EXPECT_EQ(distances[slot], std::numeric_limits<float>::infinity());
+                }
+                if (j + 1 < found.size()) {
+                    EXPECT_TRUE(
+                        distances[slot] < distances[slot + 1] ||
+                        (distances[slot] == distances[slot + 1] &&
+                         ids[slot] < ids[slot + 1])
+                    );
+                }
+            }
+        }
+
+        std::vector<Id> ids_only(ids.size(), 7);
+        index.search(queries.data(), kNumQueries, kTopK, 0, 1, ids_only.data(), nullptr);
+        EXPECT_EQ(ids_only, ids);
+    }
+
+    std::vector<float> data(kCount * kDim, 0.5F);
+    std::vector<PID> clusters(kCount, 0);
+    hnsw::HierarchicalNSW index(kCount, kDim, 4, 8, 64, 42);
+    index.construct(1, centroid.data(), kCount, data.data(), clusters.data(), 1);
+    EXPECT_NO_THROW(index.search(queries.data(), 0, kTopK, 0, 1, nullptr, nullptr));
+    try {
+        index.search(queries.data(), 1, kTopK, 0, 1, nullptr, nullptr);
+        FAIL() << "null ids accepted";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(error.what(), "HNSW search ids must not be null");
+    }
+    Id id = 0;
+    try {
+        index.search(
+            queries.data(),
+            std::numeric_limits<size_t>::max() / sizeof(Id),
+            2,
+            0,
+            1,
+            &id,
+            nullptr
+        );
+        FAIL() << "oversized batch accepted";
+    } catch (const std::length_error& error) {
+        EXPECT_STREQ(error.what(), "HNSW query batch is too large");
     }
 }
 

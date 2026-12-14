@@ -9,13 +9,14 @@
 #include <stdexcept>
 #include <utility>
 
+#include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
-#include "rabitqlib/core/detail/scratch.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "scratch.hpp"
 #include "validation.hpp"
 
 namespace rabitqlib::quant::v1 {

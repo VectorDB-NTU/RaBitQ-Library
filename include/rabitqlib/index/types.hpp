@@ -21,7 +21,8 @@ struct AddOptions {
     // which may be approximate.
     const PID* cluster_ids = nullptr;
     // Worker count. No value trains an untrained index with cp().num_threads and adds
-    // with every available CPU; 0 selects every available CPU, capped by OMP_NUM_THREADS.
+    // with every available CPU, capped by OMP_NUM_THREADS; 0 selects every available CPU,
+    // also capped by OMP_NUM_THREADS.
     std::optional<size_t> num_threads;
     // Fixed-scale extra-bit quantization: faster, possibly less accurate. No effect on
     // one-bit or raw storage.

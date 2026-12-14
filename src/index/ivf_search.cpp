@@ -6,12 +6,12 @@
 #include <cstddef>
 #include <limits>
 
-#include "rabitqlib/clustering/detail/kmeans.hpp"
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/candidate.hpp"
+#include "../clustering/kmeans_internal.hpp"
+#include "../simd/matrix_dispatch.hpp"
+#include "candidate.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::ivf::detail {
 // Keep the scalar top-k loop out of the large inlined IVF search body. This avoids

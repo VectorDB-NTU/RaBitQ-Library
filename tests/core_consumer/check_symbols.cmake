@@ -1,10 +1,14 @@
-foreach(binary IN ITEMS "${CORE}" "${CONSUMER}")
+set(binaries "${CORE}" "${CONSUMER}")
+if(DEFINED FASTSCAN)
+    list(APPEND binaries "${FASTSCAN}")
+endif()
+foreach(binary IN LISTS binaries)
     execute_process(COMMAND "${NM}" -C "${binary}" RESULT_VARIABLE result
         OUTPUT_VARIABLE symbols ERROR_VARIABLE error)
     if(NOT result EQUAL 0)
         message(FATAL_ERROR "Cannot inspect ${binary}: ${error}")
     endif()
-    if(DEFINED USE_OPENMP AND NOT USE_OPENMP AND symbols MATCHES "[ \t](GOMP_|omp_|__kmpc_)[A-Za-z_]")
+    if(DEFINED USE_OPENMP AND NOT USE_OPENMP AND symbols MATCHES "[ \t]_?(GOMP_|omp_|__kmpc_)[A-Za-z_]")
         message(FATAL_ERROR "OpenMP runtime symbol in disabled build: ${binary}")
     endif()
     # Check definitions AND unresolved references in the archive, plus the linked consumer.

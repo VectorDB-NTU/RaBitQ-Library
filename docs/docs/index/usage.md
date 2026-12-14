@@ -91,8 +91,8 @@ start at the previous `num_stored_points`. Use this stored count for ID bounds,
 and `num_points` for a live count. Counts survive save/load.
 
 IVF-RaBitQ grows automatically and has no spare logical capacity after an append.
-HNSW-RaBitQ's `add` grows its capacity geometrically, and `reserve` preallocates
-it. SymphonyQG has no incremental
+HNSW-RaBitQ's `add` grows its capacity geometrically, `reserve` preallocates
+it, and `shrink_to_fit` reduces it to the stored count, or to 1 for an empty index. SymphonyQG has no incremental
 updates: `add` builds the graph once, and both counts are equal afterwards.
 
 `repr(index)` shows dimension, metric, quantization bits and live point count,
@@ -127,7 +127,7 @@ use the stored point count. Small clusters therefore increase padding overhead.
 Centroids, routing structures and cluster metadata are additional.
 
 HNSW-RaBitQ allocates base-layer records for its whole `capacity`, including unused capacity.
-Upper-layer edges, label maps, locks, visited lists and other bookkeeping are
+Upper-layer edges, locks, visited lists and other bookkeeping are
 additional. Removing points does not reclaim their storage in either IVF-RaBitQ or HNSW-RaBitQ.
 
 SymphonyQG stores a one-bit code and two factors **for each neighbor in each row**,
@@ -156,8 +156,8 @@ construction, updates, and file I/O. The following contract applies to
 
 | Operation on the same index | Concurrent access |
 | --- | --- |
-| `search`, `save`, `repr`, and property reads | May run together |
-| `train`, `set_centroids`, `add`, `remove`, `reserve`, `reserve_cluster`, and setting `cp`, where available | Require exclusive access, except SymphonyQG's `train`, which only checks its input, and an HNSW-RaBitQ `reserve` within the current capacity, which changes nothing; both may run with reads |
+| `search`, `save`, `repr`, property reads, and HNSW-RaBitQ's `cluster_id_of` | May run together |
+| `train`, `set_centroids`, `add`, `remove`, `reserve`, `reserve_cluster`, `shrink_to_fit`, and setting `cp`, where available | Require exclusive access, except SymphonyQG's `train`, which only checks its input, and an HNSW-RaBitQ `reserve` within the current capacity, which changes nothing; both may run with reads |
 
 A conflicting call immediately raises
 `RuntimeError("Index is busy: conflicting operation in progress")`.
@@ -186,8 +186,9 @@ native call, or pass `num_threads=1`, in such processes.
 CPUs (`None` or `0`); the clustering classes default to `0`. `search` defaults to one thread (`None` or `1`).
 Multithreaded HNSW-RaBitQ `add` links points in a nondeterministic order, and so
 does a multithreaded build of IVF-RaBitQ's HNSW centroid routing by `train`,
-`set_centroids` or the first `add`; pass `num_threads=1`, and `seed=` to the
-constructor, when a build must be reproducible.
+`set_centroids` or the first `add`. IVF-RaBitQ training of more than 2,000 clusters uses
+`QGKMeans`, whose multithreaded result can also vary between runs. Pass `num_threads=1`,
+and `seed=` to the constructor, when a build must be reproducible.
 On Linux, CPU detection accounts for affinity and OpenMP binding. Apply binding
 before starting the program.
 
@@ -204,17 +205,91 @@ bits, but not its owner or other hard links. Symbolic links and other non-regula
 destinations are written in place. IVF-RaBitQ writes one file that includes its HNSW
 routing graph.
 
+## Shared index class contract
+
+`IvfIndex`, `HnswIndex` and `SymqgIndex` follow these rules in C++
+(`rabitqlib/index/*_index.hpp`) and in Python. A compile-time test checks the C++
+types against the installed headers. In Python, the `rabitqlib.VectorIndex`
+protocol types the members all three share: `len`, `dim`, `num_points`,
+`num_stored_points`, `is_trained`, `metric`, `nbits`, `seed`, `train`, `add`,
+`search` without its breadth argument, and `save`. It is a static type only;
+`isinstance` does not accept it.
+
+**Thread counts.** Every `num_threads` argument has the same meaning:
+
+| Value | Effect |
+| --- | --- |
+| None (C++ `std::nullopt`, or the field left unset) | The operation's default, below |
+| 0 | Every available logical CPU, capped by `OMP_NUM_THREADS` |
+| Positive | An upper limit; small workloads may use fewer workers |
+
+Building operations take `std::optional<size_t>` in C++: `train`, IVF-RaBitQ
+`set_centroids`, `AddOptions::num_threads` for IVF-RaBitQ and HNSW-RaBitQ `add`,
+and the third argument of `SymqgIndex::add`. They default to every available CPU,
+except that `train`, and the training in a first `add`, default to
+`cp().num_threads`, which is 0 unless changed. Search defaults to one thread:
+`IvfSearchOptions::num_threads` and `GraphSearchOptions::num_threads` are `size_t`
+with default 1, and Python's `None` means 1. HNSW-RaBitQ `set_centroids` takes no
+thread count, because it rotates the centroids serially; C++ `SymqgIndex::train`
+takes none either, and the Python method accepts one and ignores it.
+
+**Seeds.** The option structs take `std::optional<uint32_t> seed`; `seed()` returns
+`std::optional<uint64_t>` on all three classes (Python `int | None`), with no value
+for a file that does not record one: from a release up to 0.8 or re-saved from one, and
+for IVF-RaBitQ also one the 0.9 C++ `ivf::IVF` class wrote when created with a point
+count. IVF-RaBitQ and SymphonyQG seeds always fit in
+32 bits, so `options.seed = index.seed()` recreates the settings. An HNSW-RaBitQ
+file written by the C++ `hnsw::HierarchicalNSW` class of 0.9, which 0.10 no longer
+installs, may hold a larger seed. The
+same assignment still compiles, through `std::optional`'s converting assignment,
+and silently keeps only the low 32 bits; check
+`index.seed() && *index.seed() <= UINT32_MAX` before passing an HNSW-RaBitQ seed back.
+
+**Errors.** An argument outside its documented range throws `std::invalid_argument`
+(Python `ValueError`), a call in the wrong state `std::logic_error` (Python
+`RuntimeError`), a damaged or unsupported file `rabitqlib::FormatError` (Python
+`rabitqlib.FormatError`), and an allocation failure `std::bad_alloc` (Python
+`MemoryError`). A C++ search batch whose output size overflows `size_t` throws
+`std::length_error`. Messages are the Python ones, except where those name Python
+values such as `None`. C++ data, centroid, query and ID pointers may be null only
+when their count is 0; `distances` may always be null, and a null
+`AddOptions::cluster_ids` routes the points. `add` and `remove` reject a null input with
+a nonzero count, and a nonempty `search` a null `ids`, with `std::invalid_argument`
+naming the class; `add` checks its data before the row count of a first `add`.
+
+**Kept on purpose.** These differences and defaults are deliberate:
+
+- A first IVF-RaBitQ `add` with fewer rows than `num_clusters` throws; a first
+  HNSW-RaBitQ `add` trains `min(num_clusters, rows)` centroids.
+- A first `add` without a thread count trains with `cp().num_threads` and then
+  adds with every available CPU.
+- SymphonyQG has no `cp`, `set_centroids`, `remove` or incremental `add`, and
+  nothing to train.
+- `load` returns the class itself, and the search breadth is `nprobe` for
+  IVF-RaBitQ and `ef_search` for the graphs, so `VectorIndex` leaves both out.
+
 ## Index file compatibility
 
-The compatibility suite loads frozen files written by v0.5.2, v0.8.3 and v0.9.0, compares
-search IDs and distances, and verifies save/load migration and rejection of truncated
-or unsupported versions. Every index saves in
+The compatibility suite loads frozen files written by v0.5.2, v0.7.2, v0.8.3, v0.9.0 and
+v0.10.0, compares search IDs and distances, and verifies save/load migration and
+rejection of truncated or unsupported versions. Every index saves in
 [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2),
-which releases up to 0.8 cannot read, and which records the construction seed. See the
+which records the construction seed. See the
 [fixture provenance and coverage](https://github.com/VectorDB-NTU/RaBitQ-Library/tree/main/tests/fixtures/persistence).
-Compatibility is format-specific; preserving old readers' ability to open new
-files is not guaranteed. Consult each index's format documentation before
-downgrading the library.
+
+Which release can read a file depends on the direction:
+
+| File | Read by 0.10 | Read by 0.9 | Read by 0.8 and earlier |
+| --- | --- | --- | --- |
+| Saved by 0.8 or earlier | Yes | Yes | See each index's format notes |
+| Saved by 0.9 | Yes | Yes | No: format 2 |
+| An earlier file loaded and saved again by 0.10 | Yes | Yes: it keeps its FHT/Kac or matrix rotation | No: format 2 |
+| A new index created by 0.10 | Yes | No: `unknown rotator method 3` | No: format 2 |
+
+New indexes use the FHT/block rotation, which index files and `rabitqlib.quant` blobs
+store as rotator method 3 and which 0.9 rejects with `FormatError`. Preserving old
+readers' ability to open new files is not guaranteed, so if you may downgrade, keep a
+copy of each file saved by the older release before you upgrade.
 
 A truncated, corrupt, mismatched or unsupported file raises `rabitqlib.FormatError`,
 a subclass of both `ValueError` and `RuntimeError`, so `except RuntimeError`

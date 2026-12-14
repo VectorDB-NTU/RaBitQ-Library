@@ -1,3 +1,5 @@
+#include "ivf_initializer.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,19 +13,18 @@
 #include <stdexcept>
 #include <vector>
 
+#include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/ivf/initializer.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::ivf {
 FlatRaBitQInitializer::FlatRaBitQInitializer(

@@ -99,6 +99,9 @@ input; the default is `l2`.
 ## Parameters and input
 
 Set Python keyword arguments or fields of the corresponding C++ parameter type.
+C++ constructors throw `std::invalid_argument` for invalid values. Python checks
+`final_assignment` when it is set and reports other invalid values when `train`
+builds the native model.
 QGEMeans takes `num_threads`, `seed`, `verbose` and `final_assignment` from this
 table; its other parameters are listed [with the method](#qgemeans).
 
@@ -200,7 +203,9 @@ use [`assign`](#assign-new-vectors).
 
 QGEMeans runs mini-batch e-means (Algorithm 1 of
 [arXiv:2611.09501](https://arxiv.org/abs/2611.09501), with the constants of the
-Faiss reference implementation in `faiss/contrib/e_means`) and assigns each
+Faiss reference implementation in `faiss/contrib/e_means` at commit
+[b14b3d693](https://github.com/facebookresearch/faiss/tree/b14b3d693161c7b1cbc5f2e398c8234b42b04c8b/contrib/e_means);
+later Faiss commits changed its default batch and step laws) and assigns each
 mini-batch through a SymphonyQG graph over the current centroids. It starts
 from `k` distinct random training vectors chosen by `seed`. Each iteration visits
 the vectors in a seeded random order, in mini-batches. Before every mini-batch
@@ -231,7 +236,9 @@ Faiss's default; the closing handover is not implemented.
 C++ and Python use the same names. The centroid graph always stores raw
 float32 centroids, and QGEMeans has no `spherical`, sampling or early-stop
 setting. Mini-batch sums accumulate in
-float32, as in the Faiss reference.
+float32, as in the Faiss reference. Results do not depend on `num_threads`: with the
+same seed, build and standard library, every thread count gives the same centroids and
+assignments.
 
 `obj` and `iteration_stats` have one entry per iteration: `obj` sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's
@@ -285,6 +292,13 @@ possible winners in float64; ties select the smallest centroid index. Returned
 distances remain float32. Work is proportional to `n * k * d`; large coordinate
 offsets or near ties can require more refinement.
 
+The three classes keep vectors and centroids in float32. For squared-L2 clustering, when
+the training vectors share an offset that is large compared with their spread, the
+centroids and assignments of all three lose accuracy. Subtract the mean of the training
+vectors before training, add it back to the centroids, and subtract it from vectors you
+`assign`; squared-L2 distances do not change. Spherical mode expects normalized vectors;
+do not center them for it.
+
 ## Assign new vectors
 
 After a successful fit, `assign(x)` returns `(assignments, distances)` for an
@@ -301,8 +315,10 @@ In C++ the parameters are public members of the k-means object, and `assign`
 reads their current values: changing them after training, for example
 `final_assignment`, `seed`, `spherical` (where the class has it) or, for the QG
 classes, the graph parameters and `num_threads`, can change later assignments, and an
-invalid value makes `assign` throw `std::invalid_argument`. Leave them unchanged to
-assign as the fit did.
+invalid value makes `assign` throw `std::invalid_argument`. QGKMeans checks
+`max_degree`, `ef_construction`, `ef_search` and `graph_build_iterations` there only
+for approximate assignment, the only mode that uses the graph. Leave them unchanged
+to assign as the fit did.
 
 `assign` uses no labels or search hints from training, so each vector's
 result is independent of the other vectors in the call. Approximate

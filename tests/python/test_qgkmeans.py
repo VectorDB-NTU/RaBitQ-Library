@@ -519,26 +519,44 @@ def test_refit_recomputes_sums_for_mutated_storage_seed_and_count(bits, spherica
         np.testing.assert_array_equal(data, before)
 
 
-@pytest.mark.parametrize(
-    "parameters,message",
-    [
-        ({"max_degree": 48}, "QGKMeans max_degree must be a positive multiple of 32"),
-        ({"max_degree": 0}, "QGKMeans max_degree must be a positive multiple of 32"),
-        (
-            {"ef_construction": 0},
-            "QGKMeans ef_construction and ef_search must be positive",
-        ),
-        ({"ef_search": 0}, "QGKMeans ef_construction and ef_search must be positive"),
-        (
-            {"graph_build_iterations": 0},
-            "QGKMeans graph_build_iterations must be positive",
-        ),
-    ],
-)
+INVALID_GRAPH_PARAMETERS = [
+    ({"max_degree": 48}, "QGKMeans max_degree must be a positive multiple of 32"),
+    ({"max_degree": 0}, "QGKMeans max_degree must be a positive multiple of 32"),
+    ({"max_degree": 96}, "QGKMeans requires more centroids than max_degree"),
+    (
+        {"ef_construction": 0},
+        "QGKMeans ef_construction and ef_search must be positive",
+    ),
+    ({"ef_search": 0}, "QGKMeans ef_construction and ef_search must be positive"),
+    (
+        {"graph_build_iterations": 0},
+        "QGKMeans graph_build_iterations must be positive",
+    ),
+]
+
+
+@pytest.mark.parametrize("parameters,message", INVALID_GRAPH_PARAMETERS)
 def test_train_rejects_invalid_graph_parameters(base_data, parameters, message):
     model = QGKMeans(DIM, 80, niter=1, **parameters)
     with pytest.raises(ValueError, match=f"^{message}$"):
         model.train(base_data)
+    assert model.centroids is None
+
+
+@pytest.mark.parametrize("parameters,message", INVALID_GRAPH_PARAMETERS)
+def test_native_construction_rejects_invalid_graph_parameters(parameters, message):
+    from rabitqlib._rabitqlib import _QGKMeans
+
+    cp = QGKMeansParameters()
+    for name, value in parameters.items():
+        setattr(cp, name, value)
+    with pytest.raises(ValueError, match=f"^{message}$"):
+        _QGKMeans(DIM, 80, cp)
+    # train() builds the native model before converting x, so the graph settings
+    # are reported ahead of an input error.
+    model = QGKMeans(DIM, 80, niter=1, **parameters)
+    with pytest.raises(ValueError, match=f"^{message}$"):
+        model.train(np.zeros((80, DIM + 1), dtype=np.float32))
     assert model.centroids is None
 
 

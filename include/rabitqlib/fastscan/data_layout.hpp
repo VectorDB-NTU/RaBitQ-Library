@@ -39,8 +39,13 @@ struct BatchDataMap {
     [[nodiscard]] detail::PackedArrayView<T> f_error() { return f_error_; }
 
     static size_t data_bytes(size_t padded_dim) {
-        return detail::BatchCodeOffsets<T>::error(padded_dim) +
-               sizeof(T) * fastscan::kBatchSize;
+        const size_t max_size = std::numeric_limits<size_t>::max();
+        if (padded_dim > max_size / fastscan::kBatchSize) {
+            throw std::length_error("BatchDataMap storage size exceeds size_t");
+        }
+        // The codes then take at most max_size / 8 bytes, so the factors cannot wrap.
+        return detail::BatchCodeOffsets<T>::add(padded_dim) +
+               sizeof(T) * fastscan::kBatchSize * 3;
     }
 
    private:
@@ -63,6 +68,10 @@ struct ConstBatchDataMap {
     [[nodiscard]] detail::ConstPackedArrayView<T> f_add() const { return f_add_; }
     [[nodiscard]] detail::ConstPackedArrayView<T> f_rescale() const { return f_rescale_; }
     [[nodiscard]] detail::ConstPackedArrayView<T> f_error() const { return f_error_; }
+
+    static size_t data_bytes(size_t padded_dim) {
+        return BatchDataMap<T>::data_bytes(padded_dim);
+    }
 
    private:
     const uint8_t* batch_bin_code_;

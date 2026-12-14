@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "emeans_internal.hpp"
+#include "qgemeans_internal.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 
@@ -435,7 +437,7 @@ TEST(QGEMeansTest, CachedQuerySumsFollowTheSearchedRows) {
 
     QGEMeansParameters cached_parameters;
     cached_parameters.num_threads = 1;
-    detail::QGEAssignment cached(
+    detail::QGEAssignment::Worker cached(
         kWideDim, kWideClusters, data.data(), kRows, 1, cached_parameters
     );
     std::vector<PID> ids(kRows);
@@ -455,7 +457,7 @@ TEST(QGEMeansTest, CachedQuerySumsFollowTheSearchedRows) {
     QGEMeansParameters uncached_parameters = cached_parameters;
     uncached_parameters.niter = 1;
     uncached_parameters.final_assignment = FinalAssignmentMode::Exact;
-    detail::QGEAssignment uncached(
+    detail::QGEAssignment::Worker uncached(
         kWideDim, kWideClusters, data.data(), kRows, 1, uncached_parameters
     );
     std::vector<PID> expected_ids(kRows);

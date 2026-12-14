@@ -79,8 +79,9 @@ CheckOptions:
   readability-identifier-naming.ClassConstantCase: CamelCase
   readability-identifier-naming.ClassConstantPrefix: k
   readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
-  # matrix_kernels.hpp temporarily renames the Eigen namespace for each ISA build.
-  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^Eigen$'
+  # Vendored namespaces renamed by macro: Eigen in matrix_kernels.hpp (for each ISA build)
+  # and rotator.cpp, hnswlib in src/index/hnswlib.hpp.
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^(Eigen|hnswlib)$'
   # Named parameters must match between declarations and definitions, without the
   # default prefix/suffix leniency. Unnamed declaration parameters remain allowed.
   readability-inconsistent-declaration-parameter-name.Strict: true

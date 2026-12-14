@@ -55,19 +55,16 @@ class FileReplacementTest : public ::testing::Test {
     }
 };
 
-TEST_F(FileReplacementTest, ReplacesFileAndSidecarWithoutLeftovers) {
+TEST_F(FileReplacementTest, ReplacesFileWithoutLeftovers) {
     write_text(path_, "old");
-    write_text(path_ + ".hnsw", "old sidecar");
     std::string written_path;
-    save_replacing(path_, {".hnsw"}, [&](const std::string& path) {
+    save_replacing(path_, [&](const std::string& path) {
         written_path = path;
         write_text(path, "new");
-        write_text(path + ".hnsw", "new sidecar");
     });
     EXPECT_NE(written_path, path_);
     EXPECT_EQ(read_text(path_), "new");
-    EXPECT_EQ(read_text(path_ + ".hnsw"), "new sidecar");
-    EXPECT_EQ(num_entries(), 2U);
+    EXPECT_EQ(num_entries(), 1U);
 }
 
 TEST_F(FileReplacementTest, KeepsPermissionsOfReplacedFiles) {
@@ -76,33 +73,24 @@ TEST_F(FileReplacementTest, KeepsPermissionsOfReplacedFiles) {
 #endif
     constexpr auto kMain =
         fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read;
-    constexpr auto kSidecar = fs::perms::owner_read | fs::perms::owner_write;
     write_text(path_, "old");
-    write_text(path_ + ".hnsw", "old sidecar");
     fs::permissions(path_, kMain);
-    fs::permissions(path_ + ".hnsw", kSidecar);
-    save_replacing(path_, {".hnsw"}, [](const std::string& path) {
-        write_text(path, "new");
-        write_text(path + ".hnsw", "new sidecar");
-    });
+    save_replacing(path_, [](const std::string& path) { write_text(path, "new"); });
     EXPECT_EQ(read_text(path_), "new");
     EXPECT_EQ(fs::status(path_).permissions(), kMain);
-    EXPECT_EQ(fs::status(path_ + ".hnsw").permissions(), kSidecar);
 }
 
 TEST_F(FileReplacementTest, CreatesMissingDestination) {
-    save_replacing(path_, {}, [](const std::string& path) { write_text(path, "new"); });
+    save_replacing(path_, [](const std::string& path) { write_text(path, "new"); });
     EXPECT_EQ(read_text(path_), "new");
     EXPECT_EQ(num_entries(), 1U);
 }
 
 TEST_F(FileReplacementTest, FailedWriteKeepsFilesAndRemovesTemporaries) {
     write_text(path_, "old");
-    write_text(path_ + ".hnsw", "old sidecar");
     try {
-        save_replacing(path_, {".hnsw"}, [](const std::string& path) {
+        save_replacing(path_, [](const std::string& path) {
             write_text(path, "partial");
-            write_text(path + ".hnsw", "partial sidecar");
             throw std::runtime_error("injected write failure");
         });
         FAIL() << "the write failure must propagate";
@@ -110,27 +98,25 @@ TEST_F(FileReplacementTest, FailedWriteKeepsFilesAndRemovesTemporaries) {
         EXPECT_STREQ(error.what(), "injected write failure");
     }
     EXPECT_EQ(read_text(path_), "old");
-    EXPECT_EQ(read_text(path_ + ".hnsw"), "old sidecar");
-    EXPECT_EQ(num_entries(), 2U);
+    EXPECT_EQ(num_entries(), 1U);
 }
 
 TEST_F(FileReplacementTest, WritesThroughNonRegularDestinationInPlace) {
-    // A directory sidecar stands in for devices and FIFOs: nothing may be renamed onto it.
-    fs::create_directory(path_ + ".hnsw");
+    // A directory stands in for devices and FIFOs: nothing may be renamed onto it.
+    fs::create_directory(path_);
     std::string written_path;
     EXPECT_THROW(
         save_replacing(
             path_,
-            {".hnsw"},
             [&](const std::string& path) {
                 written_path = path;
-                throw std::runtime_error("cannot open sidecar");
+                throw std::runtime_error("cannot open the destination");
             }
         ),
         std::runtime_error
     );
     EXPECT_EQ(written_path, path_);
-    EXPECT_TRUE(fs::is_directory(path_ + ".hnsw"));
+    EXPECT_TRUE(fs::is_directory(path_));
     EXPECT_EQ(num_entries(), 1U);
 }
 
@@ -142,7 +128,7 @@ TEST_F(FileReplacementTest, WritesThroughSymbolicLinkInPlace) {
     if (error) {
         GTEST_SKIP() << "symbolic links are unavailable: " << error.message();
     }
-    save_replacing(path_, {}, [](const std::string& path) { write_text(path, "new"); });
+    save_replacing(path_, [](const std::string& path) { write_text(path, "new"); });
     EXPECT_TRUE(fs::is_symlink(path_));
     EXPECT_EQ(read_text(target), "new");
     EXPECT_EQ(num_entries(), 2U);

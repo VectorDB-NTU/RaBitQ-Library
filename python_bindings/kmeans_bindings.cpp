@@ -354,17 +354,17 @@ on QGEMeans.)doc"
         .def_readonly(
             "obj",
             &KMeansIterationStats::obj,
-            R"doc(Objective measured before the centroid update.)doc"
+            R"doc(Objective of the iteration: for RaBitQKMeans and QGKMeans, measured before the centroid update; for QGEMeans, the sum of the mini-batch assignment distances.)doc"
         )
         .def_readonly(
             "shift",
             &KMeansIterationStats::shift,
-            R"doc(Total squared centroid displacement during the update.)doc"
+            R"doc(Total squared centroid displacement over the iteration's centroid updates.)doc"
         )
         .def_readonly(
             "nsplit",
             &KMeansIterationStats::nsplit,
-            R"doc(Number of empty centroids repaired by splitting.)doc"
+            R"doc(Number of centroids repaired: empty centroids split by RaBitQKMeans and QGKMeans, or centroids revived by QGEMeans.)doc"
         );
 
     bind_clustering<QGKMeans, QGKMeansParameters>(m, "_QGKMeans", "QGKMeans");

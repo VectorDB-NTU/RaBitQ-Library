@@ -10,11 +10,15 @@ add_test(NAME CoreHotpathEncoding COMMAND rabitq_core_hotpaths 64 32 1 2 1 encod
 add_test(NAME CoreHotpathL2 COMMAND rabitq_core_hotpaths 128 32 1 2 1 l2)
 if(RABITQ_BUILD_FASTSCAN)
     rabitq_hotpath_target(fastscan fastscan)
+    # The generic estimator it checks against is library-private since 0.10.
+    target_include_directories(rabitq_fastscan_hotpaths PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
     add_test(NAME FastScanHotpathStandard COMMAND rabitq_fastscan_hotpaths 128 2 1 standard)
     add_test(NAME FastScanHotpathHacc COMMAND rabitq_fastscan_hotpaths 128 2 1 hacc)
 endif()
 if(RABITQ_BUILD_INDEX)
     rabitq_hotpath_target(load index)
+    # The HNSW centroid router it times is library-private since 0.10.
+    target_include_directories(rabitq_load_hotpaths PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
     add_test(NAME SidecarHotpathPrepare COMMAND rabitq_load_hotpaths prepare
         "${CMAKE_CURRENT_BINARY_DIR}/sidecar-smoke" 128 64 1)
     add_test(NAME SidecarHotpathLoad COMMAND rabitq_load_hotpaths load
@@ -24,6 +28,8 @@ if(RABITQ_BUILD_INDEX)
 
     rabitq_hotpath_target(ivf_add index)
     rabitq_hotpath_target(ivf_search index)
+    # It times ivf::IVF, library-private since 0.10, to keep its earlier measurements.
+    target_include_directories(rabitq_ivf_search_hotpaths PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME IvfSearchHotpathReport COMMAND "${Python3_EXECUTABLE}"
@@ -37,4 +43,6 @@ if(RABITQ_BUILD_INDEX)
         "${CMAKE_CURRENT_BINARY_DIR}/ivf-add-smoke-routed" 64 8 256 16 1 routed)
     add_test(NAME IvfAddHotpathSmall COMMAND rabitq_ivf_add_hotpaths
         "${CMAKE_CURRENT_BINARY_DIR}/ivf-add-smoke-small" 64 8 8 1 1 single)
+    # Public classes only; also builds standalone against an installed release.
+    add_subdirectory(facade)
 endif()

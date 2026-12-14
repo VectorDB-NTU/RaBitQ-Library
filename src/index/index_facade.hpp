@@ -8,9 +8,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "rabitqlib/clustering/rabitqkmeans.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
+#include "rabitqlib/clustering/parameters.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "search_buffer.hpp"
 
 // Checks and settings that the IvfIndex, HnswIndex and SymqgIndex classes share. Their
 // messages are the ones the Python classes raise.

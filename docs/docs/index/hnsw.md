@@ -73,20 +73,29 @@ For build setup, see [C++ integration](../cpp_integration.md).
 | `nbits` | 1–9 total bits including the sign bit; defaults to 7. Raw-vector storage is not supported. |
 | `num_clusters` | Default 16: centroids `train` or the first `add` learns, or `set_centroids` supplies; the first `add` caps it at its row count. |
 | `M`, `ef_construction` | Graph connectivity and construction search budget; defaults are 16 and 200, and the index reports both. `M` must be at least 2 and is capped at 10,000; `ef_construction` is raised to at least `M`. The base layer keeps up to `2 * M` edges per node. |
-| `metric`, `seed` | `metric` defaults to L2 (Python `"l2"`); inner product and [cosine](usage.md#the-cosine-metric) are also supported. `seed` is the graph and rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random (it was 100 before 0.9); `seed` reports it. |
-| `capacity` | The current capacity, which `add` grows geometrically (at least doubling) and `reserve` can preallocate; in Python they replace `max_elements` and `resize`, which 0.9 removed. |
+| `metric`, `seed` | `metric` defaults to L2 (Python `"l2"`); inner product and [cosine](usage.md#the-cosine-metric) are also supported. `seed` is the graph and rotation seed in `[0, 2**32 - 1]` and the initial `cp.seed`. The default (Python `None`, an empty C++ `std::optional`) draws one at random (it was 100 before 0.9); `seed` reports it. C++ `seed()` returns `std::optional<uint64_t>`: a file written by the C++ `hnsw::HierarchicalNSW` class of 0.9, which 0.10 no longer installs, may hold a seed above 32 bits, which does not fit back into `HnswOptions::seed` (see [seeds](usage.md#shared-index-class-contract)). |
+| `capacity` | The current capacity, which `add` grows geometrically (at least doubling), `reserve` can preallocate and `shrink_to_fit` reduces to the stored points; in Python they replace `max_elements` and `resize`, which 0.9 removed. |
 | `k`, `ef_search` | Result count, from 1 to 2^31, and search window. `k` may exceed the stored point count; missing results are padded with ID `-1` (C++ `kNoId`) and `+inf`. An omitted `ef_search` (Python `None`) uses `max(k, 64)`, an explicit 0 raises `ValueError` (C++ `std::invalid_argument`), a smaller value is raised to at least `k`, and a value above the stored point count is clamped to it. It replaces `ef`, which 0.9 removed. |
 
 In C++, the construction settings are fields of `HnswOptions`, and `ef_search`
 and `num_threads` fields of `GraphSearchOptions`.
 
-`seed` controls graph levels and the FHT/block rotation (using its low 32 bits).
-With identical inputs and parameters, single-threaded construction is reproducible
-within the same build environment. A seed is drawn unless one is given, and
-`train` and `add` default to every available CPU, so **default builds are not
-reproducible**: pass a seed to the constructor and one thread to `add` when you
-need the same graph again. Different toolchains or SIMD backends can
-still change results. Loading restores the saved rotation.
+`seed` sets the FHT/block rotation (using its low 32 bits) and, together with each
+point's ID, the point's level in the graph. With identical inputs and parameters,
+single-threaded construction is reproducible within the same build environment,
+also across save and load: single-threaded adds to a loaded copy build the same
+graph as the same adds to the original. With more than one thread, only the level of
+each ID is reproducible. The links vary between runs, and a first `add` that trains
+also trains with that many threads, so the centroids, codes and routing may vary too
+(see [clustering](../clustering.md#parameters-and-input)). A seed is drawn unless one
+is given, and `train` and `add` default to every available CPU, so **default builds
+are not reproducible**: pass a seed to the constructor and one thread to `add` when
+you need the same graph again. Different toolchains or SIMD backends can
+still change results. Loading restores the saved rotation. In a file without a
+recorded seed (from a release up to 0.8, or re-saved from one), points added later
+get the levels seed 100 gives, and `seed` still reports none. Since 0.10 a seed
+builds a different graph than it did in 0.9; files saved by earlier releases load
+and search as before.
 
 Results use squared L2 or `1 - dot` estimates, ordered from smallest to largest.
 IDs are `int64` (C++ `rabitqlib::Id`), and missing results hold ID `-1` and distance
@@ -126,10 +135,10 @@ index.add(data.data(), num_points, add_options);
 ### Training centroids in C++
 
 `HnswIndex` trains as the Python class does. `cp()` returns the training
-settings; include `rabitqlib/clustering/rabitqkmeans.hpp` to change them:
+settings, a `RaBitQKMeansParameters` declared in
+`rabitqlib/clustering/parameters.hpp`, which `hnsw_index.hpp` includes:
 
 ```cpp
-#include <rabitqlib/clustering/rabitqkmeans.hpp>
 #include <rabitqlib/index/hnsw_index.hpp>
 
 rabitqlib::HnswIndex index(dim);
@@ -154,8 +163,8 @@ index.add(data.data(), num_points);
 - `is_trained()` reports whether centroids are set. A trained index without
   points pads every `search` result slot with `kNoId` and `+inf`; `save` throws
   `std::logic_error` until the index stores at least one point. Earlier
-  releases saved an untrained empty index; such files still load, and without a
-  recorded seed they need `train` or `set_centroids` before `add`.
+  releases saved an untrained empty index; such files still load, and need
+  `train` or `set_centroids` before `add`, which does not train them.
 
 ## Querying
 
@@ -182,15 +191,16 @@ See the shared [concurrency contract](usage.md#threading-and-file-paths).
 
 ## Updating an index
 
-A trained index supports `add()`, `reserve()` and `remove()` without the original
-data. Every loaded index is trained, except one loaded from a file saved before
-training (see below). `save` always writes index format 2; see
+A trained index supports `add()`, `reserve()`, `shrink_to_fit()` and `remove()`
+without the original data. Every loaded index is trained, except one loaded from a
+file saved before training (see below). `save` always writes index format 2; see
 [persistence](#persistence).
 
 ```c++
 Id HnswIndex::add(const float* data, size_t num_points, const AddOptions& options = {});
 
 void HnswIndex::reserve(size_t num_points);
+void HnswIndex::shrink_to_fit();
 ```
 
 - **data**, **num_points**: `num_points` new vectors in the original coordinates. Vector `i` receives
@@ -203,6 +213,8 @@ void HnswIndex::reserve(size_t num_points);
   deterministic. A point keeps the ID `num_stored_points() + i` whatever order the
   threads finish in, because the slots are reserved as one block before the inserts start.
 - **num_points** of `reserve`: The capacity to preallocate; a smaller value changes nothing.
+- `shrink_to_fit` reduces the capacity to `num_stored_points()`, or to 1 for an empty
+  index; see [capacity](#capacity).
 
 In Python, with `vectors` a float32 array of new vectors of shape `(n, index.dim)`:
 
@@ -229,14 +241,24 @@ records still occupy capacity.
 
 `add` grows the capacity first when the batch does not fit, to at least
 double it, and `reserve(num_points)` preallocates it; `reserve` never shrinks the
-capacity. Reserving capacity avoids reallocating and copying the whole base-layer record storage during `add`.
-It does not make insertion allocation-free: batch scratch, upper-layer link lists,
-and label-map entries still require allocations, and the label map may rehash.
+capacity, but `shrink_to_fit()` does. Reserving capacity avoids reallocating and copying the whole base-layer record storage during `add`.
+It does not make insertion allocation-free: batch scratch and upper-layer link lists
+still require allocations.
 
 Growing the capacity rebuilds the base-layer storage and copies it, so it needs memory for
 both copies while it runs and costs time proportional to the whole index. It
 invalidates every pointer into the index. The per-node upper-layer link lists are
 not copied, only their pointer table.
+
+`shrink_to_fit()` rebuilds the storage the same way, down to `num_stored_points()`
+(1 for an empty index). It is allowed before training and changes nothing when the
+capacity already fits. It cannot reclaim removed points, which keep their slots. If it
+throws, the index is unchanged. The capacity is saved with the index and `load`
+allocates all of it, so shrinking before `save` reduces the memory of the loaded
+index, though not the file size. The next `add` that needs room at least doubles the
+capacity again, so shrink an index once it is complete, before saving it or
+serving searches. In Python, `shrink_to_fit` always needs exclusive access, while
+`reserve` within the current capacity counts as a read.
 
 ### Recall after `add`
 
@@ -287,6 +309,24 @@ max(ef_search, k) * num_stored_points() / (num_stored_points() - removed points)
 
 Callers that track how many points they removed can apply this directly.
 
+### Cluster of a point
+
+```c++
+PID HnswIndex::cluster_id_of(Id id) const;
+```
+
+`cluster_id_of` returns the cluster a point was quantized against, in
+`[0, num_clusters())`: the one given by `options.cluster_ids` or chosen by routing
+when it was added. `id` is an ID that `add` returned or `search` reported, in
+`[0, num_stored_points())`; another value throws `std::invalid_argument` (Python
+`ValueError`), and an untrained index throws `std::logic_error` (Python
+`RuntimeError`). A removed point keeps its cluster. It is a read, so it may run
+alongside searches.
+
+```python
+cluster = index.cluster_id_of(new_ids[0])
+```
+
 ## Persistence
 
 ### How removal is stored
@@ -304,11 +344,19 @@ instead of returning removed points. Releases before 0.3.7 do not check cluster
 IDs, so do not open such a file with them.
 
 `save` writes [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2), which also records the construction seed, so
-`seed` survives a reload. Releases up to 0.8 cannot read these files; every earlier
-file still loads, without a recorded seed, and saving it writes format 2.
+`seed` survives a reload. Releases up to 0.8 cannot read these files, and 0.9 cannot
+read indexes that 0.10 creates (see
+[index file compatibility](usage.md#index-file-compatibility)); every file
+from a release up to 0.8 still loads, without a recorded seed, and saving it writes format 2.
 The C++ API of earlier releases could also save an index before training it. Such a
-file loads untrained, with `num_clusters` 16; without a recorded seed its first `add`
-cannot train it, so call `train` or `set_centroids` before `add`.
+file loads untrained, with `num_clusters` 16; its first `add` does not train it, so
+call `train` or `set_centroids` before `add`.
+
+A file saved by 0.9 or earlier after a multi-threaded first `add` stores points in slots
+that differ from their IDs. 0.10 moves each point to the slot equal to its ID on every
+`load`, which took about 37–38 ms more for 1M-point files; save the index once with 0.10
+to avoid it. A file whose point IDs are not exactly `0` to `n - 1`, in some order, raises
+`FormatError`; no release writes such files.
 
 New HNSW-RaBitQ indexes pad dimensions to multiples of 32 for all supported bit widths.
 Loading preserves the saved padded dimension and rotation, so older indexes
@@ -398,7 +446,7 @@ approach quantized SymphonyQG construction takes.
 
 Graph quality therefore depends on how a point arrived.
 
-Save/load preserves the existing graph and rotation, but not the random generator
-state used to choose levels for future insertions. Adding the same vectors to an
-original index and a loaded copy can therefore produce different graphs and
-search results.
+Save/load preserves the existing graph, the rotation and the seed, from which later
+insertions take their levels. With one thread, adding the same vectors to an
+original index and to a loaded copy builds the same graph; before 0.10 the copy
+could choose different levels and so build a different graph.

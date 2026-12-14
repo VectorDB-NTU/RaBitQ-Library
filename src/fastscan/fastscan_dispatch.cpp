@@ -4,10 +4,11 @@
 #include <stdexcept>
 
 #include "../simd/dispatch_resolver.hpp"
+#include "estimator_backends.hpp"
 #include "fastscan_backend.hpp"
+#include "fastscan_simd.hpp"
+#include "lut_prepare.hpp"
 #include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
-#include "rabitqlib/fastscan/detail/lut_prepare.hpp"
-#include "rabitqlib/fastscan/detail/simd.hpp"
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
 #include "rabitqlib/utils/space.hpp"

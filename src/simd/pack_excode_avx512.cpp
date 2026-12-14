@@ -1,8 +1,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "pack_excode_backends.hpp"
 #include "pack_excode_kernels.hpp"
-#include "rabitqlib/core/detail/simd/pack_excode_dispatch.hpp"
 
 namespace rabitqlib::simd {
 

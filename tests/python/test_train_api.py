@@ -551,3 +551,19 @@ def test_unknown_read_only_features_allow_search_only(kind, base_data, tmp_path)
             RuntimeError, match="cannot update, so it cannot (add|resize)$"
         ):
             loaded.add(base_data[:1])
+    if kind == "hnsw":
+        # Reading clusters is allowed, and so is a shrink_to_fit that changes nothing;
+        # one that would shrink is refused.
+        assert loaded.cluster_id_of(0) == index.cluster_id_of(0)
+        loaded.shrink_to_fit()
+        assert loaded.capacity == len(base_data)
+        index.reserve(2 * len(base_data))
+        index.save(path)
+        payload = bytearray(path.read_bytes())
+        payload[24:32] = (1).to_bytes(8, "little")
+        format2_file.reseal(payload)
+        path.write_bytes(payload)
+        roomy = HnswIndex.load(path)
+        with pytest.raises(RuntimeError, match="cannot update, so it cannot resize$"):
+            roomy.shrink_to_fit()
+        assert roomy.capacity == 2 * len(base_data)

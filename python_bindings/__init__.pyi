@@ -5,7 +5,7 @@ Array shapes and numeric ranges are documented runtime constraints.
 
 from collections.abc import Sequence
 from os import PathLike
-from typing import Any, Literal, SupportsIndex, TypeAlias
+from typing import Any, Literal, Protocol, SupportsIndex, TypeAlias
 
 import numpy as np
 import numpy.typing as npt
@@ -24,6 +24,7 @@ __all__ = [
     "RaBitQKMeans",
     "RaBitQKMeansParameters",
     "SymqgIndex",
+    "VectorIndex",
 ]
 
 _Path: TypeAlias = str | bytes | bytearray | PathLike[str] | PathLike[bytes]
@@ -46,13 +47,13 @@ class KMeansIterationStats:
         """Iteration number, starting at 1."""
     @property
     def obj(self) -> float:
-        """Objective measured before the centroid update."""
+        """Objective of the iteration: for RaBitQKMeans and QGKMeans, measured before the centroid update; for QGEMeans, the sum of the mini-batch assignment distances."""
     @property
     def shift(self) -> float:
-        """Total squared centroid displacement during the update."""
+        """Total squared centroid displacement over the iteration's centroid updates."""
     @property
     def nsplit(self) -> int:
-        """Number of empty centroids repaired by splitting."""
+        """Number of centroids repaired: empty centroids split by RaBitQKMeans and QGKMeans, or centroids revived by QGEMeans."""
 
 class IvfIndex:
     """An approximate nearest-neighbor index using IVF.
@@ -159,7 +160,10 @@ class IvfIndex:
 
     @property
     def seed(self) -> int | None:
-        """Rotation seed, or None for an index loaded from a file from a release up to 0.8."""
+        """Rotation seed, or None for an index loaded from a file that does not record one:
+        from a release up to 0.8 or re-saved from one, or written by the C++ ivf::IVF class
+        of 0.9 created with a point count. Saving the index again keeps the seed unrecorded.
+        """
 
     @property
     def cp(self) -> RaBitQKMeansParameters:
@@ -342,7 +346,10 @@ class IvfIndex:
         Notes
         -----
         A trained index without vectors raises RuntimeError; add vectors first.
-        The one file includes HNSW centroid routing; releases up to 0.8 cannot read it.
+        The one file includes HNSW centroid routing. Releases up to 0.8 cannot read it,
+        and 0.9 cannot read an index created by 0.10 (FHT/block rotation); an index
+        loaded from a file of 0.9 or earlier keeps its rotation, so 0.9 can still read
+        it after saving.
         """
 
     @staticmethod
@@ -419,7 +426,8 @@ class HnswIndex:
     on a sample, or set_centroids, first to choose the training data or the
     centroids. Loaded indexes are trained, except one loaded from a file saved
     before training. Capacity grows automatically
-    on add; reserve can preallocate it. Concurrent reads are supported; an
+    on add; reserve can preallocate it and shrink_to_fit release the unused
+    part. Concurrent reads are supported; an
     overlapping mutation raises RuntimeError.
     Data, centroids and queries must be finite float32 values within the index
     coordinate range; other values raise ValueError.
@@ -479,7 +487,8 @@ class HnswIndex:
         on a sample, or set_centroids, first to choose the training data or the
         centroids. Loaded indexes are trained, except one loaded from a file saved
         before training. Capacity grows automatically
-        on add; reserve can preallocate it. Concurrent reads are supported; an
+        on add; reserve can preallocate it and shrink_to_fit release the unused
+        part. Concurrent reads are supported; an
         overlapping mutation raises RuntimeError.
         Data, centroids and queries must be finite float32 values within the index
         coordinate range; other values raise ValueError.
@@ -645,6 +654,24 @@ class HnswIndex:
         Removal does not reclaim storage and cannot be undone.
         """
 
+    def cluster_id_of(self, id: SupportsIndex) -> int:
+        """Return the cluster a point was quantized against.
+
+        Parameters
+        ----------
+        id : int
+            An ID that add returned or search reported, in [0, num_stored_points).
+
+        Returns
+        -------
+        cluster_id : int
+            Index of the point's centroid, in [0, num_clusters).
+
+        Notes
+        -----
+        A removed point keeps its cluster.
+        """
+
     def search(
         self,
         queries: npt.ArrayLike,
@@ -697,8 +724,10 @@ class HnswIndex:
         Notes
         -----
         A trained index without vectors raises RuntimeError; add vectors first.
-        The saved state includes the rotation used to build the index and its seed;
-        releases up to 0.8 cannot read the file.
+        The saved state includes the rotation used to build the index and its seed.
+        Releases up to 0.8 cannot read the file, and 0.9 cannot read an index created
+        by 0.10 (FHT/block rotation); an index loaded from a file of 0.9 or earlier
+        keeps its rotation, so 0.9 can still read it after saving.
         """
 
     @staticmethod
@@ -728,8 +757,24 @@ class HnswIndex:
 
         Notes
         -----
-        Capacity only grows: a value at or below capacity changes nothing. add also
-        grows the capacity when needed, so reserve is an optimization.
+        A value at or below capacity changes nothing; shrink_to_fit reduces the
+        capacity. add also grows the capacity when needed, so reserve is an
+        optimization.
+        """
+
+    def shrink_to_fit(self) -> None:
+        """Reduce the capacity to the stored points, or to one for an empty index.
+
+        Notes
+        -----
+        Allowed before training. Changes nothing when the capacity already fits.
+        Removed points still occupy their slots, so they are not reclaimed. The
+        index is unchanged if this raises; while it runs, it needs memory for both
+        the old and the new storage. The capacity is saved with the index and load
+        allocates it, so shrinking before save reduces the memory a loaded index
+        uses, but not the file size. The next add that needs room grows the
+        capacity again, at least doubling it. Unlike reserve, it always needs
+        exclusive access, even when it changes nothing.
         """
 
 class SymqgIndex:
@@ -970,8 +1015,10 @@ class SymqgIndex:
 
         Notes
         -----
-        The saved state includes the rotation used to build the index and its seed;
-        releases up to 0.8 cannot read the file.
+        The saved state includes the rotation used to build the index and its seed.
+        Releases up to 0.8 cannot read the file, and 0.9 cannot read an index created
+        by 0.10 (FHT/block rotation); an index loaded from a file of 0.9 or earlier
+        keeps its rotation, so 0.9 can still read it after saving.
         """
 
     @staticmethod
@@ -989,6 +1036,56 @@ class SymqgIndex:
         index : SymqgIndex
             An index ready for search; add raises because it already has a graph.
         """
+
+class VectorIndex(Protocol):
+    """The members that IvfIndex, HnswIndex and SymqgIndex share, as a static type.
+
+    Annotate code that accepts any of the three index classes with VectorIndex. The
+    classes match it by their members; they do not inherit from it, and isinstance
+    does not accept it. Search breadth (nprobe or ef_search), training parameters and
+    load differ between the classes and are not part of it.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from rabitqlib import IvfIndex, VectorIndex
+    >>> def fill(index: VectorIndex, data: np.ndarray) -> int:
+    ...     index.add(data, num_threads=1)
+    ...     return len(index)
+    >>> data = np.random.default_rng(42).normal(size=(64, 64)).astype(np.float32)
+    >>> fill(IvfIndex(64, 2), data)
+    64
+    """
+
+    def __len__(self) -> int: ...
+    @property
+    def dim(self) -> int: ...
+    @property
+    def num_points(self) -> int: ...
+    @property
+    def num_stored_points(self) -> int: ...
+    @property
+    def is_trained(self) -> bool: ...
+    @property
+    def metric(self) -> _Metric: ...
+    @property
+    def nbits(self) -> int: ...
+    @property
+    def seed(self) -> int | None: ...
+    def train(
+        self, x: npt.ArrayLike, *, num_threads: SupportsIndex | None = None
+    ) -> None: ...
+    def add(
+        self, data: npt.ArrayLike, *, num_threads: SupportsIndex | None = None
+    ) -> npt.NDArray[np.int64]: ...
+    def search(
+        self,
+        queries: npt.ArrayLike,
+        k: SupportsIndex,
+        *,
+        num_threads: SupportsIndex | None = None,
+    ) -> tuple[npt.NDArray[np.int64], npt.NDArray[np.float32]]: ...
+    def save(self, path: _Path) -> None: ...
 
 class QGEMeans:
     """Cluster vectors with mini-batch e-means and SymphonyQG graph assignment.

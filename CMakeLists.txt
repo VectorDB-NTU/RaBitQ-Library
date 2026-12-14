@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(RaBitQLib VERSION 0.9.0 LANGUAGES CXX)
+project(RaBitQLib VERSION 0.10.0 LANGUAGES CXX)
 
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
@@ -18,12 +18,33 @@ option(RABITQ_BUILD_BENCHMARKS "Build component quantization and hot-path benchm
 option(RABITQ_BUILD_PYTHON_BINDINGS "Build Python bindings" OFF)
 option(RABITQ_USE_OPENMP "Use OpenMP for parallel helpers (required by ANN indexes)" ON)
 option(RABITQ_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-# Enable native tuning for local builds; release wheels explicitly set this OFF.
+# Native tuning defaults to ON only when this project is the top-level build; add_subdirectory
+# and FetchContent consumers get portable code unless they opt in. Distributed packages must
+# set it OFF explicitly. PROJECT_IS_TOP_LEVEL would need CMake 3.21.
+set(rabitq_native_default OFF)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(rabitq_native_default ON)
+endif()
 option(
     RABITQ_ENABLE_NATIVE_OPTIMIZATION
     "Optimize generic code for the build machine"
-    ON
+    ${rabitq_native_default}
 )
+# Local race checks of the C++ tests; see tests/README.md. Not run in CI.
+option(RABITQ_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
+
+if(RABITQ_ENABLE_TSAN AND RABITQ_ENABLE_SANITIZERS)
+    message(FATAL_ERROR "RABITQ_ENABLE_TSAN cannot be combined with RABITQ_ENABLE_SANITIZERS")
+endif()
+
+if(RABITQ_ENABLE_TSAN AND RABITQ_BUILD_PYTHON_BINDINGS)
+    message(FATAL_ERROR "RABITQ_ENABLE_TSAN supports C++ test builds only; disable RABITQ_BUILD_PYTHON_BINDINGS")
+endif()
+
+# The instrumentation flags below apply only to Clang and GCC; others would build untested.
+if(RABITQ_ENABLE_TSAN AND NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|GNU)$")
+    message(FATAL_ERROR "RABITQ_ENABLE_TSAN requires Clang or GCC, not ${CMAKE_CXX_COMPILER_ID}")
+endif()
 
 if(RABITQ_BUILD_INDEX AND NOT RABITQ_BUILD_FASTSCAN)
     message(FATAL_ERROR "RABITQ_BUILD_INDEX requires RABITQ_BUILD_FASTSCAN=ON")
@@ -72,6 +93,15 @@ if(RABITQ_ENABLE_SANITIZERS)
         $<$<CXX_COMPILER_ID:Clang,GNU>:-fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero>
     )
 endif()
+if(RABITQ_ENABLE_TSAN)
+    # Like the sanitizers above, instrument public inline code and compiled components.
+    target_compile_options(rabitq_compile_options INTERFACE
+        "$<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:-fsanitize=thread;-fno-omit-frame-pointer>"
+    )
+    target_link_options(rabitq_compile_options INTERFACE
+        $<$<CXX_COMPILER_ID:Clang,GNU>:-fsanitize=thread>
+    )
+endif()
 
 function(rabitq_configure_target target)
     # Apply project build policy only to first-party targets, never consumers.
@@ -85,10 +115,20 @@ endfunction()
 set(RABITQ_CORE_SOURCES
     src/core/api.cpp
     src/core/blob.cpp
+    src/core/encoder.cpp
     src/core/fast_scale_table.cpp
+    src/core/pack_excode.cpp
     src/core/provisional.cpp
+    src/core/query.cpp
+    src/core/rabitq_impl.cpp
+    src/core/rabitq_impl_codes.cpp
+    src/core/random_matrix.cpp
+    src/core/rotator.cpp
     src/utils/cpu_features.cpp
+    src/utils/input_checks.cpp
+    src/utils/space.cpp
     src/utils/thread_count.cpp
+    src/utils/warmup_space.cpp
     src/simd/dispatch.cpp
     src/simd/space_generic.cpp
     src/simd/quantization_generic.cpp
@@ -232,9 +272,16 @@ endif()
 set(RABITQ_INSTALL_TARGETS rabitq_core rabitq_compile_options)
 if(RABITQ_BUILD_FASTSCAN)
     add_library(rabitq_fastscan STATIC
+        src/fastscan/encoder.cpp
+        src/fastscan/encoder_parallel.cpp
+        src/fastscan/estimator.cpp
+        src/fastscan/estimator_generic.cpp
         src/fastscan/fastscan_dispatch.cpp
         src/fastscan/fastscan_generic.cpp
-        src/fastscan/estimator_generic.cpp
+        src/fastscan/lut.cpp
+        src/fastscan/pack_codes.cpp
+        src/fastscan/provisional.cpp
+        src/fastscan/query.cpp
         ${RABITQ_FASTSCAN_ARCH_SOURCES}
     )
     add_library(rabitqlib::fastscan ALIAS rabitq_fastscan)
@@ -248,15 +295,26 @@ if(RABITQ_BUILD_FASTSCAN)
 endif()
 if(RABITQ_BUILD_INDEX)
     add_library(rabitq_index STATIC
+        src/clustering/kmeans.cpp
+        src/clustering/qg_assigner.cpp
+        src/clustering/qgemeans.cpp
+        src/clustering/qgkmeans.cpp
+        src/clustering/rabitqkmeans.cpp
         src/index/format2.cpp
         src/index/hnsw.cpp
+        src/index/hnsw_format.cpp
         src/index/hnsw_index.cpp
+        src/index/hnsw_legacy.cpp
         src/index/ivf.cpp
+        src/index/ivf_format.cpp
         src/index/ivf_index.cpp
         src/index/ivf_initializer.cpp
+        src/index/ivf_legacy.cpp
         src/index/ivf_search.cpp
         src/index/qg.cpp
         src/index/qg_builder.cpp
+        src/index/qg_format.cpp
+        src/index/qg_legacy.cpp
         src/index/symqg_index.cpp
         src/index/pipnn.cpp
         src/index/hnsw_dispatch.cpp
@@ -275,6 +333,17 @@ if(RABITQ_BUILD_INDEX)
         POSITION_INDEPENDENT_CODE ON
     )
     rabitq_configure_target(rabitq_index)
+    # QGEMeans' e-means updates in this file round every float operation separately,
+    # so their results do not depend on -march/-mtune, RABITQ_ENABLE_NATIVE_OPTIMIZATION
+    # or whether the target has FMA. GCC fuses a * b + c across statements wherever FMA
+    # is available (aarch64, -mfma, -march=native), and Clang/AppleClang within an
+    # expression. Centroid-graph construction, graph-search distances, the iteration
+    # shift and the exact final assignment are computed in other sources with the
+    # library's flags, so QGEMeans as a whole is still neither build-independent nor
+    # bitwise identical across platforms. MSVC does not contract by default.
+    set_source_files_properties(src/clustering/qgemeans.cpp PROPERTIES COMPILE_OPTIONS
+        "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>"
+    )
 
     list(APPEND RABITQ_INSTALL_TARGETS rabitq_index)
 endif()
@@ -288,7 +357,8 @@ install(TARGETS ${RABITQ_INSTALL_TARGETS}
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 # Install only the enabled components and their header dependencies. Detail headers
-# remain necessary for template implementations, but are not supported public APIs.
+# carry the templates and declarations public headers need, but are not supported
+# public APIs.
 set(rabitq_include_dir "${CMAKE_INSTALL_INCLUDEDIR}/rabitqlib")
 install(DIRECTORY include/rabitqlib/core DESTINATION "${rabitq_include_dir}")
 install(FILES
@@ -313,8 +383,10 @@ if(RABITQ_BUILD_INDEX)
         DESTINATION "${rabitq_include_dir}")
     install(FILES include/rabitqlib/utils/io.hpp
         include/rabitqlib/utils/stopw.hpp DESTINATION "${rabitq_include_dir}/utils")
-    install(DIRECTORY include/rabitqlib/third/hnswlib
-        DESTINATION "${rabitq_include_dir}/third")
+    # The library compiles the vendored hnswlib, and HNSW-RaBitQ derives from it;
+    # its headers stay private, but its license ships with the binaries.
+    install(FILES include/rabitqlib/third/hnswlib/LICENSE
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/rabitqlib" RENAME hnswlib-LICENSE)
 endif()
 
 set(rabitqlib_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/rabitqlib")

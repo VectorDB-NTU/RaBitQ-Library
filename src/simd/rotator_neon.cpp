@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 #include "fht_block_kernels.hpp"
-#include "rabitqlib/core/detail/simd/rotator_dispatch.hpp"
+#include "rotator_backends.hpp"
 
 namespace rabitqlib::simd {
 namespace {

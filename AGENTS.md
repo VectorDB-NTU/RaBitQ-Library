@@ -40,6 +40,7 @@ Tool versions and installation instructions are maintained in [docs/development.
 | Bindings or Python-visible C++ behavior | C++ and Python checks above; rebuild/install the package in the existing environment before testing, then verify the imported package/extension paths and that the extension includes the current changes |
 | Python API signatures, type declarations or accepted-input contracts | Keep `python_bindings/__init__.pyi` and runtime docstrings synchronized; run the [editor/type checks](tests/README.md#python-editor-support), including the explicitly selected mypy and Pyright tests outside `tests/python` |
 | SIMD, metrics, packing, layouts, or index formats | Before building, audit every backend and consumer sharing the contract; build and run relevant reference/compatibility tests with `RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`; run `./scripts/check-isa-symbols.sh` on that build when ISA-flagged sources or headers they include change |
+| Inline functions or templates in installed headers, or what library sources instantiate | `./scripts/check-consumer-isa.sh` (CI runs it); the allowlists must stay empty, so fix a reported divergence instead of listing it; after a CI toolchain change, rewrite the toolchain line with `--update` on the CI toolchain or from the CI artifacts with `--update-from` ([Consumer ISA probe](docs/development.md#consumer-isa-probe)) |
 | Hot-path algorithm/allocation changes or performance claims | Correctness tests first, then a representative benchmark reporting dataset, CPU, compiler, ISA, threads, latency/throughput, and quality; a correctness fix may omit benchmarks with a documented justification, without making an unmeasured performance claim |
 | Examples | Build or run the affected example |
 | Shell scripts | ShellCheck on affected scripts; see [Shell scripts](docs/development.md#shell-scripts) |
@@ -64,7 +65,7 @@ Use `ctest --no-tests=error`, including filtered and installed-consumer runs.
 
 C++17 quantization/ANN library with Python bindings (`rabitqlib`). Components depend in one
 direction: `index` → `fastscan` → `core`; core and FastScan support OpenMP OFF, ANN/Python require ON.
-Stable float32 v1 API: `include/rabitqlib/core/api.hpp`. Implementations: `src/{core,simd,utils,fastscan,index}/`.
+Stable float32 v1 API: `include/rabitqlib/core/api.hpp`. Implementations: `src/{core,simd,utils,fastscan,index,clustering}/`.
 Bindings: `python_bindings/`; tests: `tests/{unit,python}/`; site sources: `docs/docs/`.
 See the [full code map](docs/development.md#project-and-code-map) when locating unfamiliar code.
 

@@ -15,15 +15,18 @@
 #include <string>
 #include <vector>
 
+#include "kmeans_internal.hpp"
+#include "qg.hpp"
+#include "qg_assigner_internal.hpp"
+#include "qg_builder.hpp"
+#include "qgkmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/query.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/visited_set.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "search_buffer.hpp"
+#include "visited_set.hpp"
 
 namespace rabitqlib::qgkmeans {
 namespace {
@@ -131,6 +134,26 @@ TEST(QGAssignerTest, CallerOwnedQuerySumsMatchUncachedAcrossRebuilds) {
     }
 }
 
+// The graph settings check also bounds the dimension, for callers that build a graph
+// without the k-means checks (QGAssigner).
+TEST(QGAssignerTest, GraphSettingsRejectDimensionsOutsideTheFhtRange) {
+    const clustering::detail::QGGraphSettings settings{32, 64, 64, 1};
+    EXPECT_NO_THROW(
+        clustering::detail::validate_graph_parameters("QGKMeans", 64, 64, settings)
+    );
+    for (const size_t d : {size_t{63}, size_t{65537}}) {
+        try {
+            clustering::detail::validate_graph_parameters("QGKMeans", d, 64, settings);
+            FAIL() << "dimension " << d << " must be rejected";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_STREQ(
+                error.what(),
+                "QGKMeans currently requires dimensions in the range [64, 65536]"
+            );
+        }
+    }
+}
+
 TEST(QGKMeansTest, UsesTwentyFiveIterationsByDefault) {
     EXPECT_EQ(QGKMeansParameters{}.niter, 25U);
 }
@@ -180,13 +203,17 @@ TEST(QGAssignerTest, QuantizedSearchReturnsExactDistancesToOriginalCentroids) {
             );
             symqg::QGBuilder builder(graph, 33, centroids.data(), 1, 42);
             builder.build(2);
-            graph.set_ef(33);
             bool saw_estimate_difference = false;
             for (size_t i = 0; i < kNumQueries; ++i) {
                 PID expected_cluster_id = kPidMax;
                 float estimated_distance = 0;
-                graph.search(
-                    queries.data() + i * kDim, 1, &expected_cluster_id, &estimated_distance
+                graph.search_batch_with_ef(
+                    queries.data() + i * kDim,
+                    1,
+                    1,
+                    &expected_cluster_id,
+                    &estimated_distance,
+                    33
                 );
                 ASSERT_EQ(assignments[i], expected_cluster_id);
                 double exact_distance = metric == METRIC_L2 ? 0.0 : 1.0;
@@ -236,7 +263,6 @@ TEST(QGAssignerTest, GroupedQueriesPreserveIndependentSearchHintsAcrossRebuilds)
                     42,
                     true
                 );
-                graph.set_ef(kEf);
                 std::vector<float> rotated(graph.padded_dim()), estimates(32),
                     lut(graph.padded_dim() * 4);
                 BatchQuery<float> batch;
@@ -1274,6 +1300,78 @@ TEST(QGKMeansTest, RejectsTooFewClustersForGraphDegreeInBothFinalModes) {
                     );
                 }
             }
+        }
+    }
+}
+
+// Graph settings are checked at construction and, because parameters stay live,
+// again by train() and by approximate assign(), with the same error at every stage.
+TEST(QGKMeansTest, RejectsInvalidGraphParametersAtConstructionAndUse) {
+    constexpr size_t kDim = 64, kClusters = 40, kPoints = 120;
+    std::mt19937 generator(7);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kPoints * kDim);
+    for (float& value : data) {
+        value = normal(generator);
+    }
+    struct Case {
+        void (*apply)(QGKMeansParameters&);
+        const char* message;
+    };
+    const Case cases[] = {
+        {[](QGKMeansParameters& cp) { cp.max_degree = 48; },
+         "QGKMeans max_degree must be a positive multiple of 32"},
+        {[](QGKMeansParameters& cp) { cp.max_degree = 0; },
+         "QGKMeans max_degree must be a positive multiple of 32"},
+        {[](QGKMeansParameters& cp) { cp.max_degree = 64; },
+         "QGKMeans requires more centroids than max_degree"},
+        {[](QGKMeansParameters& cp) { cp.ef_construction = 0; },
+         "QGKMeans ef_construction and ef_search must be positive"},
+        {[](QGKMeansParameters& cp) { cp.ef_search = 0; },
+         "QGKMeans ef_construction and ef_search must be positive"},
+        {[](QGKMeansParameters& cp) { cp.graph_build_iterations = 0; },
+         "QGKMeans graph_build_iterations must be positive"},
+    };
+    QGKMeansParameters valid;
+    valid.niter = 1;
+    valid.num_threads = 1;
+    for (const Case& test_case : cases) {
+        SCOPED_TRACE(test_case.message);
+        QGKMeansParameters invalid = valid;
+        test_case.apply(invalid);
+        try {
+            const QGKMeans model(kDim, kClusters, invalid);
+            ADD_FAILURE() << "construction accepted invalid graph settings";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_STREQ(error.what(), test_case.message);
+        }
+
+        // Training builds the graph in both final modes.
+        for (const auto mode :
+             {FinalAssignmentMode::Approximate, FinalAssignmentMode::Exact}) {
+            QGKMeans untrained(kDim, kClusters, valid);
+            untrained.final_assignment = mode;
+            test_case.apply(untrained);
+            try {
+                untrained.train(kPoints, data.data());
+                ADD_FAILURE() << "train accepted invalid graph settings";
+            } catch (const std::invalid_argument& error) {
+                EXPECT_STREQ(error.what(), test_case.message);
+            }
+            EXPECT_TRUE(untrained.centroids.empty());
+        }
+
+        // Approximate assignment searches the graph; exact assignment does not use it.
+        QGKMeans trained(kDim, kClusters, valid);
+        trained.train(kPoints, data.data());
+        test_case.apply(trained);
+        std::vector<PID> assignments(kPoints);
+        std::vector<float> distances(kPoints);
+        try {
+            trained.assign(kPoints, data.data(), assignments.data(), distances.data());
+            ADD_FAILURE() << "assign accepted invalid graph settings";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_STREQ(error.what(), test_case.message);
         }
     }
 }

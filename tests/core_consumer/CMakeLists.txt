@@ -14,7 +14,11 @@ if(INTEGRATION STREQUAL "PACKAGE")
         PATHS "${CMAKE_PREFIX_PATH}/include" NO_DEFAULT_PATH REQUIRED)
     set(forbidden_paths defines.hpp core/pack_codes.hpp quantization simd index clustering third/hnswlib utils/rotator.hpp
         utils/buffer.hpp utils/hashset.hpp utils/visited_pool.hpp utils/visited_set.hpp
-        utils/visited_set_epoch.hpp utils/visited_set_hash.hpp)
+        utils/visited_set_epoch.hpp utils/visited_set_hash.hpp
+        core/detail/fast_scale_table.hpp core/detail/quantized_level.hpp
+        core/detail/simd/matrix_dispatch.hpp core/detail/simd/quantization_dispatch.hpp
+        core/detail/simd/warmup_dispatch.hpp
+        fastscan/detail/lut_prepare.hpp fastscan/detail/simd.hpp)
     if(RABITQ_COMPONENT STREQUAL "core")
         list(APPEND forbidden_paths fastscan)
     endif()
@@ -120,8 +124,14 @@ add_test(NAME core_api_v1_consumer COMMAND core_api_v1_consumer)
 add_test(NAME core_consumer COMMAND core_consumer)
 
 if(CMAKE_NM AND NOT MSVC)
+    # The FastScan archive is checked too: it compiles the OpenMP batch encoders.
+    set(rabitq_fastscan_archive "")
+    if(RABITQ_COMPONENT STREQUAL "fastscan")
+        set(rabitq_fastscan_archive "-DFASTSCAN=$<TARGET_FILE:rabitqlib::fastscan>")
+    endif()
     add_test(NAME core_symbols COMMAND "${CMAKE_COMMAND}"
         "-DNM=${CMAKE_NM}" "-DCORE=$<TARGET_FILE:rabitqlib::core>"
+        ${rabitq_fastscan_archive}
         "-DCONSUMER=$<TARGET_FILE:core_consumer>" "-DCOMPONENT=${RABITQ_COMPONENT}"
         "-DUSE_OPENMP=${RABITQ_USE_OPENMP}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_symbols.cmake")

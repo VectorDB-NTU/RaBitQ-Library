@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "bindings_common.hpp"
-#include "rabitqlib/clustering/rabitqkmeans.hpp"
+#include "rabitqlib/clustering/parameters.hpp"
 #include "rabitqlib/index/ivf/types.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -88,7 +88,7 @@ class IvfIndex {
         check_centroid_shape(centroids_array, index_.num_clusters(), index_.dim());
         const auto* centroids_ptr = centroids_array.data();
         py::gil_scoped_release release;
-        index_.set_centroids(centroids_ptr, num_threads.value_or(0));
+        index_.set_centroids(centroids_ptr, num_threads);
     }
 
     py::array_t<int64_t> add(
@@ -233,7 +233,7 @@ class IvfIndex {
         const auto operation = access_.read();
         return index_.is_trained();
     }
-    [[nodiscard]] std::optional<uint32_t> seed() const {
+    [[nodiscard]] std::optional<uint64_t> seed() const {
         const auto operation = access_.read();
         return index_.seed();
     }
@@ -545,7 +545,10 @@ path : str, bytes, bytearray, or os.PathLike
 Notes
 -----
 A trained index without vectors raises RuntimeError; add vectors first.
-The one file includes HNSW centroid routing; releases up to 0.8 cannot read it.)doc"
+The one file includes HNSW centroid routing. Releases up to 0.8 cannot read it,
+and 0.9 cannot read an index created by 0.10 (FHT/block rotation); an index
+loaded from a file of 0.9 or earlier keeps its rotation, so 0.9 can still read
+it after saving.)doc"
         )
         .def_static(
             "load",
@@ -606,7 +609,7 @@ accompanying ``<path>.hnsw`` file.)doc"
         .def_property_readonly(
             "seed",
             &IvfIndex::seed,
-            R"doc(Rotation seed, or None for an index loaded from a file from a release up to 0.8.)doc"
+            R"doc(Rotation seed, or None for an index loaded from a file that does not record one: from a release up to 0.8 or re-saved from one, or written by the C++ ivf::IVF class of 0.9 created with a point count. Saving the index again keeps the seed unrecorded.)doc"
         )
         .def_property(
             "cp",

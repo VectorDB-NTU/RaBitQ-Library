@@ -1,7 +1,7 @@
 #include <array>
 #include <cstddef>
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
+#include "space_backends.hpp"
 
 namespace rabitqlib::simd {
 namespace {

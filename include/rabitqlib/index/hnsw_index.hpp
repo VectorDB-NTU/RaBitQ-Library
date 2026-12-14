@@ -5,15 +5,16 @@
 #include <memory>
 #include <optional>
 
-#include "rabitqlib/core/metric.hpp"  // IWYU pragma: export
-#include "rabitqlib/index/types.hpp"  // IWYU pragma: export
+#include "rabitqlib/clustering/parameters.hpp"  // IWYU pragma: export
+#include "rabitqlib/core/metric.hpp"            // IWYU pragma: export
+#include "rabitqlib/index/types.hpp"            // IWYU pragma: export
 
 namespace rabitqlib {
 namespace hnsw {
 class HierarchicalNSW;
 }
-namespace rabitqkmeans {
-struct RaBitQKMeansParameters;
+namespace index_facade {
+struct HnswConfig;
 }
 
 // Settings of a new HnswIndex; set the fields by name. The metric comes first, so a lone
@@ -35,8 +36,9 @@ struct HnswOptions {
  *
  * Create it, then add vectors: the first add trains an untrained index on them. Call
  * train on a sample, or set_centroids, first to choose the training data or the
- * centroids. Search, remove and save need a trained index. Capacity grows on add, at
- * least doubling; reserve preallocates it.
+ * centroids. Search, remove, cluster_id_of and save need a trained index. Capacity grows
+ * on add, at least doubling; reserve preallocates it and shrink_to_fit releases the unused
+ * part.
  *
  * IDs are the row numbers the index assigns, consecutive from 0 in the order points are
  * added. Removed points keep their IDs.
@@ -62,11 +64,13 @@ class HnswIndex {
     ~HnswIndex();
 
     // Load an index saved by any release. A file saved before training loads untrained,
-    // with 16 clusters to train; without a recorded seed, it needs train or set_centroids
-    // before add.
+    // with 16 clusters to train; add does not train such an index, so call train or
+    // set_centroids before add.
     static HnswIndex load(const char* filename);
 
-    // Requires at least one stored point. Releases up to 0.8 cannot read the file.
+    // Requires at least one stored point. Releases up to 0.8 cannot read the file,
+    // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded
+    // from 0.9 or earlier keeps its rotation, so 0.9 can still read it after saving.
     void save(const char* filename) const;
 
     /**
@@ -74,8 +78,7 @@ class HnswIndex {
      *
      * Defaults: niter 10, max_points_per_centroid 256, spherical for inner product and
      * cosine, and seed equal to the low 32 bits of the index seed, or the k-means default
-     * for a file without one. Include rabitqlib/clustering/rabitqkmeans.hpp to read or
-     * change the fields.
+     * for a file without one.
      */
     rabitqkmeans::RaBitQKMeansParameters& cp();
     [[nodiscard]] const rabitqkmeans::RaBitQKMeansParameters& cp() const;
@@ -115,8 +118,8 @@ class HnswIndex {
      * existing centroids, which do not move. Capacity grows to fit the points, at least
      * doubling, after the points and cluster IDs are checked. A failure while linking may
      * leave part of the batch in the index, which stays safe to search, save and destroy.
-     * An index loaded from a file saved before training has no seed, so add does not
-     * train it; call train or set_centroids first.
+     * add does not train an index loaded from a file saved before training; call train
+     * or set_centroids first.
      *
      * @param data New points (num_points * dim)
      * @param num_points Number of new points
@@ -143,10 +146,33 @@ class HnswIndex {
     void reserve(size_t num_points);
 
     /**
+     * @brief Reduce the capacity to the stored points, or to one for an empty index.
+     *
+     * Allowed before training. Changes nothing when the capacity already fits. Removed
+     * points still occupy their slots, so they are not reclaimed. The index is unchanged
+     * if this throws; while it runs, it needs memory for both the old and the new
+     * storage. The capacity is saved with the index and load allocates it, so shrinking
+     * before save reduces the memory a loaded index uses, but not the file size. The
+     * next add that needs room grows the capacity again, at least doubling it.
+     */
+    void shrink_to_fit();
+
+    /**
+     * @brief Cluster a point was quantized against.
+     *
+     * A removed point keeps its cluster.
+     *
+     * @param id An ID that add returned or search reported, in [0, num_stored_points())
+     * @return Index of the point's centroid, in [0, num_clusters())
+     */
+    [[nodiscard]] PID cluster_id_of(Id id) const;
+
+    /**
      * @brief Search a batch of queries.
      *
      * Slots without a result get kNoId and +inf. Distances estimate squared L2, 1 - dot
-     * or 1 - cos according to the metric; lower is better.
+     * or 1 - cos according to the metric; lower is better. Input and output buffers must
+     * not overlap; a search that throws may leave the outputs partly written.
      *
      * @param queries num_queries * dim values
      * @param k Results per query, from 1 to 2^31; may exceed the number of points
@@ -169,8 +195,9 @@ class HnswIndex {
     [[nodiscard]] MetricType metric() const;
     [[nodiscard]] size_t M() const;
     [[nodiscard]] size_t ef_construction() const;
-    // No value for an index loaded from a file of a release up to 0.8. A file written by
-    // the C++ HierarchicalNSW class may hold a seed above 32 bits.
+    // No value for an index loaded from a file of a release up to 0.8, or re-saved from
+    // one. A file written by the C++ HierarchicalNSW class of 0.9 may hold a seed above
+    // 32 bits.
     [[nodiscard]] std::optional<uint64_t> seed() const;
     // Points the index can hold before it grows, including removed ones.
     [[nodiscard]] size_t capacity() const;
@@ -185,6 +212,7 @@ class HnswIndex {
     HnswIndex(
         std::unique_ptr<hnsw::HierarchicalNSW> index,
         std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp,
+        std::unique_ptr<index_facade::HnswConfig> config,
         size_t num_clusters
     );
 
@@ -193,6 +221,8 @@ class HnswIndex {
 
     std::unique_ptr<hnsw::HierarchicalNSW> index_;
     std::unique_ptr<rabitqkmeans::RaBitQKMeansParameters> cp_;
+    // Creation settings that the first add trains a new index with; null when loaded.
+    std::unique_ptr<index_facade::HnswConfig> config_;
     size_t num_clusters_;  // centroid count train and set_centroids expect when untrained
 };
 

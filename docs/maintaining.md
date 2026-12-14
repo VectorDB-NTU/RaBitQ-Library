@@ -15,7 +15,7 @@ only the affected job groups:
 | `docs/docs/quick_start.md` | Documentation build plus the Python source-install jobs; the Linux job runs the page's Python blocks |
 | Issue forms/configuration and CODEOWNERS | No C++/Python builds |
 | `benchmarks/core/`, `benchmarks/hotpaths/` code/build files | Ubuntu benchmark build and bounded smoke tests; C++ formatting or Python lint as applicable, without the wheel/platform matrix for benchmark-only edits |
-| `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), and benchmark smoke |
+| `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), benchmark smoke, and the consumer ISA probe |
 | Known root benchmark Python scripts | Python lint and dataset-independent benchmark protocol tests; no index or wheel builds |
 | `tests/python/test_benchmark_protocol.py` | Python lint and benchmark protocol tests; no index or wheel builds |
 | `.github/workflows/docs.yml` | Documentation build and Python quality checks for workflow regression tests |
@@ -28,7 +28,7 @@ only the affected job groups:
 | `sample/run_cpp.sh`, `sample/run_python.sh` | ShellCheck, including these runners |
 | `tests/core_consumer/`, `tests/fixtures/core_api_v1/` | C++ checks; the frozen v1 fixture is excluded from formatting |
 | `tests/core_consumer/run.cmake`, `scripts/check-format.sh`, `scripts/check-tidy.sh` | Their usual checks, plus Python quality to run their failure-path regression tests |
-| C++ headers or library sources | C++ formatting, clang-tidy, platform tests, sanitizers, consumer build, and Python builds/wheels |
+| C++ headers or library sources | C++ formatting, clang-tidy, platform tests, sanitizers, consumer build, Python builds/wheels, and the consumer ISA probe |
 | C++ tests or examples | C++ formatting and platform tests; no clang-tidy. Index/clustering-only sources, tests and examples skip the core/FastScan consumer matrix |
 | `tests/allocation/`, `tests/failures/` | C++ formatting and platform tests, including sanitizer and allocation-failure coverage; no Python builds or wheels |
 | Compiled Python bindings | C++ formatting and clang-tidy, plus Python builds and wheel tests |
@@ -38,7 +38,8 @@ only the affected job groups:
 | `tests/python/conftest.py` | Python lint, C++ checks, and Python builds/wheels |
 | `sample/python/` | Python lint, source-install smoke tests, comparison tests, and wheels |
 | Python automation under `.github/scripts/` | Python lint (CI routing scripts trigger broader checks) |
-| Root `CMakeLists.txt` or `cmake/` | C++ tests and clang-tidy, the C++ benchmark build, plus Python builds/wheels |
+| Root `CMakeLists.txt` or `cmake/` | C++ tests and clang-tidy, the C++ benchmark build, Python builds/wheels, and the consumer ISA probe (build flags and the installed header set feed it) |
+| `scripts/check-consumer-isa.sh`, `scripts/consumer_isa/` | The consumer ISA probe; ShellCheck for the script, Python lint for the checker, probe list and unit tests |
 | `tests/CMakeLists.txt` | C++ platform tests and the core/FastScan consumer matrix; no formatting, clang-tidy or Python builds |
 | `pyproject.toml` | Python lint, builds, wheels, and the C++ benchmark build; no other C++ checks |
 | Shell scripts | ShellCheck and any check driven by the changed script |
@@ -63,13 +64,19 @@ native tuning disabled uses `ccache` through CMake's compiler launcher, set up b
 use it.
 Every run restores the newest cache saved from `main` for its per-configuration key,
 so unchanged translation units are not recompiled. Only pushes to `main` save, in the
-job's final `.github/actions/save-ccache` step, so pull requests cannot evict that
-cache from the repository's cache quota. Identical compilations within one job also
+job's final `.github/actions/save-ccache` step, so pull requests add no compiler cache
+to the repository's cache quota. Identical compilations within one job also
 reuse each other's output.
 The native-tuned `Ubuntu` job has no compiler cache: ccache keys `-march=native`
 literally, so objects built for one runner's CPU could otherwise be restored on a
 runner without those instructions. Windows builds with Visual Studio, which does not
 support compiler launchers.
+The `Consumer ISA probe` jobs cache the files unpacked from the pinned LLVM release under
+the release archive's SHA-256 and, unlike the compiler caches, save that cache from pull
+requests too: it is the same for every commit, and a pull request can only restore caches
+saved by its own runs, its base branch or `main`. Until a push to `main` has saved it, the
+first run of every pull request therefore misses and saves that pull request's own copy,
+about 117 MB, which counts toward the quota.
 
 The C++ change selection has a separate `cpp_core` output for the core/FastScan
 consumer matrix. Paths that only affect ANN indexes or clustering, such as
@@ -142,14 +149,16 @@ commit-specific groups, and release serialization is unchanged.
 
 ## Matrix summary checks
 
-`Clang validation`, `Core and FastScan validation`, and `Python validation`
-provide stable check names for the corresponding matrices. `Python validation`
+`Clang validation`, `Core and FastScan validation`, `Consumer ISA probe`, and
+`Python validation` provide stable check names for the corresponding matrices.
+`Consumer ISA probe` covers the per-compiler jobs `Consumer ISA probe (gcc)` and
+`Consumer ISA probe (clang)`. `Python validation`
 covers the Linux Python 3.11 source-install job; the release wheel jobs build and fully
 test both the oldest and newest ABIs on pull requests. Windows Python and wheel
 checks retain their separate gates. They run even when a dependency fails or is
 skipped. A successful matrix passes. A skipped matrix passes only when change
 detection succeeded and explicitly selected no checks for that matrix
-(`cpp`, `cpp_core` or `python_build`); failure, cancellation,
+(`cpp`, `cpp_core`, `consumer_isa` or `python_build`); failure, cancellation,
 or an unexpected skip fails the summary. If detection fails, the existing
 fallback runs the matrix and its success is required.
 
@@ -158,7 +167,8 @@ fallback runs the matrix and its success is required.
 Main's required status checks name these summaries, not the expanded matrix jobs:
 a skipped matrix does not emit the expanded names, which would leave
 documentation-only PRs waiting indefinitely. The summaries do not cover unrelated
-jobs, which stay required by their own names. Workflow definitions do not update
+jobs, which stay required by their own names. `Consumer ISA probe` is the exception
+until 0.10 is released: only `dev/0.10` requires it. Workflow definitions do not update
 branch protection: when a required job is added or renamed, update the required
 checks to match, keeping the other contexts and their app IDs.
 `gh api repos/VectorDB-NTU/RaBitQ-Library/branches/main/protection/required_status_checks`

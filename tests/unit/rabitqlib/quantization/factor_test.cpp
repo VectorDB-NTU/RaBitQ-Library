@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"

@@ -145,14 +145,14 @@ TEST(IvfIndexTest, DefaultsFollowThePythonClass) {
     EXPECT_EQ(configured.metric(), METRIC_COSINE);
     EXPECT_EQ(configured.nbits(), 32U);
     EXPECT_EQ(configured.routing(), ivf::Routing::HNSW);
-    EXPECT_EQ(configured.seed(), std::optional<uint32_t>(9));
+    EXPECT_EQ(configured.seed(), std::optional<uint64_t>(9));
     EXPECT_EQ(configured.cp().seed, 9U);
     EXPECT_TRUE(configured.cp().spherical);
 }
 
 TEST(IvfIndexTest, UnsetSeedsAreDrawn) {
     // Four equal draws of 32 bits would be a coincidence of probability 2^-96.
-    std::set<uint32_t> seeds;
+    std::set<uint64_t> seeds;
     for (int i = 0; i < 4; ++i) {
         const IvfIndex index(kDim, kNumClusters);
         ASSERT_TRUE(index.seed().has_value());
@@ -202,7 +202,7 @@ TEST(IvfIndexTest, FailedFirstAddLeavesTheIndexUntrainedAndEmpty) {
     EXPECT_THROW(index.add(data.data(), kNumPoints), std::invalid_argument);
     EXPECT_FALSE(index.is_trained());
     EXPECT_EQ(index.num_stored_points(), 0U);
-    EXPECT_EQ(index.seed(), std::optional<uint32_t>(11));
+    EXPECT_EQ(index.seed(), std::optional<uint64_t>(11));
 
     data[5 * kDim] = 0.0F;
     EXPECT_EQ(index.add(data.data(), kNumPoints, single_thread()), 0);
@@ -211,6 +211,60 @@ TEST(IvfIndexTest, FailedFirstAddLeavesTheIndexUntrainedAndEmpty) {
     EXPECT_EQ(
         saved_bytes(index, "ivf_index_retried.index"),
         saved_bytes(fresh, "ivf_index_fresh.index")
+    );
+}
+
+TEST(IvfIndexTest, FirstAddKeepsNonDefaultSettings) {
+    const auto data = gaussian(kNumPoints, 3);
+    IvfOptions settings = seeded(13);
+    settings.metric = METRIC_IP;
+    settings.nbits = 4;
+    settings.routing = ivf::Routing::HNSW;  // Auto would choose Flat for 8 clusters
+    IvfIndex implicit(kDim, kNumClusters, settings);
+    IvfIndex explicit_train(kDim, kNumClusters, settings);
+
+    implicit.add(data.data(), kNumPoints, single_thread());
+    explicit_train.train(data.data(), kNumPoints, 1);
+    explicit_train.add(data.data(), kNumPoints, single_thread());
+
+    EXPECT_EQ(implicit.metric(), METRIC_IP);
+    EXPECT_EQ(implicit.nbits(), 4U);
+    EXPECT_EQ(implicit.routing(), ivf::Routing::HNSW);
+    EXPECT_EQ(implicit.seed(), std::optional<uint64_t>(13));
+    EXPECT_EQ(
+        saved_bytes(implicit, "ivf_index_settings_implicit.index"),
+        saved_bytes(explicit_train, "ivf_index_settings_explicit.index")
+    );
+}
+
+TEST(IvfIndexTest, AddRejectsNullDataBeforeCheckingRows) {
+    const auto data = gaussian(kNumPoints, 14);
+    const std::string message = "IvfIndex add data must not be null";
+    IvfIndex index(kDim, kNumClusters, seeded(15));
+    expect_error<std::invalid_argument>([&] { index.add(nullptr, kNumPoints); }, message);
+    expect_error<std::invalid_argument>(
+        [&] { index.add(nullptr, kNumClusters - 1); }, message
+    );
+    EXPECT_FALSE(index.is_trained());
+
+    index.add(data.data(), kNumPoints, single_thread());
+    expect_error<std::invalid_argument>([&] { index.add(nullptr, 1); }, message);
+    EXPECT_EQ(index.add(nullptr, 0), static_cast<Id>(kNumPoints));
+    EXPECT_EQ(index.num_stored_points(), kNumPoints);
+}
+
+TEST(IvfIndexTest, SetCentroidsAcceptsNoThreadCount) {
+    const auto data = gaussian(kNumPoints, 16);
+    IvfIndex unset(kDim, kNumClusters, seeded(17));
+    IvfIndex zero(kDim, kNumClusters, seeded(17));
+    unset.set_centroids(data.data(), std::nullopt);
+    zero.set_centroids(data.data(), 0);
+    EXPECT_TRUE(unset.is_trained());
+    unset.add(data.data(), kNumPoints, single_thread());
+    zero.add(data.data(), kNumPoints, single_thread());
+    EXPECT_EQ(
+        saved_bytes(unset, "ivf_index_centroids_unset.index"),
+        saved_bytes(zero, "ivf_index_centroids_zero.index")
     );
 }
 
@@ -405,7 +459,7 @@ TEST(IvfIndexTest, SaveAndLoadKeepSettingsSeedAndResults) {
     EXPECT_EQ(loaded.nbits(), 4U);
     EXPECT_EQ(loaded.metric(), METRIC_COSINE);
     EXPECT_EQ(loaded.routing(), index.routing());
-    EXPECT_EQ(loaded.seed(), std::optional<uint32_t>(21));
+    EXPECT_EQ(loaded.seed(), std::optional<uint64_t>(21));
     EXPECT_EQ(loaded.cp().seed, 21U);
     EXPECT_TRUE(loaded.cp().spherical);
     EXPECT_EQ(loaded.num_points(), kNumPoints - 1);
@@ -485,7 +539,7 @@ TEST(IvfIndexTest, MovedIndexKeepsItsState) {
     EXPECT_EQ(search(moved, data.data(), 2, 5).ids, expected.ids);
     IvfIndex assigned(kDim, 2);
     assigned = std::move(moved);
-    EXPECT_EQ(assigned.seed(), std::optional<uint32_t>(4));
+    EXPECT_EQ(assigned.seed(), std::optional<uint64_t>(4));
     EXPECT_EQ(search(assigned, data.data(), 2, 5).ids, expected.ids);
 }
 

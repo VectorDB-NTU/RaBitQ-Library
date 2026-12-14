@@ -64,6 +64,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         DESTINATION rabitqlib/licenses
     )
 endif()
+# The extension contains the vendored hnswlib, whose headers are not installed.
+install(FILES ${PROJECT_SOURCE_DIR}/include/rabitqlib/third/hnswlib/LICENSE
+    DESTINATION rabitqlib/licenses RENAME hnswlib.txt)
 
 # 5. Map files to a 'rabitqlib' directory
 # inside the target wheel, completely bypassing your local layout.

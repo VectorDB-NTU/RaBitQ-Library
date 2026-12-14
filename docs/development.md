@@ -41,7 +41,7 @@ factors estimate L2 distance or inner product.
 | Path | Responsibility |
 | --- | --- |
 | `include/rabitqlib/core/api.hpp` | Stable float32 v1 API; code/factors separate, caller workspace, source compatibility |
-| `include/rabitqlib/core/provisional/` | Provisional quantization API (`quant::provisional`) behind `rabitqlib.quant`; may change in any minor release and is not part of v1 |
+| `include/rabitqlib/core/provisional/`, `fastscan/provisional/` | Provisional quantization API (`quant::provisional`) behind `rabitqlib.quant`, the FastScan part in the FastScan module; may change in any minor release and is not part of v1 |
 | `include/rabitqlib/core/` | Per-vector encoding, query/estimation, rotation and per-vector byte layouts |
 | `include/rabitqlib/fastscan/` | All 32-vector batch layouts, encoding adapters, packing, LUT/estimation and FastScan/HACC |
 | `include/rabitqlib/core/types.hpp`, `core/detail/eigen.hpp` | Numerical configuration/types and internal Eigen aliases, respectively |
@@ -49,16 +49,17 @@ factors estimate L2 distance or inner product.
 | `include/rabitqlib/index/ivf_index.hpp` | `IvfIndex`, the supported C++ IVF API: the Python workflow over `ivf::IVF` |
 | `include/rabitqlib/index/hnsw_index.hpp` | `HnswIndex`, the supported C++ HNSW API: the Python workflow over `hnsw::HierarchicalNSW` |
 | `include/rabitqlib/index/symqg_index.hpp` | `SymqgIndex`, the supported C++ SymphonyQG API: the Python workflow over `symqg::QuantizedGraph<float>` and `QGBuilder` |
-| `include/rabitqlib/clustering/` | RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training, and mini-batch e-means (`detail/emeans.hpp`: `EMeans` over a pluggable assignment, as `LloydKMeans` in `detail/kmeans.hpp`, which also holds the input checks both share; QGKMeans and QGEMeans share the centroid-graph assigner and graph cache in `detail/qg_assigner.hpp`) |
-| `include/rabitqlib/index/{ivf,hnsw,symqg}/` | Unsupported inner index classes behind the supported ones: construction, in-memory record layouts, search, save and load; no compatibility promise |
-| `include/rabitqlib/{core,fastscan,index}/detail/` | Module-owned implementation headers; no public stability promise |
-| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), and the frozen `faster_config` scale table |
+| `include/rabitqlib/clustering/` | Declarations of RaBitQKMeans flat assignment, QGKMeans graph assignment, shared Lloyd training (`LloydKMeans` in `detail/kmeans.hpp`), mini-batch e-means (`EMeans` over a pluggable assignment in `detail/emeans.hpp`) and the centroid-graph cache QGKMeans and QGEMeans models keep (`detail/centroid_graph_cache.hpp`) |
+| `src/clustering/` | Compiled k-means: the shared helpers (`kmeans.cpp`, library-only declarations in `kmeans_internal.hpp`), the `LloydKMeans` members (`lloyd_kmeans_internal.hpp`, explicitly instantiated in `rabitqkmeans.cpp` and `qgkmeans.cpp`), the training `Worker` of each Lloyd assignment policy (`rabitqkmeans_internal.hpp`, `qgkmeans.cpp`), the centroid-graph assigner, query-sum cache and graph cache (`qg_assigner.cpp`, classes in `qg_assigner_internal.hpp`), and QGEMeans: the e-means functions, the `EMeans` members and the QGEMeans worker (`qgemeans.cpp`, compiled with `-ffp-contract=off`, declarations in `emeans_internal.hpp` and `qgemeans_internal.hpp`) |
+| `include/rabitqlib/index/{ivf,symqg}/types.hpp` | IVF routing and SymphonyQG initialization choices of the supported classes |
+| `include/rabitqlib/{core,fastscan}/detail/` | Module-owned implementation headers; no public stability promise |
+| `src/core/` | Compiled stable core v1 API and provisional API implementations (blob container, checksums and validation in `blob.*`, `crc32.hpp`, `validation.hpp`), the frozen `faster_config` scale table, and `detail::random_gaussian_matrix` (`random_matrix.cpp`); the vectorizable non-template functions of `core/encoder.hpp`, `core/pack_excode.hpp` and `core/detail/rabitq_impl.hpp` (`encoder.cpp`, `pack_excode.cpp`, `rabitq_impl.cpp`); the `core/detail/rabitq_impl.hpp` encoder templates for their fixed types (`rabitq_impl.cpp`; `one_bit_compact_codes` in `rabitq_impl_codes.cpp`), the `core/encoder.hpp` encoder and reconstruction templates for theirs (`encoder.cpp`), the constructors, assignments and `set_g_add` of `SplitSingleQuery<float>` (`query.cpp`), the rotators and `choose_rotator` (`rotator.cpp`), with the helpers only the library calls in `rabitq_impl_internal.hpp`, the caller-backed v1 workspace in `scratch.hpp`, and the rotator type table and rotator blob layout in `rotator_traits.hpp` |
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
-| `src/simd/` | Core kernels, dispatch, and the private shared resolver |
-| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection |
-| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), cosine normalization (`cosine.hpp`) and writing to a temporary file renamed into place on save (`file_replacement.hpp`) |
-| `src/utils/` | Generic CPU feature detection and thread-count resolution |
-| `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index buffers live in `index/detail/` |
+| `src/simd/` | Core kernels, dispatch, the private shared resolver, and the declarations of per-ISA variants (`*_backends.hpp`, `*_dispatch.hpp`) |
+| `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), the QG batch correction the estimators share (`qg_estimator.hpp`), and the private declarations of the kernels (`fastscan_simd.hpp`, `estimator_backends.hpp`, `lut_prepare.hpp`) |
+| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,qg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), the unsupported index classes behind the supported ones (`ivf.hpp` with `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`, `qg_builder.hpp`: construction, in-memory record layouts, search, save and load; no compatibility promise), the stored metric (`stored_metric.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache and traversal function type, and the visited sets with their pool) |
+| `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
+| `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `src/index/` |
 | `python_bindings/` | pybind11 extension binding the supported index classes (`*_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
 | `sample/cpp/`, `sample/python/` | Usage examples |
 | `tests/` | C++ reference/unit tests (`unit/`), Python tests (`python/`), frozen fixtures (`fixtures/`), and consumer, dispatch, failure and allocation tests; see [Test structure](../tests/README.md#test-structure) |
@@ -140,8 +141,8 @@ To apply Python formatting and safe automatic lint fixes before running the
 check:
 
 ```bash
-ruff check --fix python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks
-ruff format python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks
+ruff check --fix python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts
+ruff format python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts
 ```
 
 `check-python.sh` does not cover the CI automation in `.github/scripts`. CI also
@@ -183,6 +184,162 @@ estimator correction is written as plain loops rather than Eigen expressions so 
 ISA source instantiates a shared Eigen helper; keep it that way, since a static library
 only hides such sharing while its generic objects precede the ISA objects. The script
 only sees `src/`, needs GNU binutils, and does not cover MSVC or ARM-only builds.
+
+### Consumer ISA probe
+
+The same weak-copy problem reaches consumers: a program that includes installed headers in
+files compiled with different ISA flags gets one copy of each inline function per file, and
+the linker keeps one of them for every caller, including calls from the static library
+itself ([C++ integration](docs/cpp_integration.md#choose-a-component)). This check covers
+that side. Since 0.10 no function it covers diverges, and the allowlists below must stay
+empty:
+
+```bash
+./scripts/check-consumer-isa.sh [WORK_DIR]           # compare with the allowlists
+./scripts/check-consumer-isa.sh --update [WORK_DIR]  # rewrite them (toolchain changes)
+./scripts/check-consumer-isa.sh --compiler gcc [WORK_DIR]  # one compiler's half
+./scripts/check-consumer-isa.sh --update-from DIR    # rewrite them from a run's lists
+```
+
+It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake
+and GNU objdump. The defaults are `g++-14`, `clang++-23`, `llvm-objdump-23` and
+`llvm-cxxfilt-23`; `CONSUMER_ISA_GCC`, `CONSUMER_ISA_CLANG`, `CONSUMER_ISA_OBJDUMP` and
+`CONSUMER_ISA_CXXFILT` select other executables. The script configures portable
+(`RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`) Release builds with both compilers in `WORK_DIR`
+(a temporary directory by default), installs the GCC build there, and compiles each unit
+below twice, for the x86-64 baseline and with `-mavx512f -mavx512bw -mavx512dq -mavx512vl
+-mavx2 -mfma`:
+
+- **Consumer units**, against the installed headers: the probes in
+  `scripts/consumer_isa/probes.py`, each calling or instantiating one public inline function
+  or template, at `-O2` with assertions enabled, which keeps their count comparable across
+  revisions, and per OpenMP group one unit generated from the installed header list, so
+  every installed header, detail headers included, is compiled. These two units use `-O3`,
+  the CMake Release default, because GCC's `-O2` leaves most loops with a run-time trip
+  count scalar; GCC also gets `-fkeep-inline-functions` there, so every inline non-template
+  function is emitted even if nothing calls it.
+- **Library sources**: every source compiled without ISA flags is compiled again with the
+  build's own flags (the copy in the static archive) and with the AVX-512 flags appended
+  (the copy a consumer file making the same instantiation emits), so the inline functions
+  and template instantiations the library emits out of line need no list.
+
+A copy of a weak function includes the local functions its code reaches (GCC clones and
+`.cold` parts, OpenMP bodies, `static` helpers), since the linker keeps them with whichever
+copy it picks, and copies from different units of one compiler are compared with each other.
+A function fails when an AVX-512 copy contains zmm, an opmask register, any EVEX-encoded
+instruction or a VEX-encoded ymm instruction and a baseline copy contains none. Copies that
+differ only in VEX-encoded scalar or xmm instructions (including FMA and AVX2) are accepted,
+which is why programs that mix ISA flags need a CPU with those extensions (see the C++
+integration page). At `-O0` compilers emit every inline function, and every special member
+defined in a class or left implicit, in each file that uses it. For the library's own
+functions and classes those copies too differ only in VEX-encoded scalar and xmm
+instructions, which the same CPU requirement covers; this was measured for the current
+classes with GCC 14 and Clang 23, and CI does not check it (a member such as a
+zero-initialized `float` array makes GCC's AVX-512 copy store with zmm). Vendored Eigen goes
+further: at `-O0` its copies call helpers named after the vector width, so a file compiled
+for the baseline can run AVX-512 code through them.
+Functions defined in installed headers count, including vendored Eigen
+where a probe or library source emits it. Functions of the C++ standard
+library (`std::`, `__gnu_cxx::`, also when instantiated over library types or lambdas) and
+of the global namespace do not, nor do functions from private `src/` headers or from
+namespaces only library sources create (the renamed Eigen of the matrix backends,
+`src/core/rotator.cpp`, `src/core/rabitq_impl.cpp` and `src/utils/space.cpp`, and the vendored
+hnswlib, which `src/index/hnswlib.hpp` renames), nor vendored functions that only the
+generated header units emit.
+
+`--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It
+needs only that compiler besides the tools, builds and installs with it, compares only its
+entries and checks only its version; with `--update` it rewrites only its entries and
+version. Copies of different compilers are never compared with each other, so the two
+halves together find what a full run finds. The Eigen include check below uses GCC's
+preprocessor and belongs to GCC's half.
+
+`scripts/consumer_isa/isa_allowlist.txt` holds entries as `<compiler><TAB><demangled
+symbol>` and the toolchain line described below. It must stay empty, and
+`scripts/consumer_isa/test_check.py` fails on any entry. A divergent function is therefore a
+failure to fix, not to list: move the code into a compiled source, or compile vendored code
+under a private namespace as the files above do. A stale entry fails too. The script also
+lists the installed non-detail headers whose include closure reaches `rabitqlib/third/Eigen`
+and compares them with `eigen_allowlist.txt` the same way; it must stay empty too (the
+vendored Eigen stays installed). `WORK_DIR/report.json` records which units found each entry, and
+`WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
+temporary directory is kept when the check fails.
+
+CI runs the check when `include/`, `src/`, the root CMake files or the checker change, as
+one job per compiler, `Consumer ISA probe (gcc)` and `Consumer ISA probe (clang)`: compiling
+takes most of the time on a four-core runner. The required check `Consumer ISA probe`
+[summarizes them](maintaining.md#matrix-summary-checks). Each job uploads its `WORK_DIR`'s
+lists and report, as the artifact `consumer-isa-lists-gcc` or `consumer-isa-lists-clang`,
+whether it passes or fails. The CI toolchain is
+the reference: `g++-14` of the Ubuntu 24.04 runner image and the official
+`LLVM-23.1.6-Linux-X64.tar.xz` release, fixed by URL and SHA-256 in
+`.github/workflows/test.yaml`, for Clang, `llvm-objdump` and `llvm-cxxfilt`; both jobs use
+these two tools, and cache the files unpacked from the release under its SHA-256. Other compiler
+releases inline and vectorize differently, so the lists record the toolchain they come from
+(`# toolchain:` in `isa_allowlist.txt`), and the check starts by comparing the exact GCC and
+Clang versions with it. On a mismatch it reports the difference and fails; with
+`--allow-toolchain-mismatch` it runs anyway, and the result is only a reference, since CI
+decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not. A run with
+`--compiler` compares only that compiler's version: GCC's half does not check which LLVM
+release its disassembler comes from, nor Clang's half the GCC whose libstdc++ it compiles
+against.
+
+To update the allowlists from a CI run (after a toolchain change, or to see what a failing
+run found), download the artifacts of both jobs and apply them:
+
+```bash
+lists="$(mktemp -d)"
+gh run download RUN_ID --pattern 'consumer-isa-lists-*' --dir "$lists"
+./scripts/check-consumer-isa.sh --update-from "$lists/consumer-isa-lists-gcc" \
+    --update-from "$lists/consumer-isa-lists-clang"
+```
+
+An artifact's `isa_allowlist.txt` holds one compiler's entries and names that compiler in
+its `# toolchain:` line. `--update-from` replaces that compiler's entries and version in the
+committed list and keeps the other compiler's, so applying one artifact is enough when only
+its job failed; do not copy the file over the committed one. The GCC artifact also carries
+`eigen_allowlist.txt`, which replaces the committed one. Review the diff and commit it in
+the pull request whose run produced the artifacts. With the lists empty, the only change such
+a commit may make is the `# toolchain:` line: a divergence the run found is fixed in the code
+first, never applied to the list.
+
+Each job's report counts the probe targets whose own code diverges for its compiler
+(`probe-list metric`). A target both compilers report counts once in the total:
+
+```bash
+jq -s 'map(.targets | keys) | add | unique | length' \
+    "$lists/consumer-isa-lists-gcc/report.json" "$lists/consumer-isa-lists-clang/report.json"
+```
+
+To move to new compiler releases (a runner image with another GCC 14 patch release fails
+GCC's job the same way):
+
+1. Change the LLVM release URL and SHA-256 in the `consumer-isa` job, or let the new
+   runner image supply the new `g++-14`. The cache key of the unpacked LLVM files follows
+   the SHA-256. It ends in a number: raise that number when the files unpacked from the
+   release change and the release does not, or the jobs restore the old files.
+2. Push. The job of the changed compiler reports the toolchain mismatch, fails without
+   comparing, and uploads the lists the new toolchain produced. The other job checks only
+   its own compiler's version, but a new LLVM release changes the disassembler of GCC's
+   job and a new GCC changes the libstdc++ headers of Clang's, so that job may fail with
+   ordinary differences.
+3. Fix every divergence the new toolchain reports in the code, in the same pull request,
+   until the jobs fail only on the toolchain mismatch. Then apply the artifacts with
+   `--update-from`, which records the new versions, and commit the result: only the
+   `# toolchain:` line may change.
+
+Not covered: templates that the library does not emit out of line and no probe calls, such
+as consumer-only instantiations (add a probe for a new public template); inline
+non-template functions under Clang unless a probe or library source emits them (Clang has no
+`-fkeep-inline-functions`); local functions reached only through function pointers stored in
+data, such as dispatch tables; other ISA pairs (AVX2 against baseline), other optimization
+levels for the probes, LTO and `-ffast-math`; `-O0` consumers (see above) and library
+sources below `-O3`, where weak Eigen copies stay out of line that `-O3` inlines (with GCC,
+`src/core/encoder.cpp` at `-O1` and `-O2`, and at `-O0` also `src/core/api.cpp`; both include
+Eigen under its own name); a program that pairs
+GCC-compiled consumer files with a Clang-built library or the reverse (each compiler's copies
+are only compared with its own); the library's OpenMP OFF configuration
+(library sources use OpenMP ON; the core probes use OFF); MSVC and ARM.
 
 ### Static analysis
 
@@ -410,11 +567,20 @@ When several owned containers must change together, prepare a complete replaceme
 and commit it with a non-throwing move or swap. Do not replace these assignments
 with memberwise defaults without checking failure ordering and borrowed pointers.
 
+The `load` of `ivf::IVF`, `hnsw::HierarchicalNSW` and `symqg::QuantizedGraph` reads the
+file into a new object (`read_format2` or `read_legacy`) and commits it with the class's
+defaulted move assignment, so a failed load leaves the index unchanged and a new member
+cannot be left out. Every member must be nothrow move-assignable: IVF and HNSW declare the
+operator `noexcept` and default it in their `.cpp` files (`hnsw.hpp` is included by
+ISA-flagged sources, where an inline definition could be compiled with their flags), so a
+member whose move can throw still compiles but terminates the load. HNSW holds its entry-point mutex through a pointer for
+this.
+
 The supported index classes (`IvfIndex`, `HnswIndex`, `SymqgIndex`) document a failure
 contract per operation in their headers. For example, a failed IVF `add` leaves the index
 unchanged, while a failed HNSW `add` may leave part of the batch in the index, which stays
 safe to search, save and destroy. The Python classes are bindings over these classes and
-keep no index data of their own, only a copy of the training parameters and an access lock. Inside, the unsupported `construct` of `ivf::IVF` and
+keep no index data of their own, only a copy of the training parameters and an access lock. Inside, the unsupported `construct` of
 `hnsw::HierarchicalNSW` can fail early, keeping the old index, or later, invalidating it.
 IVF checks IDs against the stored count, not the live count, because all points may have
 been removed. Do not promise rollback for every index mutation. When changing these paths,
@@ -435,12 +601,13 @@ code whose error message users compare across runs.
 ### Reuse numerical helpers without changing contracts
 
 Share an existing calculation in its owning module rather than copying it into
-each caller or ISA backend. QG batch correction lives in
-`fastscan/detail/qg_estimator.hpp`; callers explicitly select the accumulator
+each caller or ISA backend. QG batch correction lives in the private
+`src/fastscan/qg_estimator.hpp`; callers explicitly select the accumulator
 compatible with the prepared LUT. Scalar word-interleaved binary query scoring
-is shared through `utils/warmup_space.hpp`; its layout is distinct from the
-512-coordinate warmup layout. Retain translation-unit-local linkage for shared
-implementation bodies compiled under different ISA flags.
+(`detail::ip_x0_q_impl`, used only by deprecated helpers) is compiled once in
+`src/utils/warmup_space.cpp`; its layout is distinct from the 512-coordinate warmup
+layout. Retain translation-unit-local linkage for shared implementation bodies
+compiled under different ISA flags.
 
 Prefer standard value copying and existing size/layout helpers over new wrappers
 or cached values derivable from authoritative state. Preserve arithmetic order,
@@ -451,9 +618,11 @@ as dispatched float kernels when changing shared formulas.
 
 ### Add or change a SIMD kernel
 
-1. Define the backend-neutral entry point under the owning module's `detail/` headers.
-2. Update all applicable declarations and generic/NEON/AVX2/AVX-512 implementations in `src/simd/` (core),
-   `src/fastscan/` (FastScan), or `src/index/` (indexes).
+1. Declare the backend-neutral entry point in a private header of the owning module under `src/`,
+   or under its `detail/` headers if an installed header calls it
+   ([Backend locations](#backend-locations)).
+2. Update all applicable per-ISA declarations and generic/NEON/AVX2/AVX-512 implementations in
+   `src/simd/` (core), `src/fastscan/` (FastScan), or `src/index/` (indexes).
 3. Register selection and unsupported-CPU behavior in `src/simd/dispatch.cpp` when dispatched
    (batch scoring uses `src/fastscan/fastscan_dispatch.cpp`, HNSW-RaBitQ search uses
    `src/index/hnsw_dispatch.cpp`).
@@ -499,12 +668,13 @@ distance-semantic changes, audit every producer, backend and consumer sharing th
 contract. For a local implementation fix, identify its affected paths from the map
 below and check those paths; broaden the audit if the shared contract changes.
 
-- `core/encoder.hpp` and `core/detail/rabitq_impl.hpp`;
-- the frozen `faster_config` scales in `core/detail/fast_scale_table.hpp` and
-  `src/core/fast_scale_table.cpp`; never regenerate them or change their values;
-- `core/data_layout.hpp` and `core/pack_excode.hpp`;
+- `core/encoder.hpp` and `core/detail/rabitq_impl.hpp`, with their compiled parts in
+  `src/core/encoder.cpp`, `src/core/rabitq_impl.cpp` and `src/core/rabitq_impl_codes.cpp`;
+- the frozen `faster_config` scales in `src/core/fast_scale_table.{hpp,cpp}`; never regenerate
+  them or change their values;
+- `core/data_layout.hpp` and `core/pack_excode.hpp` (`src/core/pack_excode.cpp`);
 - SIMD pack, inner-product, and FastScan kernels;
-- query-side factors in `core/query.hpp` and `fastscan/query.hpp`;
+- query-side factors in `core/query.hpp` (`src/core/query.cpp`) and `fastscan/query.hpp`;
 - estimators in `core/estimator.hpp` and `fastscan/estimator.hpp`;
 - IVF-RaBitQ, HNSW-RaBitQ, and SymphonyQG consumers;
 - C++ tests for factor finiteness, reconstruction, sign convention, pack/unpack, and estimates.
@@ -540,6 +710,7 @@ the one file. Earlier `RABQIDX1` v2 files store the initializer type; files with
 (`RABQIDX1` v1, `RBFQRAW1` and unversioned files) infer the historical Flat/HNSW choice at
 20,000 clusters, independently of current auto selection. Those layouts keep HNSW routing in the `<file>.hnsw` sidecar. New IVF auto
 routing uses Flat below 5,000 clusters, Flat RaBitQ below 60,000, and HNSW otherwise.
+These thresholds are kept together in `src/index/ivf_initializer.hpp`.
 Legacy quantized files and raw v1 files infer 64-dimension padding.
 
 #### Search defaults
@@ -556,17 +727,33 @@ SymphonyQG supports raw storage (`quantization_bits == 0` in `QuantizedGraph`, `
 The supported C++ index API is `IvfIndex`, `HnswIndex` and `SymqgIndex` in
 `include/rabitqlib/index/*_index.hpp`, with the names, defaults and behaviour of the Python
 classes, and their messages where those do not name Python values; the bindings wrap them.
-`ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and `QGBuilder` stay installed for
-these classes and for `QGAssigner`, without documentation or a compatibility promise. They are
-also the only writers of matrix-rotator files, which the supported classes do not offer but
-readers must keep loading (`tests/fixtures/persistence/v0.9.0/`). Samples and
-docs use the supported classes.
+The classes they wrap, `ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and
+`QGBuilder`, are private since 0.10 (`src/index/{ivf,hnsw,qg,qg_builder}.hpp`), without
+documentation or a compatibility promise; the clustering sources use the graph classes, and
+tests and the IVF search hot-path benchmark include them through `src/index`. They are also
+the only writers of matrix-rotator files, which the supported classes do not offer but
+readers must keep loading (`tests/fixtures/persistence/v0.9.0/`; see the
+[fixture README](../tests/fixtures/persistence/README.md) for writing them from a later
+release). Samples and docs use the supported classes.
 
 Update the C++ declaration/implementation, the corresponding file in `python_bindings/`, Python
 type stubs, tests, samples, and the relevant page under `docs/docs/index/`. Preserve public signatures where
 possible; add a forwarding overload when evolving an API compatibly. Index construction
 and buffer changes must also preserve the [ID marker](#search-buffer-id-marker) and
 [borrowed-input lifetimes](#ownership-during-construction).
+
+The three classes share the [index class contract](docs/index/usage.md#shared-index-class-contract):
+thread counts, seed types, errors and null pointers. `tests/consumer/index_api_contract.cpp`
+checks its C++ types at compile time against the installed headers, and the
+`rabitqlib.VectorIndex` protocol (`python_bindings/__init__.py` and `__init__.pyi`, with
+conformance checks in `tests/python/typing/public_api.py`) types the shared Python
+members; change a shared member in all three classes and in both checks. A building
+operation takes `std::optional<size_t> num_threads` and resolves no value in the class, to
+0 or, for training, to `cp().num_threads`, never to the internal classes' default, which
+ignores `OMP_NUM_THREADS`. The constructor
+and the staged first `add` of `IvfIndex` and `HnswIndex` create the internal index from one
+`IvfConfig` or `HnswConfig` (in their `src/index/*_index.cpp`); add a new creation setting
+there, not as another getter read.
 
 ### Filesystem paths
 
@@ -598,7 +785,9 @@ shared validators while loading; only a file that cannot be opened throws a plai
 `std::runtime_error`. Python maps it to `rabitqlib.FormatError`; rejection tests assert it.
 
 Do not silently reinterpret an old file. Every index writes index format 2
-([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`). Change it
+([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`); each
+index's format 2 reader and writer are in `src/index/{ivf,hnsw,qg}_format.cpp`, and its readers
+of earlier layouts in `src/index/{ivf,hnsw,qg}_legacy.cpp`. Change the format
 only by its [compatibility rules](formats.md#compatibility-rules): an additive change appends
 header fields, adds sections, adds feature bits, or gives a nested blob's field a value that
 its readers reject when unknown (such as a new rotator `method`), and keeps `version = 2`, because every 0.9
@@ -699,14 +888,16 @@ for those input counts. A partial encoding batch uses `batch_size`.
 **Index state**
 
 `max_elements_` for configured logical capacity; HNSW uses `num_stored_points_` for stored
-records, including removals. IVF derives stored count from capacity after construction
-completes. The public `num_points()` counts live records. QG has no removal and derives both
+records, including removals. IVF derives stored count from capacity once it is trained or
+loaded. The public `num_points()` counts live records. QG has no removal and derives both
 counts from capacity only after construction completes.
 
 **Point identity**
 
 `internal_id` for graph slots; `label` for a caller-visible HNSW label;
-`cluster_id` for centroid routing. Never assume an external label equals an internal slot.
+`cluster_id` for centroid routing. A point's HNSW label is its slot. Files from releases
+up to 0.9 can store points in other slots, so `load` moves each point to the slot of its
+label (`move_points_to_labels`) and rejects labels that are not a permutation of the slots.
 
 **Search outputs**
 
@@ -723,8 +914,7 @@ preprocessing objects, `visited` for visited state.
 
 **Search windows**
 
-`ef_search` for a per-call graph window, `default_ef_search_` for QG's stored default,
-`kDefaultEfSearch` for HNSW's fixed fallback, and
+`ef_search` for a per-call graph window, `kDefaultEfSearch` for HNSW's fixed fallback, and
 `ef_construction` for graph-building search breadth. IVF's `nprobe` counts clusters and
 remains distinct.
 
@@ -760,9 +950,8 @@ its upper and base layers use `upper_layer_max_degree_` and
 of 32. These settings are not interchangeable.
 
 Public names and Python keywords are compatibility contracts. For example,
-`Cluster::num()`, the protected `Initializer::num_cluster_`, QG's `degree_bound()` and its
-`set_ef()`, which the installed `QGAssigner` calls, retain their existing spellings, as do the
-Python vocabulary `seed`, `train`, `obj`, `nsplit`, `final_obj` and `niter`. Since 0.9, Python
+`Cluster::num()` and QG's `degree_bound()` retain their existing spellings, as do the Python vocabulary `seed`, `train`,
+`obj`, `nsplit`, `final_obj` and `niter`. Since 0.9, Python
 spells each concept one way on the index and k-means classes: `ef_search`,
 `ef_construction`, `max_degree`, `nbits` (32 for raw storage), `routing` and `capacity`
 (#232, #233). The C++ index classes and `QGKMeansParameters` use the same names; the index
@@ -846,7 +1035,12 @@ CMake exposes `rabitqlib::core`, `rabitqlib::fastscan` (depending on core) and
 `rabitqlib::index` (depending on FastScan). No upward header, object or symbol dependencies
 are allowed. For core alone disable `RABITQ_BUILD_INDEX` and `RABITQ_BUILD_FASTSCAN`.
 Install only enabled components and their dependencies; core-only installs exclude
-FastScan/index/clustering and vendored hnswlib. `benchmarks/core/` links only core.
+FastScan/index/clustering. No install contains the vendored hnswlib. Library sources and
+their tests include it only through `src/index/hnswlib.hpp`, which compiles it under the
+private namespace `rabitqlib_hnswlib` so that a program using upstream hnswlib cannot
+replace the library's copies at link time. Index installs carry its license as
+`share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
+`benchmarks/core/` links only core.
 Python is a MODULE extension with build-tree alias `rabitqlib::python` and import name
 `rabitqlib`, not a C++ link library or installed C++ component.
 
@@ -867,13 +1061,19 @@ adapters or FastScan declarations/layouts in core.
 
 Two-/three-factor `BatchDataMap`/`QGBatchDataMap` layouts and encoders in
 `fastscan/{data_layout,encoder}.hpp`; 32-vector packing, inverse packing, batch size and
-permutation in `fastscan/pack_codes.hpp`; encoder adapter in `fastscan/detail/encoder.hpp`.
+permutation in `fastscan/pack_codes.hpp`; the batch-encoder adapter is private, in
+`src/fastscan/encoder_internal.hpp`.
 Core retains only per-vector encoding/packing.
 
 **Index helpers**
 
-ANN values in `index/types.hpp`, IVF initializer choices in `index/ivf/types.hpp`,
-`exact_nn` in `index/detail/exact_nn.hpp`, scheduling in `index/detail/parallel_for.hpp`.
+ANN values in `index/types.hpp`, IVF initializer choices in `index/ivf/types.hpp`.
+Since 0.10 the headers no installed header needs are private in `src/index/`: the index
+classes behind the supported ones (`ivf.hpp`, `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`,
+`qg_builder.hpp`) and their stored metric, the IVF initializers (`ivf_initializer.hpp`),
+`exact_nn`, scheduling (`parallel_for.hpp`, `parallel_exception.hpp`), PiPNN, the search
+buffer and SymphonyQG search scratch, the HNSW dispatch declarations, query cache and
+traversal function type (`hnsw_search_layers.hpp`), and the visited sets with their pool.
 HNSW must not import IVF for scheduling.
 
 **Packed access**
@@ -881,20 +1081,43 @@ HNSW must not import IVF for scheduling.
 `utils/packed.hpp` supplies generic unaligned value/array access for numerical layouts and
 index records.
 
-IVF/HNSW/SymphonyQG public index headers contain declarations and small accessors;
+The supported index headers contain declarations and small accessors;
 they must not import encoding, scoring, rotator implementation, search scratch, Eigen
-or hnswlib. Operations compile in `src/index/{ivf,hnsw,qg}.cpp` and the supported classes in
+or hnswlib. The `cp()` type comes from `clustering/parameters.hpp`, which includes only
+standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf,hnsw,qg}.cpp`,
+their file reading and writing in `src/index/{ivf,hnsw,qg}_format.cpp` and `*_legacy.cpp`
+(IVF's removal marker and the inline storage sizes its files share live in
+`src/index/ivf_internal.hpp`), and the supported classes in
 `src/index/{ivf,hnsw,symqg}_index.cpp`, whose shared argument checks live in
 `src/index/index_facade.hpp`; HNSW's per-ISA graph traversal
-templates live in `src/index/hnsw_search_impl.hpp`. Preserve the advanced `hnsw_quant.hpp`
-query-cache header. Installed-consumer tests poison implementation/vendor headers to
-check index header independence; `CoreModuleBoundary` also rejects batch declarations
-copied into core without an upward include.
+templates live in `src/index/hnsw_search_impl.hpp`. Installed-consumer tests poison
+implementation/vendor headers to check index header independence, and fail when a private
+header or the vendored hnswlib is installed; `CoreModuleBoundary` also rejects batch
+declarations copied into core without an upward include.
+
+Clustering is part of `rabitqlib::index` and compiles in `src/clustering/`. The installed
+headers declare the model classes (RaBitQKMeans, QGKMeans, QGEMeans), their parameters, the
+`LloydKMeans` and `EMeans` templates, each assignment policy's `kName`, `ModelState` and a
+forward-declared `Worker`, and the `CentroidGraphCache` a QG model state holds; the workers,
+the centroid-graph assigner and every member definition stay in `src/clustering/`. A cached
+centroid graph keeps no builder or search scratch. `clustering_header_boundary` in the
+installed-consumer tests poisons FastScan, rotator, OpenMP and numerical utility headers
+for the three model headers and `index/training.hpp`.
+
+`src/clustering/qgemeans.cpp` compiles with `-ffp-contract=off` (rationale in
+`CMakeLists.txt`), and the rest of the library with its own flags. Any inline function that
+file and another library source both emit is one ODR symbol, so the linker would keep
+whichever rounding it found first. Every header that file includes, installed or private
+(`kmeans_internal.hpp`, `emeans_internal.hpp`, `qg_assigner_internal.hpp`,
+`qgemeans_internal.hpp`), therefore holds no inline function with a contractible
+`a * b + c`, and the file instantiates no `std::` template that multiplies and adds floats
+(such as the floating-point distributions): the e-means functions are defined once, out of
+line, in that file, and the shared helpers in `kmeans.cpp` and `qg_assigner.cpp`.
 
 Installed detail headers support templates and are not public APIs. Non-template dispatch
 declarations needed by those headers also live in the owning module's `detail/` directory.
-Backend tables, the shared resolver and implementation-only declarations stay in `src/`.
-Keep architecture source groups explicit: NEON LUT code belongs to `fastscan_neon.cpp`,
+Backend tables, the shared resolver, per-ISA and other implementation-only declarations stay
+in `src/`. Keep architecture source groups explicit: NEON LUT code belongs to `fastscan_neon.cpp`,
 scalar-query preprocessing to `query_neon.cpp`. Dispatchers share the resolver/CPU predicates.
 
 Eigen remains bundled. All CMake components export 64-byte Eigen alignment limits for
@@ -918,6 +1141,18 @@ provide vectors in the original `dim`, while internal code and quantization buff
 generally use `padded_dim`. A buffer allocated for `dim` must never receive `padded_dim` values.
 Centroids, data, and queries compared by the same estimator must be in the same domain.
 
+What the library knows about each `RotatorType` (its blob method ID and name, the
+dimensions it accepts, its padding, the size of its saved state and how to create it)
+lives in one table, `kRotatorTraits` in the private `src/core/rotator_traits.hpp`, with
+the rotator blob layout. The rotators, `choose_rotator`, `make_rotator_for_loading`,
+`supported_dim`, both blob codecs (`src/core/blob.cpp` and, through a relative include,
+`python_bindings/quant_bindings.cpp`) and the index readers look types up there. Which
+types a format or index accepts (FHT only in HNSW; no FHT/block in the layouts before index
+format 2) stays with that format. A new type gets a row and an ordinal at the end of
+`RotatorType`, whose values are frozen. `Rotator` cannot be implemented outside the library:
+its constructors are private, so a derived class cannot be constructed, and the rotators
+are `final`. `RotatorTestAccess`, a friend of `Rotator`, is reserved for the tests.
+
 Rotator state is part of persisted index state. Loading an index must restore the exact rotation
 used at construction; generating a new random rotator produces silently incorrect distances.
 Honor stored padded dimensions instead of recomputing them from current defaults. Index format 2
@@ -929,8 +1164,13 @@ Unreleased pad16 files whose stored dimension is not divisible by 32 are rejecte
 
 The library supports `METRIC_L2` and `METRIC_IP`. Some internal helpers represent inner-product
 distance as `1 - dot_product`, and estimator correction terms differ between metrics.
-`METRIC_COSINE` exists only at the ANN index boundary: an index stores `METRIC_IP` internally,
-normalizes inputs where they enter (`src/index/cosine.hpp`), and records the metric in its file.
+`METRIC_COSINE` exists only at the ANN index boundary: an index holds its metric as an
+`index_detail::StoredMetric` (`src/index/stored_metric.hpp`), whose
+`kernel()` is `METRIC_IP` for cosine and whose `metric()` is what callers see. It converts to
+neither implicitly, so every use names `kernel()` or `metric()` where it picks one. The index normalizes
+inputs where they enter (`src/index/cosine.hpp`) and records the metric in its file. Files before
+format 2 store the kernel metric only; readers keep it with `StoredMetric::from_kernel`, which
+leaves an invalid value for the existing checks to reject.
 The normalization arithmetic and which centroids are normalized are part of the file format
 ([Metrics](formats.md#metrics)); keep `cosine.hpp` and the `given` path of `set_centroids`
 consistent with it.
@@ -983,7 +1223,7 @@ current saves. This mark is unrelated to the `SearchBuffer` ID marker. Keep thes
 
 - Read cluster IDs only through the masking accessors. Internal code (estimators,
   routing, and the `add` reconstruction) uses the unchecked private `stored_cluster_id`;
-  the public `cluster_id_of` adds storage and bounds checks and must stay out of the
+  the public `cluster_id_of` adds storage and label checks, so it must stay out of the
   per-candidate search kernels.
 - A removed point stays in the graph: base-layer search still inserts it into `search_pool`, and
   `add` may link to it. Only the result buffer skips it, including when it is the entry point.
@@ -1014,18 +1254,28 @@ Do not replace the per-node mutexes with striped locks: two nodes sharing a mute
 an insertion block on the mutex it already holds. Keep one mutex per capacity slot for the
 life of the index; creating them for each `add` call instead would cost O(capacity) per call.
 
+Insertion must not introduce shared random state. A point's level stays a pure function of
+the seed and its label (`point_level` in `src/index/hnsw.cpp`; 100 for a file without a
+seed), so levels do not depend on thread scheduling, on save and load, or on an earlier
+failed attempt, and a single-threaded build stays deterministic.
+
 ### Dispatch conventions and coverage
 
 #### Backend locations
 
-Keep core backend declarations in `include/rabitqlib/core/detail/simd/`, FastScan
-declarations in `fastscan/detail/`, and HNSW-RaBitQ declarations in `index/detail/`.
-These installed headers declare the dispatchers that installed templates call, and also
-the per-ISA variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), which no installed
-template needs but the backend parity tests call directly; they are the one exception to
-[Module build boundaries](#module-build-boundaries). Backend tables, the shared resolver
-and other implementation-only declarations stay in `src/`. Keep
-core implementations in `src/simd/*_{generic,neon,avx2,avx512}.cpp` and FastScan
+Public headers include four dispatch headers,
+`include/rabitqlib/core/detail/simd/{space,rotator,pack_excode}_dispatch.hpp` and
+`fastscan/detail/estimator_dispatch.hpp`, which declare dispatchers and one per-ISA
+function: `unpacking_excode_generic`, which the inline `unpacking_rabitqplus_code` in
+`core/pack_excode.hpp` calls directly and which has no dispatcher. All other per-ISA
+variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), and the matrix, rescale-search,
+LUT-preparation and HNSW search dispatchers, are declared in private headers, which the
+backend parity tests include: `src/simd/{space,rotator,pack_excode}_backends.hpp`,
+`src/simd/{matrix,quantization,warmup}_dispatch.hpp`,
+`src/fastscan/{estimator_backends,fastscan_simd,lut_prepare}.hpp` and
+`src/index/hnsw_dispatch.hpp`. Do not add per-ISA declarations to installed headers.
+Backend tables, the shared resolver and other implementation-only declarations also stay
+in `src/`. Keep core implementations in `src/simd/*_{generic,neon,avx2,avx512}.cpp` and FastScan
 implementations in `src/fastscan/`. HNSW-RaBitQ keeps its existing
 `src/index/` implementations and compatibility namespaces.
 
@@ -1058,8 +1308,9 @@ MSVC's `/arch:AVX512` additionally requires AVX512VL and AVX512CD; keep these ch
 synchronized with the compiler flags. This optional target follows the compiler-group
 approach documented in [NumPy's MSVC compatibility rules](https://numpy.org/doc/1.26/reference/simd/build-options.html#on-x86-microsoft-visual-c-c).
 Missing group features select the AVX2 fallback; they do not raise the library's minimum
-CPU requirements. Native tuning defaults to on for local builds and must be explicitly
-disabled for distributed builds; release wheels already set it to off.
+CPU requirements. Native tuning defaults to on only for top-level builds (off under
+`add_subdirectory` or FetchContent) and must be explicitly disabled for distributed
+builds; release wheels already set it to off.
 
 #### Paired LUT production and consumption
 
@@ -1104,6 +1355,41 @@ compiled once in `src/index/visited_set_hash.cpp`. Other calls inside a `Kernel`
 that do not depend on `Kernel`, such as search-buffer operations, stay safe only while
 the compiler inlines them. `scripts/check-isa-symbols.sh` checks Release builds; see
 [ISA symbol check](#isa-symbol-check).
+Installed headers should not define code the compiler can vectorize, since each
+consumer file compiled with other ISA flags emits its own weak copy
+([Consumer ISA probe](#consumer-isa-probe)); compile it in the owning module's sources.
+A public function template that serves a closed set of types declares an explicit
+specialization for each, defined in the source file (an inline one may only forward, as
+the float distances in `utils/space.hpp` call their dispatched kernels). Its primary
+template only rejects: `static_assert(detail::kUnsupportedType<T>, "<name> supports only
+...")`, so another type, or a listed type whose specialization is missing, fails to
+compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix.hpp`,
+`core/detail/rabitq_impl.hpp`, `core/encoder.hpp`, `choose_rotator` in `core/rotator.hpp`;
+`core/query.hpp` declares the compiled members of `SplitSingleQuery<float>` as explicit
+specializations, whose primary definitions only reject; `core/rotator.hpp` declares the
+members of `MatrixRotator<T>`, explicitly instantiated for float and double; `tests/core_consumer/template_types.cpp` and the
+`CoreTemplateTypeSets.*` tests check both). FastScan follows the same rule:
+`Lut<T>` and `BatchQuery<T>` (float and double) and `SplitBatchQuery<float>` are
+explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut`, `qg_batch_estdist`,
+`quant::quantize_one_batch` and `quant::quantize_qg_batch` declare explicit specializations, and
+`tests/core_consumer/fastscan_template_types.cpp` with the `FastScanTemplateTypeSets.*`
+tests check them. The float-only FastScan entry points that only check and forward, the
+five-argument `split_batch_estdist` and `qg_batch_estdist_mask`, are plain functions
+compiled in `src/fastscan/estimator.cpp`, so they need no consumer ISA probe.
+The internal class templates `clustering::detail::LloydKMeans` and `qgemeans::detail::EMeans`,
+which serve closed sets of assignment policies, close those sets at link time instead: their
+installed headers only declare the members, library sources define them (`LloydKMeans` in
+the private `lloyd_kmeans_internal.hpp`, `EMeans` in `qgemeans.cpp`), the library explicitly
+instantiates the supported specializations (`template class`), and the installed headers
+declare those `extern template`. Another policy still compiles but
+its members are undefined at link time; tests instantiate their own `LloydKMeans` policies
+through the private header. Special members of such a template may be defined outside the class as
+`= default` and emitted by the explicit instantiation: MSVC emits them there, but not an
+explicitly specialized member defaulted outside the class
+(`template <> X<float>::X(X&&) noexcept = default;`, see `src/fastscan/lut.cpp`), which needs
+a written body. GCC and Clang accept a `noexcept` move defaulted outside the class even when
+a member's move may throw, so pair it with a `static_assert` that the members move without
+throwing, as `src/clustering/` does for each policy's `ModelState`.
 The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
 for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
 no assembler is required. Keep the FFHT attribution comment in the intrinsics
@@ -1119,12 +1405,18 @@ header includes Eigen under a namespace selected by each backend translation uni
 Otherwise, Eigen emits identically named out-of-line template helpers, which the linker
 can merge across incompatible ISA builds.
 Keep this isolation when adding matrix kernels; do not modify the vendor snapshot.
+`src/core/rotator.cpp`, `src/core/rabitq_impl.cpp` and `src/utils/space.cpp` likewise
+include Eigen under a namespace of their own, after every other header, so that a consumer
+compiling Eigen with other flags cannot replace their copies. They use file-private aliases
+rather than those of `core/detail/eigen.hpp`, and `rabitq_impl.cpp` and `space.cpp` fail to
+compile if a header they include has already brought in Eigen under its own name.
 
 #### Public entry points
 
 Preserve existing public names and namespaces, including legacy functions with `_avx` in
 their name that now dispatch at runtime. The explicit `_avx2` and `_avx512` entry points
-are for selected kernels and capability-guarded backend tests.
+are for selected kernels and capability-guarded backend tests; no installed header declares
+them.
 
 #### Kernel coverage
 
@@ -1248,7 +1540,7 @@ These checks are currently manual and are not enforced by release CI.
 | Downstream | Minimum checks |
 | --- | --- |
 | [txtai](docs/integrations/txtai.md) | Through its `rabitq` adapter (0.9 needs txtai 9.15.0 or later): IVF/HNSW build, query and save/load; IVF append/delete. |
-| [zvec](docs/integrations/zvec.md) | Build its RaBitQ components with candidate core/FastScan; exercise IVF/HNSW build, query and save/load. |
+| [zvec](docs/integrations/zvec.md) | Build its RaBitQ components with candidate core/FastScan; exercise IVF/HNSW build, query and save/load. Recheck the interfaces it uses against the [provisional advanced API](docs/rabitq/advanced_api.md) and note changes in the release notes. |
 
 Use small, fixed inputs to check IDs, score conventions, recall against exact
 search, and save/load consistency. Set quality thresholds and numerical tolerances

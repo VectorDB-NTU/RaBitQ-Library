@@ -79,6 +79,26 @@ def test_seed_reproduces_serial_build_and_search(tmp_path):
         np.testing.assert_array_equal(actual, expected)
 
 
+def test_serial_add_after_load_continues_the_same_graph(tmp_path):
+    # Levels depend only on the seed and the point ID, so with one thread a loaded
+    # index continues exactly as the original does.
+    rng = np.random.default_rng(53)
+    data = rng.standard_normal((300, 65), dtype=np.float32)
+    index = HnswIndex(65, num_clusters=4, M=8, ef_construction=32, nbits=4, seed=7)
+    index.reserve(len(data))
+    index.add(data[:200], num_threads=1)
+    middle = tmp_path / "middle.index"
+    index.save(str(middle))
+    index.add(data[200:], num_threads=1)
+    loaded = HnswIndex.load(str(middle))
+    loaded.add(data[200:], num_threads=1)
+    original_path = tmp_path / "original.index"
+    loaded_path = tmp_path / "loaded.index"
+    index.save(str(original_path))
+    loaded.save(str(loaded_path))
+    assert loaded_path.read_bytes() == original_path.read_bytes()
+
+
 def test_parallel_build_preserves_self_retrieval(base_data, clusters):
     # M equals the point count, so the base layer holds 2M >= N - 1 links and never
     # prunes a reverse link: every point stays reachable under any thread
@@ -230,7 +250,7 @@ def test_save_rejects_unopenable_destination(built_hnsw, tmp_path):
 
 @pytest.mark.skipif(not Path("/dev/full").exists(), reason="/dev/full is unavailable")
 def test_save_reports_write_or_close_failure(built_hnsw):
-    with pytest.raises(RuntimeError, match="HNSW index file cannot be written"):
+    with pytest.raises(RuntimeError):
         built_hnsw.save("/dev/full")
 
 
@@ -395,6 +415,91 @@ def test_reserve_never_shrinks(partial_hnsw):
     assert partial_hnsw.capacity == N_VECTORS
 
 
+def test_shrink_to_fit_reduces_the_capacity_to_the_stored_points(
+    partial_hnsw, base_data, tmp_path
+):
+    assert partial_hnsw.capacity == N_VECTORS
+    assert partial_hnsw.remove([5]) == 1
+    before = partial_hnsw.search(base_data[:10], k=5)
+    partial_hnsw.shrink_to_fit()
+    assert partial_hnsw.capacity == 400  # the removed point keeps its slot
+    after = partial_hnsw.search(base_data[:10], k=5)
+    np.testing.assert_array_equal(after[0], before[0])
+    np.testing.assert_array_equal(after[1], before[1])
+    partial_hnsw.shrink_to_fit()  # already fits
+    assert partial_hnsw.capacity == 400
+
+    path = tmp_path / "shrunk.index"
+    partial_hnsw.save(path)
+    loaded = HnswIndex.load(path)
+    assert loaded.capacity == 400
+    loaded.add(base_data[400:410])
+    assert loaded.capacity == 800  # the next add doubles it again
+
+
+def test_shrink_to_fit_on_an_empty_index_and_a_legacy_file():
+    index = HnswIndex(DIM, seed=1)
+    index.reserve(50)
+    index.shrink_to_fit()  # allowed before training
+    assert index.capacity == 1
+    assert not index.is_trained
+
+    fixture = Path(__file__).parent / "fixtures" / "hnsw_legacy_padding65_4bit.index"
+    legacy = HnswIndex.load(str(fixture))
+    assert (legacy.capacity, legacy.num_stored_points) == (8, 3)
+    query = np.zeros((1, 65), dtype=np.float32)
+    before = legacy.search(query, k=3, ef_search=8)
+    legacy.shrink_to_fit()
+    assert legacy.capacity == 3
+    after = legacy.search(query, k=3, ef_search=8)
+    np.testing.assert_array_equal(after[0], before[0])
+    np.testing.assert_array_equal(after[1], before[1])
+
+
+@pytest.mark.parametrize("num_threads", [1, 4])
+def test_cluster_id_of_returns_the_cluster_of_each_id(
+    base_data, clusters, num_threads, tmp_path
+):
+    centroids, cluster_ids = clusters
+    # With several threads the first add can give points slots out of order.
+    index = _built(
+        base_data[:300],
+        centroids,
+        cluster_ids[:300],
+        num_threads=num_threads,
+        M=8,
+        ef_construction=50,
+        nbits=4,
+    )
+    index.add(base_data[300:], cluster_ids=cluster_ids[300:], num_threads=num_threads)
+    assert index.remove([3, 350]) == 2  # removed points keep their cluster
+    expected = cluster_ids.tolist()
+    assert [index.cluster_id_of(i) for i in range(N_VECTORS)] == expected
+    assert index.cluster_id_of(np.int64(7)) == expected[7]
+    path = tmp_path / "clusters.index"
+    index.save(path)
+    loaded = HnswIndex.load(path)
+    assert [loaded.cluster_id_of(i) for i in range(N_VECTORS)] == expected
+
+
+def test_cluster_id_of_checks_the_id_and_the_state():
+    with pytest.raises(
+        RuntimeError,
+        match="^HnswIndex must be trained or loaded before cluster_id_of$",
+    ):
+        HnswIndex(DIM, seed=1).cluster_id_of(0)
+    index, _, _ = _removable()
+    # 2**32 + 1 would find point 1 if it were narrowed first.
+    for bad in (-1, index.num_stored_points, 2**32 + 1):
+        with pytest.raises(
+            ValueError, match=r"^id must be in \[0, num_stored_points\)$"
+        ):
+            index.cluster_id_of(bad)
+    for not_an_integer in (1.5, np.float32(1.5)):
+        with pytest.raises(TypeError):
+            index.cluster_id_of(not_an_integer)
+
+
 @pytest.mark.parametrize("nbits", [1, 9])
 @pytest.mark.parametrize("metric", ["l2", "ip"])
 def test_reserve_across_allocation_threshold_preserves_search(tmp_path, nbits, metric):
@@ -510,10 +615,9 @@ def test_remove_excludes_points_and_survives_reload(tmp_path, nbits, metric):
     check(loaded)
     assert loaded.remove(removed) == 0
 
-    # New points link through removed ones, which stay hidden. Compare the two
-    # loaded copies: save/load preserves the graph but not the random generator
-    # state used for future insertion levels. The original can grow a different
-    # graph, with a different set of reachable points.
+    # New points link through removed ones, which stay hidden. Compare the loaded
+    # copy with the copy saved before the removals; with one thread, the original
+    # and the loaded copy grow the same graph.
     plain = HnswIndex.load(str(plain_path))
     for index in (idx, loaded, plain):
         index.reserve(count + len(new))

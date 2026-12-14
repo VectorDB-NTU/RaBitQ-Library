@@ -26,7 +26,7 @@ estimation into your own <span class="nowrap">C++</span> search engine.</p>
 </div>
 
 ```bash
-python -m pip install "rabitqlib>=0.9.0"
+python -m pip install "rabitqlib>=0.10.0"
 ```
 
 [Installation and supported platforms](installation.md) ·
@@ -97,8 +97,12 @@ For input shapes, distance conventions, memory estimates, and threading, see
 
 The GIST1M numbers above are the fastest measured setting with Recall@10 ≥ 90%,
 using one search thread and one query per call with RaBitQ-Library 0.8.2; index
-size is serialized storage. See the [benchmark results](benchmarks/bench.md#key-results)
-for datasets, baselines, settings, and limitations. Evaluate recall and query time
+size is serialized storage. The measurements predate the FHT/block rotation that 0.10
+uses for new indexes and k-means, and the 0.10 fix to PiPNN pruning under cosine and
+inner product; new 0.10 indexes give different results (see the
+[0.10.0 notes](releases/0.10.0.md#changes-to-results)). See the
+[benchmark results](benchmarks/bench.md#key-results) for datasets, baselines, settings,
+and limitations. Evaluate recall and query time
 on your own dataset when choosing an index.
 
 ## Built with RaBitQ-Library
@@ -112,5 +116,5 @@ on your own dataset when choosing an index.
 ## Explore further
 
 - [Algorithm overview](rabitq/rabitq.md) for the rotation, encoding, and scoring workflow.
-- [RaBitQ Library 0.9.0 release notes](releases/0.9.0.md) for the latest changes and upgrade guidance.
+- [RaBitQ Library 0.10.0 release notes](releases/0.10.0.md) for the latest changes and upgrade guidance.
 - [Papers and citations](papers.md) for the original RaBitQ method, its multi-bit extension, and SymphonyQG.

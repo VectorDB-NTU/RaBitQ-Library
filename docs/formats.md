@@ -156,7 +156,7 @@ The fields below take 128 bytes. `header_bytes` is a multiple of 8 and at least 
 | 68 | 4 | u32 | `raw_type` | Element type of stored raw vectors: 0 = none, 1 = float32, 2 = uint8 |
 | 72 | 4 | u32 | `id_bits` | Width of the point IDs stored in the file: 32 or 64 |
 | 76 | 4 | u32 | `flags` | Bit 0, `seed_known`: `seed` is valid |
-| 80 | 8 | u64 | `seed` | The index's construction seed. Zero when `seed_known` is clear, which a file migrated from an earlier layout has. IVF-RaBitQ: the rotation and training seed, at most 2^32 − 1. HNSW-RaBitQ: the graph-level and training seed, whose low 32 bits seeded the rotation. SymphonyQG: the rotation seed, at most 2^32 − 1, which Python also uses for graph construction. The rotator blob records the rotation seed again |
+| 80 | 8 | u64 | `seed` | The index's construction seed. Zero when `seed_known` is clear, which a file migrated from an earlier layout has. IVF-RaBitQ: the rotation and training seed, at most 2^32 − 1. HNSW-RaBitQ: the graph-level and training seed, whose low 32 bits seeded the rotation; when `seed_known` is clear, points added later get the levels seed 100 gives. SymphonyQG: the rotation seed, at most 2^32 − 1, which Python also uses for graph construction. The rotator blob records the rotation seed again |
 | 88 | 8 | u64 | `num_points` | Stored points, including removed ones |
 | 96 | 8 | u64 | `section_table_offset` | A multiple of 8, at least `header_bytes` |
 | 104 | 4 | u32 | `section_count` | At least 1 |
@@ -187,7 +187,7 @@ The three masks follow the ext4 superblock: they say what an older reader may do
 | Mask | A reader that does not know a set bit |
 | --- | --- |
 | `incompat_features` | Rejects the file; reading it would give wrong results |
-| `ro_compat_features` | May load and search; operations that change or save the index (`add`, `reserve`, `remove`, `save`) raise, because they would leave the unknown data stale. A new index built from the vectors is writable. The supported classes cannot rebuild a loaded index in place; only the internal `ivf::IVF::construct` can, for IVF-RaBitQ |
+| `ro_compat_features` | May load and search; operations that change or save the index (`add`, `reserve`, `remove`, `save`) raise, because they would leave the unknown data stale. A new index built from the vectors is writable |
 | `compat_features` | Ignores the bit; `save` clears it |
 
 The error names the unknown bits and `writer_version`, such as "index file uses incompatible features 0x4 that this release does not know; written by rabitqlib 0.10.0".
@@ -327,7 +327,7 @@ Besides the rules above, an IVF-RaBitQ reader requires:
 
 ### HNSW-RaBitQ files
 
-An HNSW-RaBitQ reader requires `num_points` from 1 to 2^31, `code_bits` from 1 to 9, `raw_type` none, `id_bits = 32`, `dim` at least 64, and an FHT/Kac or FHT/block rotator. In `hnsw_params`: `max_elements` from `num_points` to 2^31; `num_clusters` from 1 to 2^31; `M` from 2 to 10,000, with `upper_max_degree = M` and `base_max_degree = 2 * M`; `ef_construction` at least `M`; a finite positive `level_multiplier`; `max_level` at least 0; `entry_point` below `num_points`; and the reserved field zero. Every level in `hnsw_levels` is at most `max_level`, and the entry point's level equals it. Every record's cluster ID (without the removal mark) is below `num_clusters`, its labels are distinct, its base-layer neighbor count is at most `base_max_degree` and each upper-layer count at most `M`, and every neighbor ID is below `num_points` with at least the level of the list that holds it.
+An HNSW-RaBitQ reader requires `num_points` from 1 to 2^31, `code_bits` from 1 to 9, `raw_type` none, `id_bits = 32`, `dim` at least 64, and an FHT/Kac or FHT/block rotator. In `hnsw_params`: `max_elements` from `num_points` to 2^31; `num_clusters` from 1 to 2^31; `M` from 2 to 10,000, with `upper_max_degree = M` and `base_max_degree = 2 * M`; `ef_construction` at least `M`; a finite positive `level_multiplier`; `max_level` at least 0; `entry_point` below `num_points`; and the reserved field zero. Every level in `hnsw_levels` is at most `max_level`, and the entry point's level equals it. Every record's cluster ID (without the removal mark) is below `num_clusters`, its base-layer neighbor count is at most `base_max_degree` and each upper-layer count at most `M`, and every neighbor ID is below `num_points` with at least the level of the list that holds it. The row IDs of the records are a permutation of `0` to `num_points - 1`. They need not follow the record order: releases up to 0.9 wrote records in another order after a multi-threaded first add. Neighbor IDs and `entry_point` name records by their position in the file, so a reader that puts each point at its row ID renumbers them.
 
 ### SymphonyQG files
 

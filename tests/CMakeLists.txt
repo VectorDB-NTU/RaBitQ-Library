@@ -40,19 +40,28 @@ add_executable(rabitq_tests
     ${UNIT_TESTS}
 )
 target_include_directories(rabitq_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/common)
-target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
+target_include_directories(rabitq_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/core
+    ${PROJECT_SOURCE_DIR}/src/simd)
 target_compile_definitions(rabitq_tests PRIVATE
     RABITQ_TEST_LIBRARY_VERSION="${PROJECT_VERSION}"
 )
+if(RABITQ_BUILD_FASTSCAN)
+    target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
+endif()
 if(RABITQ_BUILD_INDEX)
-    target_include_directories(rabitq_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
+    target_include_directories(rabitq_tests PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/clustering
+        ${PROJECT_SOURCE_DIR}/src/index)
 endif()
 set_source_files_properties(unit/rabitqlib/utils/blob_test.cpp
+    unit/rabitqlib/fastscan/provisional_quantize_test.cpp
     PROPERTIES COMPILE_DEFINITIONS
     "RABITQ_QUANT_FIXTURE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/python/fixtures/quant\"")
 set_source_files_properties(unit/rabitqlib/index/historical_persistence_test.cpp
     unit/rabitqlib/index/ivf_index_test.cpp
     unit/rabitqlib/index/hnsw_index_test.cpp
+    unit/rabitqlib/index/hnsw_test.cpp
     unit/rabitqlib/index/symqg_index_test.cpp
     PROPERTIES COMPILE_DEFINITIONS
     "RABITQ_TEST_FIXTURE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/fixtures/persistence\"")
@@ -74,9 +83,193 @@ add_test(NAME CoreModuleBoundary COMMAND "${CMAKE_COMMAND}"
     "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_core_boundary.cmake")
 
+# Configures (never builds) the project top-level and under add_subdirectory with this
+# build's toolchain. Three Visual Studio configures can exceed run.cmake's 120 s --timeout.
+add_test(NAME NativeOptimizationDefault COMMAND "${CMAKE_COMMAND}"
+    "-DRABITQ_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/native-default"
+    "-DGENERATOR=${CMAKE_GENERATOR}"
+    "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+    "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+    "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+    "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_native_default.cmake")
+set_tests_properties(NativeOptimizationDefault PROPERTIES TIMEOUT 300)
+
+# The utils, rabitq_impl, encoder, SplitSingleQuery and rotator templates compiled for fixed
+# types: the accepted types compile and link with the tests; each rejected case is
+# built on its own and must fail with its message. The builds go through CMake so that every generator supplies
+# its compiler environment.
+add_library(rabitq_template_types OBJECT core_consumer/template_types.cpp)
+target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)
+target_link_libraries(rabitq_tests PRIVATE rabitq_template_types)
+set(rabitq_float_double "supports only float and double")
+set(rabitq_impl_codes "supports only float or double with uint8_t, uint16_t, uint32_t or int codes")
+set(rabitq_compact_code_words "supports only float or double with uint8_t, uint16_t, uint32_t or uint64_t words")
+set(rabitq_compact_words "supports only float or double with uint8_t\\*, uint16_t\\*, uint32_t\\* or uint64_t\\* codes")
+set(rabitq_template_type_cases
+    "euclidean_sqr|euclidean_sqr ${rabitq_float_double}"
+    "dot_product_dis|dot_product_dis ${rabitq_float_double}"
+    "l2norm_sqr|l2norm_sqr ${rabitq_float_double}"
+    "dot_product|dot_product ${rabitq_float_double}"
+    "data_range|data_range ${rabitq_float_double}"
+    "compute_centroid|compute_centroid ${rabitq_float_double}"
+    "vec_rescale|vec_rescale ${rabitq_float_double}"
+    "normalize_vec|normalize_vec ${rabitq_float_double}"
+    "all_finite|all_finite ${rabitq_float_double}"
+    "random_gaussian_matrix|random_gaussian_matrix ${rabitq_float_double}"
+    "pack_binary_to_bytes|pack_binary_to_bytes supports only uint8_t, uint16_t, uint32_t and uint64_t words"
+    "pack_binary|pack_binary_to_bytes supports only uint8_t, uint16_t, uint32_t and uint64_t words"
+    "scalar_quantize_normal|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
+    "scalar_quantize|scalar_quantize_normal supports only uint8_t, uint16_t and uint32_t codes"
+    "ip_fxi_float_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
+    "ip_fxi_code_type|ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
+    "compact_one_bit_code_type|quantize_compact_one_bit ${rabitq_compact_words}"
+    "compact_one_bit_signed_word|quantize_compact_one_bit ${rabitq_compact_words}"
+    "compact_one_bit_char_word|quantize_compact_one_bit ${rabitq_compact_words}"
+    "compact_one_bit_data_type|quantize_compact_one_bit ${rabitq_float_double}"
+    "compact_ex_bits|quantize_compact_ex_bits ${rabitq_float_double}"
+    "compact_codes_code_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_signed_word|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_other_u64|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_data_type|one_bit_compact_codes ${rabitq_compact_code_words}"
+    "compact_codes_accessor|one_bit_compact_codes ${rabitq_compact_code_words}, and T. or PackedArrayView<T> factors"
+    "compact_code_char_word|one_bit_compact_code ${rabitq_compact_code_words}"
+    "compact_code_other_u64|one_bit_compact_code ${rabitq_compact_code_words}"
+    "quantize_full_single|quantize_full_single ${rabitq_impl_codes}"
+    "quantize_full_single_centroid|quantize_full_single ${rabitq_impl_codes}"
+    "quantize_scalar|quantize_scalar ${rabitq_impl_codes}"
+    "quantize_scalar_centroid|quantize_scalar ${rabitq_impl_codes}"
+    "reconstruct_vec|reconstruct_vec ${rabitq_impl_codes}"
+    "reconstruct_full_vec|reconstruct_full_vec ${rabitq_impl_codes}"
+    "split_single_query|SplitSingleQuery supports only float"
+    "one_bit_code_with_factor|one_bit_code_with_factor ${rabitq_float_double}"
+    "one_bit_compact_code_to_bytes|one_bit_compact_code_to_bytes supports only float or double with uint8_t, uint16_t, uint32_t or uint64_t words"
+    "best_rescale_factor|best_rescale_factor ${rabitq_float_double}"
+    "quantize_ex|quantize_ex ${rabitq_impl_codes}"
+    "faster_quantize_ex|faster_quantize_ex ${rabitq_impl_codes}"
+    "ex_bits_code|ex_bits_code ${rabitq_impl_codes}"
+    "ex_bits_code_with_factor|ex_bits_code_with_factor ${rabitq_impl_codes}"
+    "ex_bits_compact_code|ex_bits_compact_code supports only float or double with uint8_t codes"
+    "combined_code|combined_code ${rabitq_impl_codes}"
+    "rabitq_scalar_impl|rabitq_scalar_impl ${rabitq_impl_codes}"
+    "rabitq_full_impl|rabitq_full_impl ${rabitq_impl_codes}"
+    "code_factors|code_factors ${rabitq_float_double}"
+    "split_code_with_factor|split_code_with_factor ${rabitq_float_double}"
+    "choose_rotator|choose_rotator ${rabitq_float_double}"
+    "matrix_rotator|MatrixRotator ${rabitq_float_double}")
+foreach(type_case IN LISTS rabitq_template_type_cases)
+    string(FIND "${type_case}" "|" separator)
+    string(SUBSTRING "${type_case}" 0 ${separator} case_name)
+    math(EXPR message_start "${separator} + 1")
+    string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
+    set(case_target rabitq_template_type_${case_name})
+    add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/template_types.cpp)
+    # These units fail to compile by design; keep them out of compile_commands.json,
+    # which clang-tidy and editors read.
+    set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    target_link_libraries(${case_target} PRIVATE rabitqlib::core)
+    target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
+    add_test(NAME CoreTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
+        --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
+    # A successful build cannot print the message, so matching it implies the failure.
+    set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${case_message}"
+        RESOURCE_LOCK rabitq_build_tree)
+endforeach()
+# An unsupported type of the compact one-bit encoders is reported once, for the function
+# the caller named, not again for one_bit_compact_code_to_bytes.
+foreach(case_name IN ITEMS compact_codes_code_type compact_codes_signed_word
+        compact_codes_other_u64 compact_codes_data_type compact_code_char_word
+        compact_code_other_u64)
+    set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
+        FAIL_REGULAR_EXPRESSION "one_bit_compact_code_to_bytes supports")
+endforeach()
+
+# The FastScan query classes and templates compiled for fixed types, checked like the
+# core ones above.
+if(RABITQ_BUILD_FASTSCAN)
+    add_library(rabitq_fastscan_template_types OBJECT core_consumer/fastscan_template_types.cpp)
+    target_link_libraries(rabitq_fastscan_template_types PRIVATE rabitqlib::fastscan)
+    target_link_libraries(rabitq_tests PRIVATE rabitq_fastscan_template_types)
+    set(rabitq_fastscan_template_type_cases
+        "lut|Lut ${rabitq_float_double}"
+        "batch_query|BatchQuery ${rabitq_float_double}"
+        "split_batch_query|SplitBatchQuery supports only float"
+        "pack_lut|pack_lut ${rabitq_float_double}"
+        "qg_batch_estdist|qg_batch_estdist supports only float or double with int32_t accumulation"
+        "quantize_one_batch|quantize_one_batch ${rabitq_float_double}"
+        "quantize_one_batch_centroid_free|quantize_one_batch ${rabitq_float_double}"
+        "quantize_qg_batch|quantize_qg_batch ${rabitq_float_double}"
+        "quantize_qg_batch_centroid_free|quantize_qg_batch ${rabitq_float_double}")
+    foreach(type_case IN LISTS rabitq_fastscan_template_type_cases)
+        string(FIND "${type_case}" "|" separator)
+        string(SUBSTRING "${type_case}" 0 ${separator} case_name)
+        math(EXPR message_start "${separator} + 1")
+        string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
+        set(case_target rabitq_fastscan_template_type_${case_name})
+        add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/fastscan_template_types.cpp)
+        set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+        target_link_libraries(${case_target} PRIVATE rabitqlib::fastscan)
+        target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
+        add_test(NAME FastScanTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
+            --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
+        set_tests_properties(FastScanTemplateTypeSets.${case_name} PROPERTIES
+            PASS_REGULAR_EXPRESSION "${case_message}"
+            RESOURCE_LOCK rabitq_build_tree)
+    endforeach()
+endif()
+
+# Rotator cannot be implemented outside the library: its constructors are private and
+# the library rotators are final. Each case derives from and constructs a Rotator, or
+# derives from a library rotator, and must fail to compile.
+add_library(rabitq_rotator_subclass OBJECT core_consumer/rotator_subclass.cpp)
+target_link_libraries(rabitq_rotator_subclass PRIVATE rabitqlib::core)
+target_link_libraries(rabitq_tests PRIVATE rabitq_rotator_subclass)
+# GCC quotes 'final' with typographic quotes in UTF-8 locales; Clang and MSVC do not.
+set(rabitq_final_base "cannot derive from|is marked .final|declared as .final")
+set(rabitq_rotator_subclass_cases
+    "float_interface|private[ a-z]*(constructor|member|within)"
+    "double_interface|private[ a-z]*(constructor|member|within)"
+    "matrix|${rabitq_final_base}"
+    "fht_kac|${rabitq_final_base}"
+    "fht_block|${rabitq_final_base}")
+foreach(subclass_case IN LISTS rabitq_rotator_subclass_cases)
+    string(FIND "${subclass_case}" "|" separator)
+    string(SUBSTRING "${subclass_case}" 0 ${separator} case_name)
+    math(EXPR message_start "${separator} + 1")
+    string(SUBSTRING "${subclass_case}" ${message_start} -1 case_message)
+    set(case_target rabitq_rotator_subclass_${case_name})
+    add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/rotator_subclass.cpp)
+    set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    target_link_libraries(${case_target} PRIVATE rabitqlib::core)
+    target_compile_definitions(${case_target} PRIVATE RABITQ_ROTATOR_CASE_${case_name})
+    add_test(NAME CoreRotatorSubclass.${case_name} COMMAND "${CMAKE_COMMAND}"
+        --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
+    set_tests_properties(CoreRotatorSubclass.${case_name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${case_message}"
+        RESOURCE_LOCK rabitq_build_tree)
+endforeach()
+
 add_test(NAME CoreOpenMPFlagCheck COMMAND "${CMAKE_COMMAND}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/openmp-flag-check"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_no_openmp_test.cmake")
+
+# The OpenMP OFF symbol check must reject each runtime family in this platform's object
+# format (Mach-O prefixes C names with an underscore). The fixtures do not link rabitqlib.
+if(CMAKE_NM AND NOT MSVC)
+    foreach(symbol IN ITEMS GOMP OMP KMPC)
+        set(fixture_target rabitq_openmp_symbol_${symbol})
+        add_library(${fixture_target} STATIC core_consumer/openmp_symbol_fixture.cpp)
+        target_compile_definitions(${fixture_target} PRIVATE RABITQ_OPENMP_SYMBOL_${symbol})
+        add_test(NAME CoreOpenMPSymbolCheck.${symbol} COMMAND "${CMAKE_COMMAND}"
+            "-DNM=${CMAKE_NM}" "-DCORE=$<TARGET_FILE:${fixture_target}>"
+            "-DCONSUMER=$<TARGET_FILE:${fixture_target}>" -DUSE_OPENMP=OFF
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_symbols.cmake")
+        set_tests_properties(CoreOpenMPSymbolCheck.${symbol} PROPERTIES
+            PASS_REGULAR_EXPRESSION "OpenMP runtime symbol in disabled build")
+    endforeach()
+endif()
 
 add_test(NAME PackageVersionCompatibility COMMAND "${CMAKE_COMMAND}"
     "-DVERSION_FILE=${PROJECT_BINARY_DIR}/rabitqlibConfigVersion.cmake"
@@ -104,7 +297,22 @@ foreach(mode IN ITEMS dispatch scalar)
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
 
+# Core sources that include Eigen under a namespace of their own must reference no symbol
+# of the real one, so a consumer's Eigen copies cannot replace theirs.
+if(CMAKE_NM AND NOT MSVC)
+    add_test(NAME CoreVendoredSymbols COMMAND "${CMAKE_COMMAND}"
+        "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_core>" -DCHECK=eigen
+        "-DMEMBERS=rabitq_impl.cpp.o,rotator.cpp.o,space.cpp.o"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
+endif()
+
 if(RABITQ_BUILD_INDEX)
+    if(CMAKE_NM AND NOT MSVC)
+        add_test(NAME IndexVendoredSymbols COMMAND "${CMAKE_COMMAND}"
+            "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_index>" -DCHECK=hnswlib
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
+    endif()
+
     if(RABITQ_BUILD_SAMPLES)
         # The Python CLI integration test validates indexes without Python bindings.
         add_executable(cpp_example_index_check integration/cpp_example_index_check.cpp)
@@ -128,13 +336,16 @@ if(RABITQ_BUILD_INDEX)
     # on a CPU without SIMD. The static library's detector object is not linked here.
     add_executable(fastscan_no_simd_test dispatch/fastscan_no_simd_test.cpp
         dispatch/fastscan_backend_test.cpp)
-    target_include_directories(fastscan_no_simd_test PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
+    target_include_directories(fastscan_no_simd_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/clustering
+        ${PROJECT_SOURCE_DIR}/src/fastscan)
     target_link_libraries(fastscan_no_simd_test PRIVATE GTest::gtest_main rabitqlib::index)
     rabitq_configure_target(fastscan_no_simd_test)
     gtest_discover_tests(fastscan_no_simd_test DISCOVERY_MODE PRE_TEST)
 
     add_executable(construction_failure_test failures/construction_failure_test.cpp)
     target_link_libraries(construction_failure_test PRIVATE GTest::gtest_main rabitqlib::index)
+    target_include_directories(construction_failure_test PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
     rabitq_configure_target(construction_failure_test)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_definitions(construction_failure_test PRIVATE RABITQ_WRAP_CONSTRUCTION_ALLOCATIONS)
@@ -146,6 +357,8 @@ if(RABITQ_BUILD_INDEX)
     # Keep the global allocation-failure override isolated from the main suite.
     add_executable(hnsw_add_allocation_test failures/hnsw_add_allocation_test.cpp)
     target_link_libraries(hnsw_add_allocation_test PRIVATE GTest::gtest_main rabitqlib::index)
+    target_include_directories(hnsw_add_allocation_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/common ${PROJECT_SOURCE_DIR}/src/index)
     rabitq_configure_target(hnsw_add_allocation_test)
     gtest_discover_tests(hnsw_add_allocation_test DISCOVERY_MODE PRE_TEST)
 
@@ -178,6 +391,7 @@ if(RABITQ_BUILD_FASTSCAN)
     target_link_libraries(modules_static_init PRIVATE ${RABITQ_TEST_TARGET})
     if(RABITQ_BUILD_INDEX)
         target_compile_definitions(modules_static_init PRIVATE RABITQ_TEST_INDEX)
+        target_include_directories(modules_static_init PRIVATE ${PROJECT_SOURCE_DIR}/src/index)
     endif()
     add_test(NAME ModulesStaticInitialization COMMAND modules_static_init)
 endif()
@@ -187,6 +401,7 @@ add_executable(compact_codes_failure_test failures/compact_codes_failure_test.cp
 target_link_libraries(compact_codes_failure_test PRIVATE GTest::gtest_main)
 if(RABITQ_BUILD_FASTSCAN)
     target_link_libraries(compact_codes_failure_test PRIVATE rabitqlib::fastscan)
+    target_include_directories(compact_codes_failure_test PRIVATE ${PROJECT_SOURCE_DIR}/src/fastscan)
     target_compile_definitions(compact_codes_failure_test PRIVATE RABITQ_TEST_FASTSCAN)
 else()
     target_link_libraries(compact_codes_failure_test PRIVATE rabitqlib::core)

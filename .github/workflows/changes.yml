@@ -23,6 +23,8 @@ on:
         value: ${{ jobs.detect.outputs.shell }}
       wheels:
         value: ${{ jobs.detect.outputs.wheels }}
+      consumer_isa:
+        value: ${{ jobs.detect.outputs.consumer_isa }}
 
 permissions:
   contents: read
@@ -42,6 +44,7 @@ jobs:
       python_build: ${{ steps.paths.outputs.python_build }}
       shell: ${{ steps.paths.outputs.shell }}
       wheels: ${{ steps.paths.outputs.wheels }}
+      consumer_isa: ${{ steps.paths.outputs.consumer_isa }}
     steps:
       # Path selection needs commit history and trees, not file contents.
       - uses: actions/checkout@v7

@@ -8,7 +8,7 @@
 #include <cstring>
 #include <stdexcept>
 
-#include "rabitqlib/core/detail/simd/space_dispatch.hpp"
+#include "space_backends.hpp"
 
 namespace rabitqlib::simd::detail {
 // Internal linkage: backends compiled with different ISA flags keep their own bodies.

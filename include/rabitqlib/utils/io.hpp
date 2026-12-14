@@ -63,7 +63,8 @@ inline bool file_exists(const char* filename) {
     return std::filesystem::exists(io_impl::filesystem_path(filename));
 }
 
-// load .*vecs file to a matrix (e.g., RowMajorFloatMat)
+// load .*vecs file to a matrix M of T: M(rows, cols) must allocate a contiguous
+// row-major matrix, e.g. rabitqlib::RowMajorArray<T> from core/detail/eigen.hpp.
 template <typename T, typename M>
 void load_vecs(const char* filename, M& row_mat) {
     if (!file_exists(filename)) {
@@ -112,7 +113,8 @@ void load_vecs(const char* filename, M& row_mat) {
     row_mat = std::move(loaded);
 }
 
-// load .*bin file to a matrix (e.g., RowMajorFloatMat)
+// load .*bin file to a matrix M of T: M(rows, cols) must allocate a contiguous
+// row-major matrix, e.g. rabitqlib::RowMajorArray<T> from core/detail/eigen.hpp.
 template <typename T, typename M>
 void load_bin(const char* filename, M& row_mat) {
     if (!file_exists(filename)) {

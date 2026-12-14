@@ -124,7 +124,9 @@ values that only other modules accept, such as `METRIC_COSINE` for the ANN index
 from 0.9. v1 rejects them as invalid metrics, so adding one does not change v1 or its
 version; a `switch` over `MetricType` without a `default` may warn about the new value. Other core templates,
 `detail/`, SIMD entry points, rotator implementations, FastScan and ANN
-interfaces are not implicitly frozen by including this header. Existing interfaces
+interfaces are not implicitly frozen by including this header; the
+[provisional advanced API](advanced_api.md) lists the ones integrations use and how
+releases announce their changes. Existing interfaces
 remain available through canonical module headers; old forwarding paths are removed as
 described in the [migration guide](../modular_migration.md). Advanced interfaces have
 operation-specific allocation and threading behavior; the v1 guarantees below do not

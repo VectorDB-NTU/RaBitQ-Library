@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "fastscan_backend.hpp"
+#include "rabitqkmeans_internal.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
@@ -49,7 +50,7 @@ TEST(FastScanDispatchTest, PointCodeAssignmentPropagatesUnsupportedCpuFromWorker
     labels.fill(kPidMax);
     std::array<float, kPoints> distances;
     distances.fill(-1.0F);
-    rabitqkmeans::detail::RaBitQAssignment assigner(
+    rabitqkmeans::detail::RaBitQAssignment::Worker assigner(
         kDim, kClusters, data.data(), kPoints, 2, rabitqkmeans::RaBitQKMeansParameters{}
     );
     try {

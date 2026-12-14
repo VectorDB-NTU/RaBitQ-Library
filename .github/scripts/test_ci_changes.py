@@ -18,6 +18,7 @@ class ChangeSelectionTest(unittest.TestCase):
                 "shell",
                 "python_quality",
                 "benchmarks",
+                "consumer_isa",
             },
             "benchmarks/core/main.cpp": {"benchmarks", "cpp_format"},
             "benchmarks/core/CMakeLists.txt": {"benchmarks"},
@@ -102,6 +103,7 @@ class ChangeSelectionTest(unittest.TestCase):
                 "python_build",
                 "python_quality",
                 "wheels",
+                "consumer_isa",
             },
         )
         self.assertEqual(classify(support + ["unknown-build-input"]), set(GROUPS))
@@ -115,6 +117,7 @@ class ChangeSelectionTest(unittest.TestCase):
             "python_build",
             "wheels",
             "benchmarks",
+            "consumer_isa",
         }
         for path, core in (
             ("include/rabitqlib/index/ivf/ivf.hpp", False),
@@ -128,6 +131,7 @@ class ChangeSelectionTest(unittest.TestCase):
     def test_index_only_cpp_changes_skip_core_consumers(self):
         for path in (
             "src/index/ivf.cpp",
+            "src/clustering/kmeans.cpp",
             "include/rabitqlib/index/hnsw/hnsw.hpp",
             "include/rabitqlib/clustering/qgkmeans.hpp",
             "include/rabitqlib/third/hnswlib/hnswalg.h",
@@ -226,6 +230,12 @@ class ChangeSelectionTest(unittest.TestCase):
             "scripts/check-format.sh": {"shell", "cpp_format", "python_quality"},
             "scripts/check-includes.sh": {"shell"},
             "scripts/check-isa-symbols.sh": {"shell", "cpp", "cpp_tidy"},
+            "scripts/check-consumer-isa.sh": {"shell", "consumer_isa"},
+            "scripts/consumer_isa/check.py": {"consumer_isa", "python_quality"},
+            "scripts/consumer_isa/probes.py": {"consumer_isa", "python_quality"},
+            "scripts/consumer_isa/test_check.py": {"consumer_isa", "python_quality"},
+            "scripts/consumer_isa/isa_allowlist.txt": {"consumer_isa"},
+            "scripts/consumer_isa/eigen_allowlist.txt": {"consumer_isa"},
             ".clang-format": {"cpp_format"},
             ".clang-tidy": {"cpp_tidy"},
             ".github/workflows/test.yaml": {
@@ -236,6 +246,7 @@ class ChangeSelectionTest(unittest.TestCase):
                 "python_quality",
                 "shell",
                 "benchmarks",
+                "consumer_isa",
             },
         }
         for path, expected in cases.items():
@@ -258,6 +269,7 @@ class ChangeSelectionTest(unittest.TestCase):
                         "python_build",
                         "wheels",
                         "benchmarks",
+                        "consumer_isa",
                     },
                 )
 

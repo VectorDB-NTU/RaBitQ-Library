@@ -1,8 +1,8 @@
 # C++ integration
 
 These component targets and the stable core v1 API are introduced in 0.7.0.
-First [get the source](installation.md#get-the-source); see the
-[migration guide](modular_migration.md).
+First [get the source](installation.md#get-the-source). To upgrade from 0.9, see
+[From 0.9 to 0.10](modular_migration.md#from-09-to-010) in the migration guide.
 
 ## Choose a component
 
@@ -10,7 +10,8 @@ For a stable, storage-neutral interface, start with [core API v1](rabitq/core_ap
 and the `sample/cpp/stable_core` example. It accepts caller-owned code buffers and
 workspace and keeps factors separate from codes. It does not rotate inputs;
 callers provide data, centroids and queries in a shared working coordinate system.
-Advanced templates have separate contracts; the v1 guarantees do not cover them.
+Advanced templates have separate contracts; the v1 guarantees do not cover them. The
+[provisional advanced API](rabitq/advanced_api.md) lists the ones integrations use.
 
 Use `rabitqlib::core` for encoding, single-vector estimation and rotation, or
 `rabitqlib::fastscan` for batch scoring, without ANN implementations. Eigen remains bundled;
@@ -28,6 +29,18 @@ with the same instruction-set flags as the library (with
 instruction-set-specific code in files that do not include them. Some of the library's
 own AVX2 and AVX-512 sources include these headers too, so this lowers the risk but does
 not remove it completely.
+
+A program that does compile such files with different instruction-set flags needs a CPU
+that supports every extension below AVX-512 that those flags enable (AVX at least; for
+example AVX2 and FMA with `-mavx2 -mfma`), even where no copy uses wider vectors: the
+scalar and 128-bit instructions of the same inline functions are then VEX-encoded and may
+use FMA or AVX2 instructions, which older CPUs cannot execute. The same holds at `-O0` for
+the library's own code, where the compiler emits every inline function, and every special
+member a class defines inline or leaves implicit, in each file that uses it (measured with
+GCC 14 and Clang 23; not checked by CI). The bundled Eigen goes further: at `-O0` its copies
+call helpers specific to the vector width, so files that use Eigen directly, or a library
+built without optimization, must share one set of instruction-set flags. The library does
+not try to keep these copies identical.
 
 | Target | Functionality |
 | --- | --- |
@@ -47,7 +60,8 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-CMake enables native CPU tuning by default where supported by the compiler.
+When RaBitQ-Library is the top-level CMake project, as here, CMake enables native CPU
+tuning by default where supported by the compiler.
 For portable binaries within a supported OS and architecture, configure with
 `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`; runtime kernel selection remains active.
 See the [platform-specific build commands](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/tests/README.md#quick-start)
@@ -72,12 +86,12 @@ The core example is built as the `core_example` CMake target. For the GIST bench
 
 The [core quantization v1 API](rabitq/core_api.md) has a C++ source-compatibility contract.
 Other C++ APIs may evolve, and no cross-version C++ binary ABI is promised.
-Pin the `v0.9.0` release and include RaBitQ-Library as a Git submodule:
+Pin the `v0.10.0` release and include RaBitQ-Library as a Git submodule:
 
 ```bash
 git submodule add https://github.com/VectorDB-NTU/RaBitQ-Library.git third_party/rabitqlib
 git submodule update --init --recursive
-git -C third_party/rabitqlib checkout v0.9.0
+git -C third_party/rabitqlib checkout v0.10.0
 git add third_party/rabitqlib
 ```
 
@@ -89,10 +103,13 @@ add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
 
-Configure the library with `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` (or
-`set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)` before
-`add_subdirectory`) when the program runs on other machines; the library still selects
-AVX2, AVX-512 or NEON kernels at run time.
+Under `add_subdirectory` and FetchContent, native CPU tuning is off by default, so the
+program runs on other machines; the library still selects AVX2, AVX-512 or NEON kernels
+at run time. Set `RABITQ_ENABLE_NATIVE_OPTIMIZATION` to `ON` to tune for the build
+machine. Releases before 0.10 enable native tuning here too; with them, configure
+`-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`. A build directory configured with an earlier
+version keeps its cached value until you set the option or configure a new build
+directory.
 
 Update the pinned revision deliberately when adopting upstream changes:
 
@@ -105,8 +122,9 @@ git add third_party/rabitqlib
 ## Install the C++ library
 
 Installation is useful for package managers, container images, and shared server
-environments. Configure from the library source directory with native optimization
-disabled for use on other CPUs.
+environments. This is a top-level build, where native tuning is on by default, so package
+and distribution builds must pass `-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF` for the
+binaries to run on other CPUs.
 
 === "Default"
 
@@ -147,10 +165,10 @@ target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
 
 To require a release, pass its version, for example
-`find_package(rabitqlib 0.9 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
+`find_package(rabitqlib 0.10 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
 API, so only the same minor release, at or above a requested patch, satisfies the request:
-0.9.x does, 0.8 and 0.10 do not. A version range must stay within one minor release, for
-example `0.9...<0.10`.
+0.10.x does, 0.9 and 0.11 do not. A version range must stay within one minor release, for
+example `0.10...<0.11`.
 
 From your application's source directory, point CMake to the library installation.
 
@@ -210,14 +228,15 @@ Use canonical module headers in new code:
 | Headers | Owning module |
 | --- | --- |
 | `core/encoder.hpp`, `core/data_layout.hpp`, `core/pack_excode.hpp` | Per-vector encoding and layouts |
-| `fastscan/encoder.hpp`, `fastscan/data_layout.hpp`, `fastscan/pack_codes.hpp` | All 32-vector batch layouts, adapters and packing |
+| `fastscan/encoder.hpp`, `fastscan/data_layout.hpp`, `fastscan/pack_codes.hpp` | All 32-vector batch layouts, encoders and packing |
 | `core/query.hpp`, `core/estimator.hpp`, `core/rotator.hpp` | Core single-vector query, estimation and rotation |
 | `fastscan/query.hpp`, `fastscan/estimator.hpp`, `fastscan/fastscan.hpp` | Batch scoring |
 
 Paths are relative to `rabitqlib/`. Old forwarding headers and the full-library alias
 are removed in 0.7.0; follow the [migration guide](modular_migration.md).
 Installations contain only enabled module headers and their dependencies. In particular,
-core-only installations do not carry FastScan, ANN, clustering or vendored hnswlib headers.
+core-only installations do not carry FastScan, ANN or clustering headers. No installation
+carries the vendored hnswlib headers since 0.10.
 
 ### Link core
 
@@ -238,7 +257,6 @@ Source-tree integration:
 set(RABITQ_BUILD_INDEX OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_FASTSCAN OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::core)
 ```
@@ -251,7 +269,6 @@ include(FetchContent)
 set(RABITQ_BUILD_INDEX OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_FASTSCAN OFF CACHE BOOL "" FORCE)
 set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-set(RABITQ_ENABLE_NATIVE_OPTIMIZATION OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(rabitqlib SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rabitqlib")
 FetchContent_MakeAvailable(rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::core)

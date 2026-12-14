@@ -1,10 +1,10 @@
 #include <cstddef>
 #include <stdexcept>
 
+#include "estimator_backends.hpp"
 #include "estimator_kernels.hpp"
-#include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
-#include "rabitqlib/fastscan/detail/qg_estimator.hpp"
-#include "rabitqlib/fastscan/detail/simd.hpp"
+#include "fastscan_simd.hpp"
+#include "qg_estimator.hpp"
 
 namespace rabitqlib::simd {
 void split_batch_estdist_avx512(

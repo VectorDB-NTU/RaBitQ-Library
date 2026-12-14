@@ -36,6 +36,8 @@ not represented by fixtures; Python tests cover it with headers built around the
 v0.8.3 layout.
 The [v0.9.0](v0.9.0/README.md) set freezes index format 2 as its first release wrote it,
 for every index type and metric, including cosine, and every section kind 0.9 writes.
+The [v0.10.0](v0.10.0/README.md) set freezes the FHT/block rotator, which 0.10 writes into
+new indexes, in the same cases without the matrix rotator.
 The [v0.7.2](v0.7.2/README.md) file is an HNSW-RaBitQ index saved before training,
 which the C++ API of releases before 0.8 could write and later releases refuse to.
 
@@ -60,3 +62,19 @@ adopting them. Some historical constructors seed rotation from `random_device`,
 so rebuilding does not promise byte-identical files; each committed index and its
 reference results form a fixed pair. `.gitattributes` prevents newline conversion
 from changing fixture hashes on Windows.
+
+### Generators for 0.10 and later
+
+From 0.10 the classes that write matrix-rotator files, `ivf::IVF` and
+`symqg::QuantizedGraph` with `QGBuilder`, are private to the library: the pinned release
+has no `include/rabitqlib/index/ivf/ivf.hpp` or `include/rabitqlib/index/symqg/qg.hpp`. A
+generator for such a release adds the release's own private headers to its include path,
+in its `CMakeLists.txt`:
+
+```cmake
+target_include_directories(generate_fixtures PRIVATE "${RABITQ_HISTORICAL_SOURCE}/src/index")
+```
+
+and includes `ivf.hpp`, `qg.hpp` and `qg_builder.hpp` by those names. `rabitqlib::index`
+is a static library, so the generator links these classes like the supported ones.
+Generators for earlier releases keep their installed include paths.

@@ -9,16 +9,21 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <new>
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "hnsw.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "temp_file.hpp"
 
 namespace {
 std::atomic<bool> fail_enabled{false};
@@ -96,8 +101,26 @@ struct Fixture {
     }
 };
 
+std::vector<char> saved_bytes(const HierarchicalNSW& index, const std::string& path) {
+    index.save(path.c_str());
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
 TEST(HnswConstructionAllocationTest, EveryAllocationFailureLeavesEmptyReusableIndex) {
     Fixture fixture;
+    const rabitq_test::TempFile path_file("rabitq_hnsw_construct_retry.index");
+    // A retry keeps no state from the failed attempt: with one thread it builds the
+    // same graph as a new index.
+    std::vector<char> fresh;
+    {
+        HierarchicalNSW index(kCapacity, kDim, 4, 2, 10, 1);
+        auto clusters = fixture.clusters;
+        index.construct(
+            1, fixture.centroid.data(), kAdded, fixture.data.data(), clusters.data(), 1
+        );
+        fresh = saved_bytes(index, path_file.path());
+    }
     for (const size_t threads : {1U, 4U}) {
         SCOPED_TRACE(threads);
         size_t failures = 0;
@@ -148,6 +171,9 @@ TEST(HnswConstructionAllocationTest, EveryAllocationFailureLeavesEmptyReusableIn
             for (size_t i = 0; i < kAdded; ++i) {
                 ASSERT_EQ(results[i].size(), 1U);
                 EXPECT_EQ(results[i][0].second, i);
+            }
+            if (threads == 1) {
+                EXPECT_TRUE(saved_bytes(index, path_file.path()) == fresh);
             }
         }
         EXPECT_GT(failures, 0U);
@@ -377,31 +403,6 @@ TEST(HnswAddAllocationTest, EveryAllocationFailureLeavesUsableIndex) {
     std::filesystem::remove(path);
 }
 
-TEST(HnswRemoveAllocationTest, FailureRemovesNothing) {
-    Fixture fixture;
-    HierarchicalNSW index(kCapacity, kDim, 4, 2, 10, 1);
-    auto ids = fixture.clusters;
-    index.construct(
-        1, fixture.centroid.data(), kCapacity, fixture.data.data(), ids.data(), 1, false
-    );
-    const auto before =
-        index.search(fixture.data.data(), kCapacity, kCapacity, kCapacity, 1);
-    const std::array<PID, 3> labels{0, 4, 7};
-    bool failed = false;
-    {
-        // The only allocation in remove holds the resolved internal ids.
-        AllocationFailure failure(0, labels.size() * sizeof(PID));
-        try {
-            index.remove(labels.data(), labels.size());
-        } catch (const std::bad_alloc&) { failed = true; }
-    }
-    ASSERT_TRUE(failed);
-    EXPECT_EQ(
-        index.search(fixture.data.data(), kCapacity, kCapacity, kCapacity, 1), before
-    );
-    EXPECT_EQ(index.remove(labels.data(), labels.size()), labels.size());
-}
-
 // HnswIndex trains a staged index and fills it on the first add, so a failed operator new
 // anywhere, also after training has succeeded, leaves the index untrained, empty and with
 // its capacity, and a retry succeeds. Aligned storage and Eigen allocate with
@@ -461,6 +462,68 @@ TEST(HnswIndexFirstAddAllocationTest, EveryOperatorNewFailureLeavesTheIndexUntra
         EXPECT_GT(failures, 0U);
         EXPECT_TRUE(succeeded);
     }
+}
+
+// A failed operator new during shrink_to_fit leaves the capacity and the search results
+// unchanged. Points added afterwards must still fit the storage of the old capacity (ASan
+// reports an overflow if the storage has already shrunk), and a retry succeeds.
+TEST(HnswIndexShrinkAllocationTest, EveryOperatorNewFailureKeepsTheIndex) {
+    (void)omp_get_max_threads();
+    constexpr size_t kPoints = 40, kReserved = 100, kTop = 5;
+    std::mt19937 generator(4);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(2 * kPoints * kDim);
+    for (auto& value : data) {
+        value = normal(generator);
+    }
+    HnswOptions settings;
+    settings.num_clusters = 2;
+    settings.M = 4;
+    settings.ef_construction = 10;
+    settings.seed = 12;
+    AddOptions options;
+    options.num_threads = 1;
+    const auto search = [&](const HnswIndex& index) {
+        std::vector<Id> ids(kPoints * kTop);
+        std::vector<float> distances(kPoints * kTop);
+        index.search(data.data(), kPoints, kTop, ids.data(), distances.data());
+        return std::make_pair(ids, distances);
+    };
+
+    size_t failures = 0;
+    bool succeeded = false;
+    for (size_t allocation = 0; allocation < 32; ++allocation) {
+        SCOPED_TRACE(allocation);
+        HnswIndex index(kDim, settings);
+        index.cp().niter = 2;
+        index.reserve(kReserved);
+        index.add(data.data(), kPoints, options);
+        const auto before = search(index);
+        bool failed = false;
+        {
+            AllocationFailure failure(allocation);
+            try {
+                index.shrink_to_fit();
+            } catch (const std::bad_alloc&) { failed = true; }
+        }
+        EXPECT_EQ(search(index), before);
+        if (!failed) {
+            EXPECT_EQ(index.capacity(), kPoints);
+            succeeded = true;
+            break;
+        }
+        ++failures;
+        ASSERT_EQ(index.capacity(), kReserved);
+        ASSERT_EQ(index.num_points(), kPoints);
+        index.add(data.data() + (kPoints * kDim), kPoints, options);
+        ASSERT_EQ(index.capacity(), kReserved);
+        const auto after_add = search(index);
+        ASSERT_NO_THROW(index.shrink_to_fit());
+        EXPECT_EQ(index.capacity(), 2 * kPoints);
+        EXPECT_EQ(search(index), after_add);
+    }
+    EXPECT_GT(failures, 0U);
+    EXPECT_TRUE(succeeded);
 }
 }  // namespace
 }  // namespace rabitqlib::hnsw

@@ -14,14 +14,15 @@
 #include <vector>
 
 #include "format2_file.hpp"
+#include "ivf.hpp"
+#include "ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/ivf/initializer.hpp"
-#include "rabitqlib/index/ivf/ivf.hpp"
 #include "rabitqlib/index/types.hpp"
 
 namespace {
 using namespace rabitqlib;
+namespace hnswlib = ivf::hnswlib;
 constexpr size_t kCount = 64, kDim = 64;
 constexpr size_t kEntryOffset = 6 * sizeof(size_t) + sizeof(int);
 constexpr size_t kMaxMOffset = kEntryOffset + sizeof(hnswlib::tableint);
@@ -64,15 +65,16 @@ struct Fixture {
             ids[i] = static_cast<PID>(i);
         }
         ivf::IVF index(
-            kCount,
             kDim,
             kCount,
             4,
             metric,
+            42,
             RotatorType::FhtKacRotator,
             ivf::InitializerType::HNSW
         );
-        index.construct(data.data(), data.data(), ids.data(), false, 1);
+        index.set_centroids(data.data(), 1);
+        index.add(data.data(), kCount, ids.data(), false, 1);
         index.save(path.c_str());
         // The routing graph is the HNSW-routing section of the format-2 index file.
         const std::string graph = rabitq_test::read_format2_section(

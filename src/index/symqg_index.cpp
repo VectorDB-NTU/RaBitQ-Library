@@ -12,14 +12,14 @@
 #include <utility>
 #include <vector>
 
-#include "cosine.hpp"
 #include "index_facade.hpp"
+#include "qg.hpp"
+#include "qg_builder.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
-#include "rabitqlib/index/symqg/qg.hpp"
-#include "rabitqlib/index/symqg/qg_builder.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
+#include "stored_metric.hpp"
 
 namespace rabitqlib {
 
@@ -35,9 +35,9 @@ SymqgIndex::SymqgIndex(size_t dim, const SymqgOptions& options)
     , max_degree_(options.max_degree)
     , ef_construction_(options.ef_construction)
     , init_(options.init) {
-    validate_metric_type(index_detail::stored_metric(options.metric));
+    validate_metric_type(index_detail::StoredMetric(options.metric).kernel());
     // Checked now; the graph is created only on add.
-    if (dim < 64 || dim > rotator_impl::FhtKacRotator::kMaxDim) {
+    if (!supported_dim(RotatorType::FhtBlockRotator, dim)) {
         throw std::invalid_argument("Unsupported dimension for FhtBlockRotator");
     }
     if (options.max_degree == 0 || options.max_degree % fastscan::kBatchSize != 0) {
@@ -89,7 +89,9 @@ void SymqgIndex::train(const float* data, size_t num_points) const {
     check_coordinates(data, num_points * dim_, dim_, "SymqgIndex train data");
 }
 
-Id SymqgIndex::add(const float* data, size_t num_points, size_t num_threads) {
+Id SymqgIndex::add(
+    const float* data, size_t num_points, std::optional<size_t> num_threads
+) {
     if (graph_ != nullptr) {
         throw std::logic_error(
             "SymqgIndex does not support incremental addition; create a new index and "
@@ -115,7 +117,7 @@ Id SymqgIndex::add(const float* data, size_t num_points, size_t num_threads) {
         *graph,
         static_cast<uint32_t>(ef_construction_.value()),
         data,
-        num_threads,
+        num_threads.value_or(0),  // not the builder default, which ignores OMP_NUM_THREADS
         init_.value(),
         seed
     );
@@ -170,7 +172,7 @@ std::optional<size_t> SymqgIndex::ef_construction() const { return ef_constructi
 
 std::optional<symqg::QGInitialization> SymqgIndex::init() const { return init_; }
 
-std::optional<uint32_t> SymqgIndex::seed() const { return seed_; }
+std::optional<uint64_t> SymqgIndex::seed() const { return seed_; }
 
 size_t SymqgIndex::num_points() const {
     return graph_ != nullptr ? graph_->num_points() : 0;

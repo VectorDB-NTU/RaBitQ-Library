@@ -144,6 +144,33 @@ APIs. Repaired-wheel jobs run the full core Python suite. Large-dimension Python
 cases check representative binding/persistence paths; C++ covers each clustering
 dimension and storage layout.
 
+## ThreadSanitizer (local)
+
+CI does not run ThreadSanitizer. To check that concurrent const searches of one
+HNSW index or SymphonyQG graph do not race, build the tests with
+`RABITQ_ENABLE_TSAN=ON` and run only the `ConcurrentSearchTest` cases:
+
+```bash
+cmake -S . -B build-tsan -G Ninja -DCMAKE_CXX_COMPILER=clang++-23 \
+  -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS_DEBUG=-O1 -g" \
+  -DRABITQ_ENABLE_TSAN=ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF \
+  -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=OFF
+cmake --build build-tsan --parallel --target rabitq_tests
+TSAN_OPTIONS=detect_deadlocks=0 ctest --no-tests=error --test-dir build-tsan \
+  -R '^ConcurrentSearchTest\.' --output-on-failure
+```
+
+These tests search from several `std::thread`s with one search thread each, so
+no OpenMP region runs; the OpenMP runtime is not instrumented, and other tests
+would report races inside it. `detect_deadlocks=0` turns off lock-order reports:
+HNSW insertion takes node mutexes in orders that TSan flags, although the
+[insertion-lock protocol](../docs/development.md#hnsw-insertion-locks) prevents
+cycles. Data races are still reported. The option supports only Clang and GCC
+and cannot be combined with `RABITQ_ENABLE_SANITIZERS` or the Python bindings.
+Concurrent `QGKMeans` assignment also shares one centroid graph between threads,
+but it always runs OpenMP regions and is not covered here; checking it would need
+an OpenMP runtime TSan understands, such as LLVM's libomp with its Archer tool.
+
 ## Python tests
 
 Use an activated [project environment](../.github/CONTRIBUTING.md#python-environment).
@@ -199,7 +226,8 @@ instrumentation and runtime link options: Eigen's public inline allocation code
 depends on the sanitizer mode and must stay consistent with the core. Pass
 `-DRABITQ_EXPECT_SANITIZERS=ON` when testing such an installation with GCC/Clang.
 
-Test source-tree consumption through `add_subdirectory` with the same consumer:
+Test source-tree consumption through `add_subdirectory` with the same consumer. Native
+tuning is off by default under `add_subdirectory`, so this native check opts in:
 
 ```text
 cmake -S tests/consumer -B build-source-consumer -DCMAKE_BUILD_TYPE=Release -DRABITQ_SOURCE_DIR="<absolute-repository-path>" -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON
@@ -208,9 +236,11 @@ ctest --no-tests=error --test-dir build-source-consumer -C Release --output-on-f
 ```
 
 CI checks both source-tree and installed native builds, portable installations,
-and an installed sanitizer build. Native tuning retains its existing default
-(`ON`) for first-party targets; disabling propagation does not make an already
-native-compiled library portable. Consumers choose their own optimization
+and an installed sanitizer build. Native tuning defaults to `ON` for first-party
+targets only when the library is the top-level project, and to `OFF` under
+`add_subdirectory` or FetchContent; `NativeOptimizationDefault` configures the top-level
+and `add_subdirectory` cases, without building, with the test build's compiler. Disabling propagation does not make
+an already native-compiled library portable. Consumers choose their own optimization
 flags, including for inline code in the public headers.
 
 ## Core-only CMake package tests
@@ -253,13 +283,33 @@ CI runs this workflow on Linux x86-64, Linux ARM64, macOS ARM64 and Windows x86-
 
 Core and FastScan consumption must also work from a full installation; the standalone
 `sample/cpp/core` and `sample/cpp/fastscan` projects test their respective targets. The original
-`tests/consumer` exercises `rabitqlib::index` and checks that HNSW-RaBitQ headers compile with
-the IVF-RaBitQ initializer header deliberately unavailable and index value types compile with
-Eigen deliberately unavailable. Numerical consumers forbid the removed `defines.hpp`.
+`tests/consumer` exercises `rabitqlib::index` and checks that the public index headers compile
+with implementation and vendored headers (including hnswlib) deliberately unavailable and index
+value types compile with Eigen deliberately unavailable. Against an installation, it also fails
+when a header that is private since 0.10 or the vendored hnswlib is installed, or the hnswlib
+license is not. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
+in the program and fails if HNSW routing calls it instead of the library's renamed copy;
+with a non-MSVC `nm`, `IndexVendoredSymbols` in the main suite also requires that
+`librabitq_index.a` has no symbol under `hnswlib`, and `CoreVendoredSymbols` that the core
+sources compiling Eigen under a private namespace reference nothing under `Eigen`. Numerical consumers forbid the removed
+`defines.hpp`.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
 index ID and nearest-neighbor helper coverage lives under `unit/rabitqlib/index/`.
 `CoreModuleBoundary` also rejects format-specific declarations/constants in core and
-numerical utilities, complementing include-path and symbol checks.
+numerical utilities, complementing include-path and symbol checks. For the templates
+that the library compiles for fixed types (`utils/space.hpp`, `utils/input_checks.hpp`,
+`detail::random_gaussian_matrix`, `core/detail/rabitq_impl.hpp`, `core/encoder.hpp`,
+`SplitSingleQuery`, `choose_rotator` and `MatrixRotator`),
+`core_consumer/template_types.cpp` compiles every accepted type and links into
+`rabitq_tests`, so each needs a definition in the library, and each
+`CoreTemplateTypeSets.<case>` test builds one rejected type and expects its `static_assert`
+message. `core_consumer/fastscan_template_types.cpp` and the
+`FastScanTemplateTypeSets.<case>` tests do the same for `Lut`, `BatchQuery`,
+`SplitBatchQuery`, `fastscan::pack_lut`, `qg_batch_estdist`, `quant::quantize_one_batch`
+and `quant::quantize_qg_batch`.
+`core_consumer/rotator_subclass.cpp` builds the same way: each
+`CoreRotatorSubclass.<case>` test derives a class from `Rotator` and constructs it, or
+derives from a library rotator, and expects the compiler to reject it.
 Frozen persistence fixture tooling
 still targets its pinned historical release and is not migrated to current targets.
 

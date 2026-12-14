@@ -32,9 +32,10 @@ Let $B$ be the total bits per dimension. Encoding produces two parts:
 1. A **sign code**: one bit per coordinate.
 2. An **extra-bit code**: the remaining $B-1$ bits when $B>1$.
 
-The internal sign encoder is in `core/detail/rabitq_impl.hpp`. Use the public
-entry points in `core/encoder.hpp` or `fastscan/encoder.hpp`; implementation
-headers are not a stable integration surface.
+The per-vector encoders of `core/encoder.hpp`, the `core/detail/rabitq_impl.hpp`
+encoders they call and the `SplitSingleQuery<float>` members other than its accessors
+are compiled in the library; the headers only declare them. Use the public entry points in `core/encoder.hpp` or
+`fastscan/encoder.hpp`; implementation headers are not a stable integration surface.
 
 Choose between two extra-code encoding paths:
 
@@ -121,6 +122,7 @@ factors. The application stores the codes and factors separately or together.
 #include <vector>
 
 #include "rabitqlib/core/encoder.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 int main() {
     size_t dim = 768;
@@ -178,6 +180,12 @@ int main() {
 }
 ```
 
+The per-vector encoders in `core/encoder.hpp` accept `float` and `double` data.
+`quantize_full_single`, `quantize_scalar`, `reconstruct_vec` and
+`reconstruct_full_vec` accept `uint8_t`, `uint16_t`, `uint32_t` and `int` codes, and
+`quantize_compact_one_bit` writes `uint8_t`, `uint16_t`, `uint32_t` or `uint64_t`
+words. Other types fail to compile with a `static_assert` that names the function.
+
 The advanced encoders check a few preconditions and throw
 `std::invalid_argument` when they fail: encoders that produce error factors
 require `dim` of at least 2 (the error factor divides by `dim - 1`),
@@ -204,10 +212,19 @@ Insert the following before `return 0` in the indexing example above.
     float g_k1xsumq = c_1 * std::accumulate(query.begin(), query.end(), 0.F);
     float g_add = rabitqlib::euclidean_sqr(query.data(), centroid.data(), dim);
 
+    // Inner product of the query with the unpacked code.
+    auto code_ip = [](const float* q, const uint32_t* c, size_t n) {
+        float ip = 0;
+        for (size_t i = 0; i < n; ++i) {
+            ip += q[i] * static_cast<float>(c[i]);
+        }
+        return ip;
+    };
+
     float estimated_distance = rabitqlib::quant::full_est_dist(
         code.data(),
         query.data(),
-        rabitqlib::excode_ipimpl::ip_fxi,
+        +code_ip,  // unary + converts the lambda to a function pointer
         dim,
         bits,
         f_add,
@@ -239,6 +256,7 @@ SymphonyQG and clustering use the two-factor `QGBatchDataMap` layout from
 
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 int main() {
     size_t dim = 768;
@@ -571,16 +589,23 @@ For larger inputs, iterate in chunks of `fastscan::kBatchSize`, as shown in
 `sample/cpp/fastscan` in the same checkout. Every batch, including a tail, needs
 full `BatchDataMap<T>` or `QGBatchDataMap<T>` storage and 32 score outputs. Read only
 its logical results. Buffers belong to the caller; encoders retain no input pointers.
-`quantize_one_batch<T, true>` uses OpenMP when enabled and otherwise runs serially.
+`quantize_one_batch<T, true>` encodes on OpenMP threads when the library was built with
+`RABITQ_USE_OPENMP` and otherwise runs serially: the parallel path follows the library's
+build setting, not the caller's compiler flags. `quantize_one_batch` and
+`quantize_qg_batch` accept `float` and `double` data, and other types fail to compile;
+`quantize_split_batch` takes `float` data only.
 Allocation exceptions propagate to the caller, including from worker threads; a
 failed encoding may leave partial output, so retry or discard that batch.
 
 `BatchQuery<T>` and QG encoding/scoring support `float` and `double`. LUT preparation
 uses the same scalar type as the query; float uses SIMD dispatch, while double
 uses generic arithmetic without narrowing to float. Byte LUTs still quantize the
-query, so double does not make estimates exact. Split batch scoring and
-`SplitSingleQuery<float>` use float32 query paths; the latter does not support
-`SplitSingleQuery<double>`.
+query, so double does not make estimates exact. `Lut<T>` and `fastscan::pack_lut<T>`
+also accept only `float` and `double`; other types fail to compile. Split batch
+scoring, `SplitBatchQuery<float>` and `SplitSingleQuery<float>` use float32 query
+paths: `SplitBatchQuery` with any type other than `float` fails to compile, as does
+constructing `SplitSingleQuery<double>`. For a double-precision LUT, use
+`Lut<double>`.
 
 A default `BatchQuery<T>` must be prepared with `reset` before scoring. Its reset
 scratch needs **`padded_dim * 4` elements of `T`**, not bytes. Reset borrows query,
@@ -595,8 +620,8 @@ keep that vector alive and unchanged. Its `set_g_add` takes the **L2 norm** of
 must use the same rotated, padded domain. The standalone FastScan example demonstrates
 both metrics with a nonzero centroid.
 
-For repeated queries, default-construct `SplitBatchQuery<T>` and use `reset`.
-LUT scratch needs `padded_dim * 4` elements of `T`; HACC also needs that many
+For repeated queries, default-construct `SplitBatchQuery<float>` and use `reset`.
+LUT scratch needs `padded_dim * 4` floats; HACC also needs that many
 `uint16_t` elements (pass `nullptr` in standard mode). Scratch is call-only and
 must not overlap other buffers. The query remains borrowed until the next successful
 reset or destruction. `ex_bits` must be in `[0, 8]`.
@@ -612,6 +637,12 @@ references. Both forms use the same numerical implementation.
 
 Scoring rejects unprepared queries, mismatched dimensions and mismatched HACC modes
 with `std::invalid_argument` before touching output. Pass `prepared.padded_dim()`
-and, for split scoring, `prepared.use_hacc()` to reuse the prepared shape. The batch
+and, for split scoring, `prepared.use_hacc()` to reuse the prepared shape, or call the
+five-argument `split_batch_estdist(batch_data, prepared, estimated_distances,
+lower_bounds, ip_x0_qr)`, which reads both from the query. `qg_batch_estdist_mask`
+checks its query the same way, scores a QG batch like `qg_batch_estdist<float>` and
+also returns a 32-bit mask with bit `i` set when estimate `i` is not greater than the
+threshold, so a NaN estimate counts as a candidate; mask off the lanes past a partial
+batch yourself. The batch
 buffer must still contain codes encoded for that shape: raw buffers carry no metadata
 or capacity, so the caller must allocate them using the corresponding data map.

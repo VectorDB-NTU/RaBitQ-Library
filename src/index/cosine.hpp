@@ -5,16 +5,11 @@
 #include <cstddef>
 #include <vector>
 
+#include "parallel_for.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/utils/tools.hpp"
 
 namespace rabitqlib::index_detail {
-
-// The cosine metric stores inner-product codes of unit vectors, so 1 - dot is 1 - cos.
-inline MetricType stored_metric(MetricType metric_type) {
-    return metric_type == METRIC_COSINE ? METRIC_IP : metric_type;
-}
 
 // Scale a vector to unit L2 norm. Callers check coordinates first, so the squared norm
 // cannot overflow. A zero vector stays zero: its cosine distance to every vector is 1,

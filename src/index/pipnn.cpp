@@ -1,4 +1,4 @@
-#include "rabitqlib/index/symqg/detail/pipnn.hpp"
+#include "pipnn.hpp"
 
 #include <omp.h>
 
@@ -15,16 +15,16 @@
 #include <utility>
 #include <vector>
 
+#include "../simd/matrix_dispatch.hpp"
+#include "parallel_exception.hpp"
+#include "parallel_for.hpp"
 #include "pipnn_internal.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/parallel_exception.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
 
 namespace rabitqlib::symqg::detail {
 
@@ -576,20 +576,21 @@ InitialGraph build_initial_graph(
                     );
                     selected.clear();
                     for (const auto& candidate : candidates) {
+                        // Prune by squared Euclidean distance under every metric: dividing
+                        // a negative inner-product distance by kAlpha would raise the
+                        // threshold and occlude too many candidates.
+                        const float candidate_distance =
+                            metric_type == METRIC_L2
+                                ? candidate.distance
+                                : euclidean_sqr<float>(
+                                      data + i * dim, data + candidate.id * dim, dim
+                                  );
                         bool occluded = false;
                         for (PID accepted : selected) {
-                            const float distance = metric_type == METRIC_L2
-                                                       ? euclidean_sqr<float>(
-                                                             data + accepted * dim,
-                                                             data + candidate.id * dim,
-                                                             dim
-                                                         )
-                                                       : dot_product_dis<float>(
-                                                             data + accepted * dim,
-                                                             data + candidate.id * dim,
-                                                             dim
-                                                         ) - 1.0F;
-                            if (distance <= candidate.distance / kAlpha) {
+                            const float distance = euclidean_sqr<float>(
+                                data + accepted * dim, data + candidate.id * dim, dim
+                            );
+                            if (distance <= candidate_distance / kAlpha) {
                                 occluded = true;
                                 break;
                             }

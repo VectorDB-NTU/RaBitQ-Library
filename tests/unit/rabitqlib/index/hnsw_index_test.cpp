@@ -19,9 +19,9 @@
 #include <utility>
 #include <vector>
 
+#include "hnsw.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/metric.hpp"
-#include "rabitqlib/index/hnsw/hnsw.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "temp_file.hpp"
 
@@ -205,6 +205,31 @@ TEST(HnswIndexTest, FirstAddTrainsLikeTrainThenAdd) {
     EXPECT_EQ(implicit.num_stored_points(), kNumPoints + 5);
 }
 
+TEST(HnswIndexTest, FirstAddKeepsNonDefaultSettings) {
+    const auto data = gaussian(kNumPoints, 17);
+    HnswOptions settings = options(18);
+    settings.metric = METRIC_IP;
+    settings.nbits = 4;
+    settings.M = 8;
+    settings.ef_construction = 50;
+    HnswIndex implicit(kDim, settings);
+    HnswIndex explicit_train(kDim, settings);
+
+    implicit.add(data.data(), kNumPoints, single_thread());
+    explicit_train.train(data.data(), kNumPoints, 1);
+    explicit_train.add(data.data(), kNumPoints, single_thread());
+
+    EXPECT_EQ(implicit.metric(), METRIC_IP);
+    EXPECT_EQ(implicit.nbits(), 4U);
+    EXPECT_EQ(implicit.M(), 8U);
+    EXPECT_EQ(implicit.ef_construction(), 50U);
+    EXPECT_EQ(implicit.seed(), std::optional<uint64_t>(18));
+    EXPECT_EQ(
+        saved_bytes(implicit, "hnsw_index_settings_implicit.index"),
+        saved_bytes(explicit_train, "hnsw_index_settings_explicit.index")
+    );
+}
+
 TEST(HnswIndexTest, FirstAddRejectsNullDataAndAppliesFastQuantization) {
     const auto data = gaussian(kNumPoints, 16);
     HnswIndex untrained(kDim, options(8));
@@ -298,6 +323,88 @@ TEST(HnswIndexTest, CapacityGrowsByAtLeastDoublingAndReserveOnlyGrows) {
     EXPECT_EQ(index.num_points(), kStored);
 }
 
+TEST(HnswIndexTest, ShrinkToFitReducesTheCapacityToTheStoredPoints) {
+    const auto data = gaussian(kNumPoints, 16);
+    HnswIndex index(kDim, options(2));
+    index.shrink_to_fit();  // a new index has room for one point
+    EXPECT_EQ(index.capacity(), 1U);
+    index.add(data.data(), 100, single_thread());
+    // The first add fits the capacity to the points, so shrinking changes nothing.
+    EXPECT_EQ(index.capacity(), 100U);
+    index.shrink_to_fit();
+    EXPECT_EQ(index.capacity(), 100U);
+
+    index.reserve(300);
+    const Id removed[] = {7};
+    index.remove(removed, 1);
+    const auto expected = search(index, data.data(), 3, 10);
+    index.shrink_to_fit();
+    EXPECT_EQ(index.capacity(), 100U);  // the removed point keeps its slot
+    EXPECT_EQ(index.num_points(), 99U);
+    const auto actual = search(index, data.data(), 3, 10);
+    EXPECT_EQ(actual.ids, expected.ids);
+    EXPECT_EQ(actual.distances, expected.distances);
+
+    // The next add that needs room doubles the capacity again.
+    index.add(data.data() + (100 * kDim), 10, single_thread());
+    EXPECT_EQ(index.capacity(), 200U);
+
+    // The shrunk capacity is saved.
+    index.shrink_to_fit();
+    EXPECT_EQ(index.capacity(), 110U);
+    const rabitq_test::TempFile file("hnsw_index_shrunk.index");
+    index.save(file.path().c_str());
+    HnswIndex loaded = HnswIndex::load(file.path().c_str());
+    EXPECT_EQ(loaded.capacity(), 110U);
+    EXPECT_EQ(
+        search(loaded, data.data(), 3, 10).ids, search(index, data.data(), 3, 10).ids
+    );
+    loaded.shrink_to_fit();
+    EXPECT_EQ(loaded.capacity(), 110U);
+}
+
+TEST(HnswIndexTest, ClusterIdOfReturnsTheClusterOfEachId) {
+    const auto data = gaussian(kNumPoints, 17);
+    std::vector<PID> cluster_ids(kNumPoints);
+    std::mt19937 rng(5);
+    for (auto& cluster_id : cluster_ids) {
+        cluster_id = static_cast<PID>(rng() % kNumClusters);
+    }
+    // With several threads the first add, which links into an empty graph, can give
+    // points slots out of order; the second links quantized points as one block.
+    for (const size_t num_threads : {size_t{1}, size_t{4}}) {
+        SCOPED_TRACE(num_threads);
+        HnswIndex index(kDim, options(8));
+        index.set_centroids(data.data());
+        AddOptions add_options;
+        add_options.num_threads = num_threads;
+        add_options.cluster_ids = cluster_ids.data();
+        index.add(data.data(), kNumPoints / 2, add_options);
+        add_options.cluster_ids = cluster_ids.data() + (kNumPoints / 2);
+        index.add(data.data() + (kNumPoints / 2 * kDim), kNumPoints / 2, add_options);
+        const Id removed[] = {3, 250};
+        index.remove(removed, 2);  // removed points keep their cluster
+        const auto expect_clusters = [&](const HnswIndex& checked) {
+            for (size_t i = 0; i < kNumPoints; ++i) {
+                ASSERT_EQ(checked.cluster_id_of(static_cast<Id>(i)), cluster_ids[i]) << i;
+            }
+        };
+        expect_clusters(index);
+
+        const rabitq_test::TempFile file("hnsw_index_clusters.index");
+        index.save(file.path().c_str());
+        expect_clusters(HnswIndex::load(file.path().c_str()));
+
+        const std::string message = "id must be in [0, num_stored_points)";
+        // (2^32 + 1) would return the cluster of point 1 if it were narrowed first.
+        for (const Id bad : {kNoId, static_cast<Id>(kNumPoints), (Id{1} << 32) + 1}) {
+            expect_error<std::invalid_argument>(
+                [&] { static_cast<void>(index.cluster_id_of(bad)); }, message
+            );
+        }
+    }
+}
+
 TEST(HnswIndexTest, OperationsBeforeTrainingThrowLogicError) {
     const auto data = gaussian(kNumPoints, 5);
     HnswIndex index(kDim, options(1));
@@ -321,11 +428,16 @@ TEST(HnswIndexTest, OperationsBeforeTrainingThrowLogicError) {
     );
     expect_error<std::logic_error>([&] { index.remove(remove_ids, 1); }, message("remove"));
     expect_error<std::logic_error>(
+        [&] { static_cast<void>(index.cluster_id_of(0)); }, message("cluster_id_of")
+    );
+    expect_error<std::logic_error>(
         [&] { index.save(file.path().c_str()); }, message("save")
     );
     EXPECT_FALSE(std::filesystem::exists(file.path()));
     index.reserve(50);  // allowed before training
     EXPECT_EQ(index.capacity(), 50U);
+    index.shrink_to_fit();  // so is shrinking, to one point for an empty index
+    EXPECT_EQ(index.capacity(), 1U);
     EXPECT_FALSE(index.is_trained());
 
     index.train(data.data(), kNumPoints, 1);
@@ -505,6 +617,26 @@ TEST(HnswIndexTest, SaveAndLoadKeepSettingsSeedAndResults) {
     EXPECT_EQ(actual.distances, expected.distances);
 }
 
+// With one thread, a loaded index continues exactly as the original does.
+TEST(HnswIndexTest, SerialAddAfterLoadMatchesAddWithoutSaving) {
+    constexpr size_t kFirst = 300;
+    const auto data = gaussian(kNumPoints, 15);
+    const auto* second = data.data() + (kFirst * kDim);
+    HnswIndex index(kDim, options(23));
+    index.reserve(kNumPoints);
+    index.add(data.data(), kFirst, single_thread());
+    const rabitq_test::TempFile middle("hnsw_index_serial_middle.index");
+    index.save(middle.path().c_str());
+    index.add(second, kNumPoints - kFirst, single_thread());
+
+    HnswIndex loaded = HnswIndex::load(middle.path().c_str());
+    loaded.add(second, kNumPoints - kFirst, single_thread());
+    EXPECT_TRUE(
+        saved_bytes(loaded, "hnsw_index_serial_loaded.index") ==
+        saved_bytes(index, "hnsw_index_serial_original.index")
+    );
+}
+
 TEST(HnswIndexTest, LoadsAnUntrainedFileSavedBy07) {
     // The C++ API of releases before 0.8 could save an index before training it. The
     // file has no centroids and no seed, so the first add cannot train it.
@@ -540,6 +672,9 @@ TEST(HnswIndexTest, LoadsAnUntrainedFileSavedBy07) {
         [&] { index.search(data.data(), 1, 1, ids, nullptr); }, message("search")
     );
     expect_error<std::logic_error>([&] { index.remove(remove_ids, 1); }, message("remove"));
+    expect_error<std::logic_error>(
+        [&] { static_cast<void>(index.cluster_id_of(0)); }, message("cluster_id_of")
+    );
     const rabitq_test::TempFile file("hnsw_index_untrained_07.index");
     expect_error<std::logic_error>(
         [&] { index.save(file.path().c_str()); }, message("save")
@@ -563,6 +698,12 @@ TEST(HnswIndexTest, LoadsAnUntrainedFileSavedBy07) {
     other.set_centroids(data.data());  // the first 16 points
     EXPECT_EQ(other.add(data.data(), kNumPoints, single_thread()), 0);
     EXPECT_EQ(other.num_points(), kNumPoints);
+
+    // Its saved capacity of 130 points shrinks to one before training.
+    HnswIndex empty = HnswIndex::load(path.string().c_str());
+    empty.shrink_to_fit();
+    EXPECT_EQ(empty.capacity(), 1U);
+    EXPECT_FALSE(empty.is_trained());
 }
 
 TEST(HnswIndexTest, LoadsFilesWithoutASeedAndWithA64BitSeed) {

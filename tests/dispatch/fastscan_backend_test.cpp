@@ -7,10 +7,10 @@
 #include <cstdint>
 #include <vector>
 
+#include "estimator_backends.hpp"
+#include "fastscan_simd.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
-#include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
-#include "rabitqlib/fastscan/detail/simd.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"

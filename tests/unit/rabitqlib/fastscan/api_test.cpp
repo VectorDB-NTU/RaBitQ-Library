@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -14,6 +15,7 @@
 #include "rabitqlib/core/estimator.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/fastscan/data_layout.hpp"
+#include "rabitqlib/fastscan/detail/estimator_dispatch.hpp"
 #include "rabitqlib/fastscan/detail/lut.hpp"
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
@@ -262,6 +264,180 @@ TEST(FastScanApiTest, SplitQueryResetMatchesFreshPreparationAndScoring) {
     }
 }
 
+// The typed overload reads the dimension and mode from the query; it must score exactly
+// as the explicit form given those values, including after a reset changes the mode.
+TEST(FastScanApiTest, TypedSplitScoringMatchesExplicitForm) {
+    constexpr size_t kDim = 96;
+    std::vector<float> data(32 * kDim), centroid(kDim), values(kDim);
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] = std::sin(static_cast<float>(i) * 0.37F);
+    }
+    for (size_t i = 0; i < kDim; ++i) {
+        centroid[i] = 0.2F * std::cos(static_cast<float>(i) * 0.11F);
+        values[i] = std::cos(static_cast<float>(i) * 0.29F);
+    }
+    std::array<float, kDim * 4> scratch{};
+    std::array<uint16_t, kDim * 4> hacc_scratch{};
+    SplitBatchQuery<float> reused;
+    for (auto metric : {METRIC_L2, METRIC_IP}) {
+        for (size_t count : {17U, 32U}) {
+            std::vector<char> batch(BatchDataMap<float>::data_bytes(kDim));
+            std::vector<char> extra(32 * ExDataMap<float>::data_bytes(kDim, 2));
+            quant::quantize_split_batch(
+                data.data(),
+                centroid.data(),
+                count,
+                kDim,
+                2,
+                batch.data(),
+                extra.data(),
+                metric
+            );
+            // HACC, standard, then HACC again on one reused query.
+            for (bool hacc : {true, false, true}) {
+                SCOPED_TRACE(::testing::Message() << metric << count << hacc);
+                reused.reset(
+                    values.data(),
+                    kDim,
+                    2,
+                    scratch.data(),
+                    hacc ? hacc_scratch.data() : nullptr,
+                    metric,
+                    hacc
+                );
+                reused.set_g_add(1.5F, 0.25F);
+                ASSERT_EQ(reused.use_hacc(), hacc);
+                std::array<float, 32> typed_dist, typed_low, typed_ip;
+                std::array<float, 32> dist, low, ip;
+                typed_dist.fill(123);
+                typed_low.fill(123);
+                typed_ip.fill(123);
+                split_batch_estdist(
+                    batch.data(),
+                    reused,
+                    typed_dist.data(),
+                    typed_low.data(),
+                    typed_ip.data()
+                );
+                split_batch_estdist(
+                    batch.data(), reused, kDim, dist.data(), low.data(), ip.data(), hacc
+                );
+                EXPECT_EQ(std::memcmp(typed_dist.data(), dist.data(), sizeof(dist)), 0);
+                EXPECT_EQ(std::memcmp(typed_low.data(), low.data(), sizeof(low)), 0);
+                EXPECT_EQ(std::memcmp(typed_ip.data(), ip.data(), sizeof(ip)), 0);
+                EXPECT_NE(typed_dist[0], 123);
+            }
+        }
+    }
+}
+
+TEST(FastScanApiTest, TypedSplitScoringRejectsUnpreparedQueryBeforeWriting) {
+    constexpr size_t kDim = 64;
+    std::array<float, kDim> values{};
+    values.fill(1);
+    std::vector<char> batch(BatchDataMap<float>::data_bytes(kDim));
+    std::array<float, 32> distance, lower, ip;
+    distance.fill(123);
+    lower.fill(123);
+    ip.fill(123);
+    SplitBatchQuery<float> empty;
+    SplitBatchQuery<float> prepared(values.data(), kDim, 0);
+    auto moved = std::move(prepared);
+    for (const auto* query : {&empty, &prepared}) {
+        expect_invalid(
+            [&] {
+                split_batch_estdist(
+                    batch.data(), *query, distance.data(), lower.data(), ip.data()
+                );
+            },
+            "FastScan scoring requires a prepared query with matching dimension"
+        );
+    }
+    for (size_t i = 0; i < distance.size(); ++i) {
+        EXPECT_EQ(distance[i], 123);
+        EXPECT_EQ(lower[i], 123);
+        EXPECT_EQ(ip[i], 123);
+    }
+    EXPECT_NO_THROW(
+        split_batch_estdist(batch.data(), moved, distance.data(), lower.data(), ip.data())
+    );
+}
+
+// The checked mask entry scores like qg_batch_estdist<float> and the unchecked kernel,
+// with a lane bit for every estimate that is not greater than the threshold.
+TEST(FastScanApiTest, CheckedQgMaskMatchesKernelAndScoring) {
+    constexpr size_t kDim = 64;
+    std::vector<float> data(32 * kDim), values(kDim);
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] = std::sin(static_cast<float>(i) * 0.41F);
+    }
+    for (size_t i = 0; i < kDim; ++i) {
+        values[i] = std::cos(static_cast<float>(i) * 0.23F);
+    }
+    for (auto metric : {METRIC_L2, METRIC_IP}) {
+        BatchQuery<float> query(values.data(), kDim, metric);
+        query.set_g_add(2);
+        for (size_t count : {17U, 32U}) {
+            std::vector<char> batch(QGBatchDataMap<float>::data_bytes(kDim));
+            quant::quantize_qg_batch(data.data(), count, kDim, batch.data(), metric);
+            std::array<float, 32> scored;
+            qg_batch_estdist(batch.data(), query, kDim, scored.data());
+            std::array<float, 32> sorted = scored;
+            std::sort(sorted.begin(), sorted.end());
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+            const float inf = std::numeric_limits<float>::infinity();
+            for (float threshold : {sorted[15], sorted[0], -inf, inf, nan}) {
+                SCOPED_TRACE(::testing::Message() << metric << count << threshold);
+                std::array<float, 32> checked, kernel;
+                checked.fill(123);
+                const uint32_t mask = qg_batch_estdist_mask(
+                    batch.data(), query, kDim, checked.data(), threshold
+                );
+                EXPECT_EQ(
+                    mask,
+                    simd::qg_batch_estdist_mask(
+                        batch.data(), query, kDim, kernel.data(), threshold
+                    )
+                );
+                EXPECT_EQ(std::memcmp(checked.data(), kernel.data(), sizeof(kernel)), 0);
+                EXPECT_EQ(std::memcmp(checked.data(), scored.data(), sizeof(scored)), 0);
+                uint32_t expected = 0;
+                for (size_t lane = 0; lane < scored.size(); ++lane) {
+                    expected |= static_cast<uint32_t>(!(scored[lane] > threshold)) << lane;
+                }
+                EXPECT_EQ(mask, expected);
+            }
+        }
+    }
+}
+
+TEST(FastScanApiTest, CheckedQgMaskRejectsUnpreparedAndMismatchedQueries) {
+    constexpr size_t kDim = 64;
+    std::array<float, kDim> values{};
+    values.fill(1);
+    std::vector<char> batch(QGBatchDataMap<float>::data_bytes(kDim));
+    std::array<float, 32> distance;
+    distance.fill(123);
+    constexpr auto* kShapeError =
+        "FastScan scoring requires a prepared query with matching dimension";
+    BatchQuery<float> empty;
+    expect_invalid(
+        [&] { qg_batch_estdist_mask(batch.data(), empty, kDim, distance.data(), 0); },
+        kShapeError
+    );
+    BatchQuery<float> query(values.data(), kDim);
+    for (size_t dim : {0U, 32U, 128U}) {
+        expect_invalid(
+            [&] { qg_batch_estdist_mask(batch.data(), query, dim, distance.data(), 0); },
+            kShapeError
+        );
+    }
+    for (float value : distance) {
+        EXPECT_EQ(value, 123);
+    }
+    EXPECT_NO_THROW(qg_batch_estdist_mask(batch.data(), query, kDim, distance.data(), 0));
+}
+
 TEST(FastScanApiTest, SplitQueryInitializationValidatesParametersConsistently) {
     std::array<float, 64> values{};
     values.fill(0.5F);
@@ -442,30 +618,55 @@ TEST(FastScanApiTest, SingleBatchEncodersRejectOverflowAndPreserveEmptyOutput) {
     }
 }
 
-TEST(FastScanApiTest, PublicSerialAndParallelEncodingMatchIncludingTails) {
+// The serial and parallel batch encoders are separate compiled entry points; they must
+// write the same bytes, with or without OpenMP, for a given and an implicit zero centroid.
+template <typename T>
+void check_serial_and_parallel_batches() {
     constexpr size_t kDim = 96;
-    std::array<float, 32 * kDim> data{};
-    std::array<float, kDim> centroid{};
+    std::vector<T> data(32 * kDim);
+    std::vector<T> zero(kDim);
+    std::vector<T> centroid(kDim);
     for (size_t i = 0; i < data.size(); ++i) {
-        data[i] = std::sin(static_cast<float>(i));
+        data[i] = std::sin(static_cast<T>(i));
+    }
+    for (size_t i = 0; i < kDim; ++i) {
+        centroid[i] = std::cos(static_cast<T>(i)) / 8;
     }
     for (auto metric : {METRIC_L2, METRIC_IP}) {
         for (size_t count : {1U, 17U, 32U}) {
-            std::vector<char> serial(BatchDataMap<float>::data_bytes(kDim));
-            auto parallel = serial, implicit_centroid = serial;
-            quant::quantize_one_batch<float, false>(
+            std::vector<char> serial(BatchDataMap<T>::data_bytes(kDim), 0x5A);
+            auto parallel = serial, serial_zero = serial, parallel_zero = serial;
+            auto serial_implicit = serial, parallel_implicit = serial;
+            quant::quantize_one_batch<T, false>(
                 data.data(), centroid.data(), count, kDim, serial.data(), metric
             );
-            quant::quantize_one_batch<float, true>(
+            quant::quantize_one_batch<T, true>(
                 data.data(), centroid.data(), count, kDim, parallel.data(), metric
             );
-            quant::quantize_one_batch<float, true>(
-                data.data(), count, kDim, implicit_centroid.data(), metric
+            quant::quantize_one_batch<T, false>(
+                data.data(), zero.data(), count, kDim, serial_zero.data(), metric
+            );
+            quant::quantize_one_batch<T, true>(
+                data.data(), zero.data(), count, kDim, parallel_zero.data(), metric
+            );
+            quant::quantize_one_batch<T, false>(
+                data.data(), count, kDim, serial_implicit.data(), metric
+            );
+            quant::quantize_one_batch<T, true>(
+                data.data(), count, kDim, parallel_implicit.data(), metric
             );
             EXPECT_EQ(serial, parallel);
-            EXPECT_EQ(serial, implicit_centroid);
+            EXPECT_NE(serial, serial_zero);
+            EXPECT_EQ(serial_zero, parallel_zero);
+            EXPECT_EQ(serial_zero, serial_implicit);
+            EXPECT_EQ(serial_zero, parallel_implicit);
         }
     }
+}
+
+TEST(FastScanApiTest, PublicSerialAndParallelEncodingMatchIncludingTails) {
+    check_serial_and_parallel_batches<float>();
+    check_serial_and_parallel_batches<double>();
 }
 
 TEST(FastScanApiTest, DoubleEncodingQueryAndScoringWithNonzeroCentroid) {
@@ -498,26 +699,20 @@ TEST(FastScanApiTest, DoubleEncodingQueryAndScoringWithNonzeroCentroid) {
             reset.set_g_add(correction);
             reset.reset(values.data(), dim, scratch.data(), metric);
             EXPECT_EQ(reset.g_add(), 0);
-            for (bool hacc : {false, true}) {
-                SplitBatchQuery<double> split(values.data(), dim, 3, metric, hacc);
-                EXPECT_EQ(split.padded_dim(), dim);
-                EXPECT_EQ(split.use_hacc(), hacc);
-                EXPECT_DOUBLE_EQ(split.delta(), 4.0 / (hacc ? 65535 : 255));
-                Lut<double> reused;
-                std::vector<uint16_t> hacc_scratch(dim * 4);
-                reused.reset(values.data(), dim, scratch.data(), hacc_scratch.data(), hacc);
-                const size_t bytes = dim * 4 * (hacc ? 2 : 1);
-                EXPECT_TRUE(std::equal(split.lut(), split.lut() + bytes, reused.lut()));
-                SplitBatchQuery<double> reset_split;
-                reset_split.reset(
-                    values.data(), dim, 3, scratch.data(), hacc_scratch.data(), metric, hacc
-                );
-                EXPECT_EQ(reset_split.delta(), split.delta());
-                EXPECT_EQ(reset_split.g_kbxsumq(), split.g_kbxsumq());
-                EXPECT_TRUE(
-                    std::equal(split.lut(), split.lut() + bytes, reset_split.lut())
-                );
-            }
+        }
+        for (bool hacc : {false, true}) {
+            const Lut<double> built(values.data(), dim, hacc);
+            EXPECT_EQ(built.padded_dim(), dim);
+            EXPECT_EQ(built.use_hacc(), hacc);
+            EXPECT_DOUBLE_EQ(built.delta(), 4.0 / (hacc ? 65535 : 255));
+            Lut<double> reused;
+            std::vector<uint16_t> hacc_scratch(dim * 4);
+            std::vector<double> scratch(dim * 4);
+            reused.reset(values.data(), dim, scratch.data(), hacc_scratch.data(), hacc);
+            const size_t bytes = dim * 4 * (hacc ? 2 : 1);
+            EXPECT_EQ(reused.delta(), built.delta());
+            EXPECT_EQ(reused.sum_vl(), built.sum_vl());
+            EXPECT_TRUE(std::equal(built.lut(), built.lut() + bytes, reused.lut()));
         }
     }
 }

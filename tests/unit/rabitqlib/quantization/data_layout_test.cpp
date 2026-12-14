@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <type_traits>
 
+#include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/encoder.hpp"
 
 namespace rabitqlib {
@@ -26,6 +27,22 @@ TEST(DataLayoutTest, ExtraCodeSizeRejectsOverflow) {
     EXPECT_EQ(ExDataMap<float>::data_bytes(max_size, 0), 0);
     EXPECT_THROW(ExDataMap<float>::data_bytes(max_size / 8 + 1, 8), std::length_error);
     EXPECT_EQ(ExDataMap<float>::data_bytes(max_size / 8, 8), max_size / 8 + 8);
+}
+
+TEST(DataLayoutTest, BaseCodeSizeRejectsOverflow) {
+    const size_t max_size = std::numeric_limits<size_t>::max();
+    for (size_t bits : {3U, 8U}) {
+        try {
+            (void)BaseDataMap<float>::data_bytes(max_size / bits + 1, bits);
+            ADD_FAILURE() << "Expected std::length_error";
+        } catch (const std::length_error& error) {
+            EXPECT_STREQ(error.what(), "BaseDataMap storage size exceeds size_t");
+        }
+    }
+    EXPECT_EQ(BaseDataMap<float>::data_bytes(max_size / 8, 8), max_size / 8 + 12);
+    EXPECT_EQ(BaseDataMap<double>::data_bytes(max_size / 3, 3), max_size / 3 * 3 / 8 + 24);
+    EXPECT_EQ(BaseDataMap<float>::data_bytes(max_size, 1), max_size / 8 + 12);
+    EXPECT_EQ(BaseDataMap<float>::data_bytes(64, 0), 12);
 }
 
 TEST(DataLayoutTest, SingleCodeFactorsKeepPackedOffsetsOnUnalignedStorage) {
@@ -126,6 +143,48 @@ TEST(DataLayoutTest, UnalignedSingleCodePreservesUint64PackedRepresentation) {
     EXPECT_FLOAT_EQ(stored.f_add(), expected_add);
     EXPECT_FLOAT_EQ(stored.f_rescale(), expected_rescale);
     EXPECT_FLOAT_EQ(stored.f_error(), expected_error);
+}
+
+// Each code word type packs the same bytes as one_bit_compact_code_to_bytes with that
+// word; quantize_compact_one_bit rejects other code pointers at compile time.
+TEST(DataLayoutTest, CompactOneBitCodesDependOnlyOnTheWordSize) {
+    static constexpr size_t kDim = 128;  // static: generic lambdas use it without capture
+    std::array<float, kDim> data{};
+    std::array<float, kDim> centroid{};
+    for (size_t i = 0; i < kDim; ++i) {
+        data[i] = static_cast<float>((i * 37) % 23) - 11.0F;
+        centroid[i] = static_cast<float>(i % 5) * 0.25F;
+    }
+    const auto encode = [&](auto word) {
+        using Word = decltype(word);
+        std::array<Word, kDim / 8 / sizeof(Word)> code{};
+        float add = 0;
+        float rescale = 0;
+        float error = 0;
+        quant::quantize_compact_one_bit(
+            data.data(), centroid.data(), kDim, code.data(), add, rescale, error
+        );
+        std::array<uint8_t, kDim / 8> bytes{};
+        std::memcpy(bytes.data(), code.data(), bytes.size());
+        return bytes;
+    };
+    const auto reference = [&](auto word) {
+        using Word = decltype(word);
+        std::array<uint8_t, kDim / 8> bytes{};
+        float add = 0;
+        float rescale = 0;
+        float error = 0;
+        quant::rabitq_impl::one_bit::one_bit_compact_code_to_bytes<float, Word>(
+            data.data(), centroid.data(), kDim, bytes.data(), add, rescale, error
+        );
+        return bytes;
+    };
+    EXPECT_EQ(encode(uint8_t{}), reference(uint8_t{}));
+    EXPECT_EQ(encode(uint16_t{}), reference(uint16_t{}));
+    EXPECT_EQ(encode(uint32_t{}), reference(uint32_t{}));
+    EXPECT_EQ(encode(uint64_t{}), reference(uint64_t{}));
+    // Word size changes the layout, so the comparisons above are not vacuous.
+    EXPECT_NE(encode(uint8_t{}), encode(uint64_t{}));
 }
 
 }  // namespace

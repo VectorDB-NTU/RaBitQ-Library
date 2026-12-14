@@ -113,7 +113,7 @@ TEST(IvfIndexFirstAddAllocationTest, EveryOperatorNewFailureLeavesTheIndexUntrai
         ++failures;
         ASSERT_FALSE(index.is_trained());
         ASSERT_EQ(index.num_stored_points(), 0U);
-        ASSERT_EQ(index.seed(), std::optional<uint32_t>(11));
+        ASSERT_EQ(index.seed(), std::optional<uint64_t>(11));
         ASSERT_EQ(index.add(data.data(), kNumPoints, options), 0);
         ASSERT_EQ(index.num_points(), kNumPoints);
     }

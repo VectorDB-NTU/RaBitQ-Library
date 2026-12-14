@@ -5,7 +5,7 @@
 #include <limits>
 #include <stdexcept>
 
-#include "rabitqlib/fastscan/detail/simd.hpp"
+#include "fastscan_simd.hpp"
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/pack_codes.hpp"
 

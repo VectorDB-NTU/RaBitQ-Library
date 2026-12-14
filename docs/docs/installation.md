@@ -1,6 +1,6 @@
 # Installation
 
-Platform requirements and source installation for RaBitQ Library **0.9.0**.
+Platform requirements and source installation for RaBitQ Library **0.10.0**.
 For the first Python example, see [Quick Start](quick_start.md).
 
 ## Requirements
@@ -40,12 +40,13 @@ build can use scalar kernels without the FastScan CPU baseline.
 ## Python wheels
 
 ```bash
-python -m pip install "rabitqlib>=0.9.0"
+python -m pip install "rabitqlib>=0.10.0"
 ```
 
-To upgrade from 0.8, see the [migration guide](python_migration.md#from-08-to-09) and the
-[0.9.0 release notes](releases/0.9.0.md). For changes from 0.6.0, see the
-[0.7.0 upgrade notes](releases/0.7.0.md).
+To upgrade from 0.9, see the [migration guide](python_migration.md#from-09-to-010) and the
+[0.10.0 release notes](releases/0.10.0.md). C++ programs: see
+[From 0.9 to 0.10](modular_migration.md#from-09-to-010) (install into an empty prefix and
+rebuild). For changes from 0.6.0, see the [0.7.0 upgrade notes](releases/0.7.0.md).
 
 Wheels target the platforms above and require no compiler or CMake.
 Every wheel bundles its OpenMP runtime (GNU OpenMP on Linux, LLVM OpenMP on
@@ -63,11 +64,11 @@ importing those classes. Array shapes and parameter ranges are still checked at 
 
 ## Get the source
 
-For Python source builds or C++ use, obtain the 0.9.0 checkout once. With Git
+For Python source builds or C++ use, obtain the 0.10.0 checkout once. With Git
 installed, run:
 
 ```bash
-git clone --branch v0.9.0 --depth 1 https://github.com/VectorDB-NTU/RaBitQ-Library.git
+git clone --branch v0.10.0 --depth 1 https://github.com/VectorDB-NTU/RaBitQ-Library.git
 cd RaBitQ-Library
 ```
 
@@ -94,5 +95,6 @@ python -m pip install . -Ccmake.define.OpenMP_ROOT="$(brew --prefix libomp)"
 ```
 
 On Windows, install the build tools listed above, then run `python -m pip install .`
-from the repository root. For a portable source build on any supported platform,
-also pass `-Ccmake.define.RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`.
+from the repository root. A source build tunes for the build machine by default. Package
+and distribution builds, and any other build that must run on other CPUs, must also pass
+`-Ccmake.define.RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`.

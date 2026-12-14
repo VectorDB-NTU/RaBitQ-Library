@@ -1,4 +1,4 @@
-# Migrating Python code to 0.9
+# Python migration guide
 
 Since 0.8, `IvfIndex`, `HnswIndex` and `SymqgIndex` follow a `train` → `add` →
 `search` workflow, as Faiss indexes do; since 0.8.2 the first `add` trains, so
@@ -11,7 +11,9 @@ site. **0.9 removes those forms**: a removed call raises `TypeError`, and a remo
 attribute `AttributeError`.
 
 If your code already uses the 0.8 forms, go to
-[From 0.8 to 0.9](#from-08-to-09): 0.9 renames some of them. 0.8.5 accepts both
+[From 0.8 to 0.9](#from-08-to-09): 0.9 renames some of them. Code that runs on 0.9
+runs on 0.10, with one exception that
+[From 0.9 to 0.10](#from-09-to-010) describes with the other changes. 0.8.5 accepts both
 spellings, so you can make every change on 0.8.5, with its warnings as a guide,
 before upgrading.
 
@@ -47,18 +49,19 @@ work if you want to run k-means yourself.
 
 ### Behavior changes
 
-- **Thread defaults.** `train` and `add` now default to every available CPU
-  (`num_threads=None`, the same as `0`), capped by `OMP_NUM_THREADS` since 0.8.1; 0.7 `build` and
-  `add` defaulted to one thread. Since 0.8.5, IVF-RaBitQ `set_centroids` follows
+- **Thread defaults.** `train` and `add` now default to every available CPU,
+  capped by `OMP_NUM_THREADS` since 0.8.1; 0.7 `build` and `add` defaulted to one thread.
+  With `num_threads=None`, `add` uses `0`, every available CPU, and training, in `train`
+  or in a first `add`, uses `cp.num_threads`, which is also 0 unless you change it. Since 0.8.5, IVF-RaBitQ `set_centroids` follows
   the same default and takes `num_threads`; before, it always used every CPU and
   ignored `OMP_NUM_THREADS`. This applies to every `add` call that does not
   pass `num_threads`, including 0.7 code such as `index.add(x)`, without a
   warning. `search` still defaults to one thread.
 - **HNSW-RaBitQ builds are not reproducible by default.** With more than one
   thread, `add` links points in a nondeterministic order. Pass `num_threads=1`
-  to `add`, and since 0.9 a `seed`, for the same graph on every run. With one thread and the same seed,
-  `set_centroids` followed by `add` produces exactly the index that 0.7 `build`
-  produced from the same centroids and cluster IDs.
+  to `add`, and since 0.9 a `seed`, for the same graph on every run. The same seed
+  no longer reproduces the graph of 0.7 `build`: 0.10 changed the rotation and how
+  each point's level is chosen.
 - **IVF-RaBitQ HNSW routing builds are not reproducible by default.** 0.7 `build`
   built the routing graph with its own thread count, one by default. With more
   than one thread, `set_centroids`, `train` and a training `add` build it in a
@@ -77,7 +80,11 @@ work if you want to run k-means yourself.
   `add` without `cluster_ids` trains first. A trained index without vectors
   cannot be saved. `repr` shows `is_trained` instead of `is_built`.
 - **Seeds.** `IvfIndex` still draws a random rotation seed by default, and now
-  reports it as `index.seed`; pass it back as `seed=` to reproduce an index.
+  reports it as `index.seed`; pass it back as `seed=` to reproduce an index with the same
+  release, build, data and parameters. Also pass `num_threads=1` wherever training runs
+  (`train` or a training first `add`; above 2,000 clusters training uses `QGKMeans`, whose
+  multithreaded result can vary between runs) and, with HNSW routing, wherever the
+  routing graph is built.
   Indexes loaded from files written by releases up to 0.8 report `seed=None`.
 - **HNSW-RaBitQ `num_clusters`** reports the configured count (16 by default)
   before training, where 0.7 reported 0 before `build`.
@@ -122,7 +129,8 @@ For C++ in 0.8, the existing index constructors and `construct` are unchanged, a
 0.9 the [IVF-RaBitQ](index/ivf.md#training-centroids-in-c) and
 [HNSW-RaBitQ](index/hnsw.md#training-centroids-in-c) pages describe `IvfIndex` and
 `HnswIndex` instead, and the [release notes](releases/0.9.0.md#c-changes) map the
-0.8 classes to `IvfIndex`, `HnswIndex` and `SymqgIndex`. C++ behavior changes: since 0.8.0, saving an index without stored points
+0.8 classes to `IvfIndex`, `HnswIndex` and `SymqgIndex`. 0.10 no longer installs the 0.8
+classes; see the [C++ migration guide](modular_migration.md#index-classes-no-longer-installed). C++ behavior changes: since 0.8.0, saving an index without stored points
 throws `std::logic_error`; since 0.8.2, IVF and SymphonyQG searches pad `k` above
 the point count instead of throwing, and `default_training_parameters` runs 10
 iterations. See the [0.8.2 notes](releases/0.8.2.md#c-changes).
@@ -139,7 +147,7 @@ and a zero breadth or an out-of-range seed raises `ValueError`.
 | --- | --- | --- |
 | `IvfIndex.max_elements`, `SymqgIndex.max_elements` | `num_stored_points` | Every 0.8 release. The two are equal in 0.8, except on an `IvfIndex` created in the 0.7 form before `build`. |
 | `HnswIndex.max_elements` | `HnswIndex.capacity` | 0.8.5 |
-| `HnswIndex.resize(n)` | `HnswIndex.reserve(n)`, which only grows the capacity; `resize` could also shrink it | 0.8.5 |
+| `HnswIndex.resize(n)` | `HnswIndex.reserve(n)`, which only grows the capacity; `resize` could also shrink it, which `HnswIndex.shrink_to_fit()` does from 0.10 | 0.8.5 |
 | `IvfIndex.reserve(cluster_id, num_points)` | `IvfIndex.reserve_cluster(cluster_id, num_points)` | 0.8.5 |
 | `IvfIndex(initializer=...)`, `index.initializer` | `IvfIndex(routing=...)`, `index.routing`, with the same values | 0.8.5 |
 | `search(queries, k, ef=...)` on `HnswIndex` and `SymqgIndex` | `search(queries, k, ef_search=...)` | 0.8.5; passing the breadth by position works in every release |
@@ -215,3 +223,47 @@ return. And `cp.final_assignment` reads back as a string, as described above.
   untrained index.
 
 See the [0.9 notes](releases/0.9.0.md) for every change.
+
+## From 0.9 to 0.10
+
+0.10 removes and renames nothing in Python, so code that runs on 0.9 runs on 0.10, with
+one exception: a new `quant.Rotator` with `method="fht"` or `"fht_kac"` raises
+`ValueError` for a `padded_dim` above twice the largest power of two not above `dim`, for
+example `Rotator(100, method="fht", padded_dim=256)`. Beyond that limit some coordinates
+were never transformed. Rotators of that shape saved with `to_bytes()` still load with
+`from_bytes`.
+
+These changes come without an error:
+
+- New indexes, `quant.Rotator` objects and k-means models use the FHT/block rotation, so
+  the same seed builds a different index than in 0.9. 0.9 cannot read any new index that
+  0.10 creates, nor `quant.Rotator` blobs and pickles that use FHT/block; rotators created
+  with `method="fht_kac"` or `"matrix"` stay readable by 0.9. Files from earlier releases
+  still load, and saving them in 0.10 keeps their rotation, so 0.9 can read those. Keep a
+  copy written by 0.9 if you may downgrade; see
+  [index file compatibility](index/usage.md#index-file-compatibility).
+- `quant.Rotator(dim)` defaults to `method="fht_block"`; `"fht"` still means `"fht_kac"`.
+  To recreate a 0.9 rotator from its seed, pass `method="fht_kac"`, or keep its
+  `to_bytes()` blob, which records the method. Rotators whose `padded_dim` exceeds the
+  limit above can only be restored from their `to_bytes()` blob.
+- On the Linux ARM64 and macOS wheels, a seeded `Rotator(method="matrix")` may differ from
+  0.9 in the last bits: the library now computes the matrix with its own compiler flags.
+- HNSW-RaBitQ chooses each point's level from the seed and the point ID, so the same seed
+  builds a different graph than in 0.9; with `num_threads=1` the graph is now the same
+  whether or not the index is saved and loaded between `add` calls.
+- SymphonyQG indexes with `metric="cosine"` or `"ip"` and the default `init` build better
+  graphs on some data, and spherical `QGKMeans` assigns better. A saved graph keeps its
+  results; rebuild it from the original vectors for the better graph.
+- An IVF-RaBitQ search with Flat routing may return different neighbors when centroids
+  tie exactly at the `nprobe` boundary: 0.10 probes the clusters with the smallest IDs.
+- Messages change where they name the rotator, for example
+  `Unsupported dimension for FhtBlockRotator` instead of
+  `Unsupported dimension for FhtKacRotator`, and where `HnswIndex.save` fails while
+  writing, which now reports the standard library's message. `QGKMeans.train` may report
+  an invalid graph setting before an invalid input. Match the exception class rather than
+  its text.
+
+0.10 also adds `QGEMeans` and `QGEMeansParameters`, `HnswIndex.cluster_id_of` and
+`HnswIndex.shrink_to_fit`, and the `rabitqlib.VectorIndex` protocol for type annotations;
+`from rabitqlib import *` also imports `QGEMeans`, `QGEMeansParameters` and `VectorIndex`. See the
+[0.10 notes](releases/0.10.0.md) for every change.

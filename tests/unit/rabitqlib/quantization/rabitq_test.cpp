@@ -12,8 +12,9 @@
 #include <utility>
 #include <vector>
 
+#include "fast_scale_table.hpp"
+#include "rabitq_impl_internal.hpp"
 #include "rabitqlib/core/data_layout.hpp"
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/estimator.hpp"
@@ -777,6 +778,8 @@ TEST(FastScaleTableTest, FrozenValuesMatchTheComputation) {
                     .value();
             const double computed =
                 rabitq_impl::ex_bits::const_scaling_factor(padded_dim, ex_bits);
+// const_scaling_factor is compiled in the library; this checks the test file's flags,
+// which rabitq_configure_target gives the library sources too.
 #if defined(__GLIBCXX__) && defined(__x86_64__) && !defined(__AVX__) && !defined(__FMA__)
             // The configuration the table was generated in reproduces it exactly, which
             // shows the table was generated faithfully. If this fails after a deliberate

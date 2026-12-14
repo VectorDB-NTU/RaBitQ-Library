@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "common.hpp"
-#include "rabitqlib/index/ivf/initializer.hpp"
+#include "ivf_initializer.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/path.hpp"
 

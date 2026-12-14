@@ -10,12 +10,25 @@
 //   /tmp/generate_fast_scale_table > src/core/fast_scale_table.cpp
 //   clang-format-23 -i src/core/fast_scale_table.cpp
 //
+// The computation was inline in the headers then. Since 0.10, const_scaling_factor
+// and the random_gaussian_matrix it calls are compiled in the library, so the same
+// build lists their sources after this file, compiled with the same flags. The other
+// encoders in rabitq_impl.cpp reference SIMD and utils sources and packing_rabitqplus_code
+// in pack_excode.cpp, which this computation never calls; section garbage collection
+// drops them instead of listing those sources:
+//
+//   g++ -std=c++17 -O3 -ffp-contract=off -pthread -DEIGEN_MAX_ALIGN_BYTES=64 \
+//       -DEIGEN_MAX_STATIC_ALIGN_BYTES=64 -ffunction-sections -Wl,--gc-sections \
+//       -Iinclude scripts/generate_fast_scale_table.cpp src/core/rabitq_impl.cpp \
+//       src/core/random_matrix.cpp -o /tmp/generate_fast_scale_table
+//
 // The frozen values are the ones portable x86-64 Linux builds computed before the
 // table existed: libstdc++'s std::normal_distribution, the scalar event sweep (the
 // double-precision search never uses the SIMD kernel) and no fused multiply-add.
 // Other standard libraries draw different samples and change the values by several
 // percent; FMA contraction or AVX vectorization (a different Eigen reduction order)
-// changes the last bits. The guards below refuse to build in those configurations.
+// changes the last bits. The guards below refuse to build in those configurations;
+// they check this file's flags, which the command above shares with the library sources.
 
 #include <algorithm>
 #include <atomic>
@@ -24,7 +37,7 @@
 #include <thread>
 #include <vector>
 
-#include "rabitqlib/core/detail/fast_scale_table.hpp"
+#include "../src/core/fast_scale_table.hpp"
 #include "rabitqlib/core/detail/rabitq_impl.hpp"
 
 #if !defined(__GLIBCXX__)
@@ -69,7 +82,7 @@ int main() {
         "floating-point\n"
         "// literal.\n"
         "\n"
-        "#include \"rabitqlib/core/detail/fast_scale_table.hpp\"\n"
+        "#include \"fast_scale_table.hpp\"\n"
         "\n"
         "#include <array>\n"
         "#include <cstddef>\n"

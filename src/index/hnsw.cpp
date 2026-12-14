@@ -1,33 +1,28 @@
-#include "rabitqlib/index/hnsw/hnsw.hpp"
+#include "hnsw.hpp"
 
 #include <algorithm>
-#include <array>
-#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
-#include <ios>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <numeric>
 #include <optional>
 #include <queue>
-#include <random>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "../core/blob.hpp"
 #include "cosine.hpp"
-#include "file_replacement.hpp"
-#include "format2.hpp"
+#include "hnsw_dispatch.hpp"
+#include "hnsw_quant.hpp"
+#include "hnsw_search_layers.hpp"
+#include "parallel_for.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/data_layout.hpp"
 #include "rabitqlib/core/encoder.hpp"
@@ -36,43 +31,46 @@
 #include "rabitqlib/core/pack_excode.hpp"
 #include "rabitqlib/core/query.hpp"
 #include "rabitqlib/core/rotator.hpp"
-#include "rabitqlib/index/detail/buffer.hpp"
-#include "rabitqlib/index/detail/hnsw_dispatch.hpp"
-#include "rabitqlib/index/detail/parallel_for.hpp"
-#include "rabitqlib/index/detail/visited_pool.hpp"
-#include "rabitqlib/index/format_error.hpp"
-#include "rabitqlib/index/hnsw/hnsw_quant.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/memory.hpp"
-#include "rabitqlib/utils/path.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
+#include "search_buffer.hpp"
+#include "visited_pool.hpp"
 
 namespace rabitqlib::hnsw {
 
 namespace {
-// Index format 2 sections of HNSW-RaBitQ (docs/formats.md, "Section kinds").
-constexpr uint32_t kParamsSection = 512;
-constexpr uint32_t kCentroidsSection = 513;
-constexpr uint32_t kRecordsSection = 514;
-constexpr uint32_t kLevelsSection = 515;
-constexpr uint32_t kUpperLinksSection = 516;
-constexpr size_t kParamsBytes = 72;
+// Seed of the levels of new points in an index loaded from a file that does not record
+// its seed (releases up to 0.8); seed() still returns no value.
+constexpr uint64_t kSeedlessLevelSeed = 100;
+// -log(u) with u in (0, 1] stays below 37, so levels from 1/ln(M) with M >= 2 stay
+// below 54; the bound only keeps a crafted multiplier from overflowing the conversion.
+constexpr double kMaxLevel = 64.0;
+
+// The level of a new point, a pure function of the seed and the point's label, so that
+// levels do not depend on the thread schedule, on save and load, or on failed attempts.
+// u is output label + 1 of SplitMix64 seeded with seed, mapped to (0, 1].
+int point_level(uint64_t seed, double multiplier, PID label) {
+    uint64_t z = seed + ((uint64_t{label} + 1) * 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z ^= z >> 31;
+    const double u = static_cast<double>((z >> 11) + 1) * 0x1.0p-53;
+    return static_cast<int>(std::min(-std::log(u) * multiplier, kMaxLevel));
+}
 }  // namespace
 
 HierarchicalNSW::HierarchicalNSW() = default;
 HierarchicalNSW::~HierarchicalNSW() = default;
+// Every member must be nothrow move-assignable: a throwing move would terminate.
+HierarchicalNSW& HierarchicalNSW::operator=(HierarchicalNSW&& other) noexcept = default;
 void HierarchicalNSW::AlignedDeleter::operator()(char* pointer) const noexcept {
     memory::aligned_deallocate(pointer);
 }
 void HierarchicalNSW::LinkDeleter::operator()(char* pointer) const noexcept {
     std::free(pointer);
-}
-int HierarchicalNSW::random_level(double multiplier) {
-    std::uniform_real_distribution<double> distribution(0.0, 1.0);
-    double level = -std::log(distribution(level_generator_)) * multiplier;
-    return static_cast<int>(level);
 }
 
 HierarchicalNSW::HierarchicalNSW(
@@ -84,18 +82,17 @@ HierarchicalNSW::HierarchicalNSW(
     size_t random_seed,
     MetricType metric_type
 )
-    : metric_type_(index_detail::stored_metric(metric_type))
-    , cosine_(metric_type == METRIC_COSINE)
+    : metric_(metric_type)
     , link_list_locks_(max_elements)
     , element_levels_(max_elements)
     , raw_dist_func_(
-          (metric_type_ == METRIC_IP) ? dot_product_dis<float> : euclidean_sqr<float>
+          (metric_.kernel() == METRIC_IP) ? dot_product_dis<float> : euclidean_sqr<float>
       ) {
     static_assert(
         buffer::kSearchBufferMaxPointCount <= kRemovedMask,
         "cluster IDs must leave the removal bit free"
     );
-    validate_metric_type(metric_type_);
+    validate_metric_type(metric_.kernel());
     if (M < 2) {
         throw std::invalid_argument("HNSW M must be at least 2");
     }
@@ -112,7 +109,6 @@ HierarchicalNSW::HierarchicalNSW(
             static_cast<uint32_t>(random_seed)
         )
     );
-    rotator_type_ = RotatorType::FhtBlockRotator;
     padded_dim_ = rotator_->size();
     assert(padded_dim_ % 32 == 0);
     assert(padded_dim_ >= dim_);
@@ -135,7 +131,6 @@ HierarchicalNSW::HierarchicalNSW(
         memory::huge_page_allocate<char>(max_elements_ * level0_record_bytes_)
     );
 
-    level_generator_.seed(random_seed);
     seed_ = random_seed;
 
     visited_set_pool_ = std::make_unique<VisitedSetPool>(1, max_elements_);
@@ -158,490 +153,6 @@ void HierarchicalNSW::set_record_layout() {
     upper_layer_links_bytes_ = (upper_layer_max_degree_ + 1) * sizeof(PID);
 }
 
-void HierarchicalNSW::save(const char* filename) const {
-    if (level0_record_bytes_ == 0) {
-        throw std::logic_error("HNSW index must be initialized before save");
-    }
-    if (num_stored_points_ == 0) {
-        throw std::logic_error("HNSW index has no points to save; add points first");
-    }
-    if (filename == nullptr || filename[0] == '\0') {
-        throw std::invalid_argument("HNSW index filename must not be empty");
-    }
-    check_writable("save");
-    index_detail::save_replacing(filename, {}, [this](const std::string& path) {
-        write_file(path.c_str());
-    });
-}
-
-void HierarchicalNSW::write_file(const char* filename) const {
-    namespace f2 = index_detail::format2;
-    std::ofstream output(io_impl::filesystem_path(filename), std::ios::binary);
-    if (!output.is_open()) {
-        throw std::runtime_error("HNSW cannot open index file for writing");
-    }
-    const size_t element_count = num_stored_points_.load();
-
-    f2::Header header;
-    header.index_kind = f2::IndexKind::Hnsw;
-    header.metric = f2::header_metric(metric_type());
-    header.dim = dim_;
-    header.padded_dim = padded_dim_;
-    header.code_bits = static_cast<uint32_t>(ex_bits_ + 1);
-    header.id_bits = 32;
-    header.seed = seed_;
-    header.num_points = element_count;
-
-    // The rotation was drawn from the low 32 bits of the seed.
-    std::vector<uint8_t> rotator(
-        rabitqlib::detail::rotator_blob_bytes(rotator_type_, dim_, padded_dim_)
-    );
-    rabitqlib::detail::encode_rotator_blob(
-        *rotator_,
-        rotator_type_,
-        dim_,
-        seed_.has_value() ? std::optional<uint32_t>(static_cast<uint32_t>(*seed_))
-                          : std::nullopt,
-        rotator.data()
-    );
-    std::array<uint8_t, kParamsBytes> params{};
-    f2::put_u64(params.data(), max_elements_);
-    f2::put_u64(params.data() + 8, num_clusters_);
-    f2::put_u64(params.data() + 16, M_);
-    f2::put_u64(params.data() + 24, upper_layer_max_degree_);
-    f2::put_u64(params.data() + 32, base_layer_max_degree_);
-    f2::put_u64(params.data() + 40, ef_construction_);
-    uint64_t multiplier_bits = 0;
-    std::memcpy(&multiplier_bits, &level_multiplier_, sizeof(multiplier_bits));
-    f2::put_u64(params.data() + 48, multiplier_bits);
-    f2::put_u32(
-        params.data() + 56, static_cast<uint32_t>(static_cast<int32_t>(max_level_))
-    );
-    f2::put_u64(params.data() + 64, entry_point_id_);
-    std::vector<uint8_t> levels(sizeof(uint32_t) * element_count);
-    uint64_t upper_bytes = 0;
-    for (size_t i = 0; i < element_count; ++i) {
-        f2::put_u32(levels.data() + (sizeof(uint32_t) * i), element_levels_[i]);
-        upper_bytes += uint64_t(element_levels_[i]) * upper_layer_links_bytes_;
-    }
-
-    const auto bytes = [](const auto& buffer) {
-        return
-            [&buffer](f2::SectionSink& sink) { sink.write(buffer.data(), buffer.size()); };
-    };
-    const std::vector<f2::SectionWrite> sections = {
-        {f2::kRotatorSection, f2::kSectionRequired, rotator.size(), bytes(rotator)},
-        {kParamsSection,
-         f2::kSectionRequired | f2::kSectionChecksummed,
-         params.size(),
-         bytes(params)},
-        {kCentroidsSection,
-         f2::kSectionRequired,
-         sizeof(float) * num_clusters_ * padded_dim_,
-         [this](f2::SectionSink& sink) {
-             sink.write(
-                 centroids_memory_.get(), sizeof(float) * num_clusters_ * padded_dim_
-             );
-         }},
-        {kRecordsSection,
-         f2::kSectionRequired,
-         element_count * level0_record_bytes_,
-         [&](f2::SectionSink& sink) {
-             sink.write(data_level0_memory_.get(), element_count * level0_record_bytes_);
-         }},
-        {kLevelsSection, f2::kSectionRequired, levels.size(), bytes(levels)},
-        {kUpperLinksSection,
-         f2::kSectionRequired,
-         upper_bytes,
-         [&](f2::SectionSink& sink) {
-             for (size_t i = 0; i < element_count; ++i) {
-                 if (element_levels_[i] > 0) {
-                     sink.write(
-                         link_lists_[i].get(),
-                         static_cast<size_t>(element_levels_[i]) * upper_layer_links_bytes_
-                     );
-                 }
-             }
-         }},
-    };
-    // write_file checks the stream after flushing; close reports a late failure.
-    f2::write_file(output, header, sections, RABITQ_LIBRARY_VERSION);
-    output.close();
-    if (!output) {
-        throw std::runtime_error("HNSW index file cannot be written");
-    }
-}
-
-void HierarchicalNSW::load(const char* filename) {
-    if (filename == nullptr || filename[0] == '\0') {
-        throw std::invalid_argument("HNSW index filename must not be empty");
-    }
-    std::ifstream input(io_impl::filesystem_path(filename), std::ios::binary);
-    if (!input.is_open()) {
-        throw std::runtime_error("HNSW cannot open index file");
-    }
-
-    // Keep the current index intact until the complete file has been validated.
-    HierarchicalNSW loaded;
-    if (index_detail::format2::has_magic(input, index_detail::format2::IndexKind::Hnsw)) {
-        loaded.read_format2(input);
-    } else {
-        loaded.read_legacy(input);
-    }
-
-    loaded.visited_set_pool_ = std::make_unique<VisitedSetPool>(1, loaded.max_elements_);
-    loaded.raw_dist_func_ =
-        (loaded.metric_type_ == METRIC_IP) ? dot_product_dis<float> : euclidean_sqr<float>;
-    loaded.ip_func_ = select_excode_ipfunc(loaded.ex_bits_);
-    loaded.query_config_ =
-        quant::faster_config(loaded.padded_dim_, SplitSingleQuery<float>::kNumBits);
-
-    // All swaps below are non-allocating. The temporary releases the old state.
-    using std::swap;
-    swap(construction_data_, loaded.construction_data_);
-    swap(max_elements_, loaded.max_elements_);
-    const size_t old_count = num_stored_points_.load();
-    num_stored_points_ = loaded.num_stored_points_.load();
-    loaded.num_stored_points_ = old_count;
-    swap(num_removed_, loaded.num_removed_);
-    swap(level0_record_bytes_, loaded.level0_record_bytes_);
-    swap(upper_layer_links_bytes_, loaded.upper_layer_links_bytes_);
-    swap(M_, loaded.M_);
-    swap(upper_layer_max_degree_, loaded.upper_layer_max_degree_);
-    swap(base_layer_max_degree_, loaded.base_layer_max_degree_);
-    swap(ef_construction_, loaded.ef_construction_);
-    swap(metric_type_, loaded.metric_type_);
-    swap(cosine_, loaded.cosine_);
-    swap(level_multiplier_, loaded.level_multiplier_);
-    swap(max_level_, loaded.max_level_);
-    link_list_locks_.swap(loaded.link_list_locks_);
-    swap(entry_point_id_, loaded.entry_point_id_);
-    swap(level0_links_bytes_, loaded.level0_links_bytes_);
-    swap(bin_data_offset_, loaded.bin_data_offset_);
-    swap(ex_data_offset_, loaded.ex_data_offset_);
-    swap(label_offset_, loaded.label_offset_);
-    swap(bin_data_bytes_, loaded.bin_data_bytes_);
-    swap(ex_data_bytes_, loaded.ex_data_bytes_);
-    swap(ex_bits_, loaded.ex_bits_);
-    swap(data_level0_memory_, loaded.data_level0_memory_);
-    swap(link_lists_, loaded.link_lists_);
-    element_levels_.swap(loaded.element_levels_);
-    swap(num_clusters_, loaded.num_clusters_);
-    swap(dim_, loaded.dim_);
-    swap(padded_dim_, loaded.padded_dim_);
-    swap(centroids_memory_, loaded.centroids_memory_);
-    label_lookup_.swap(loaded.label_lookup_);
-    swap(visited_set_pool_, loaded.visited_set_pool_);
-    swap(ip_func_, loaded.ip_func_);
-    swap(rotator_, loaded.rotator_);
-    swap(rotator_type_, loaded.rotator_type_);
-    swap(query_config_, loaded.query_config_);
-    swap(raw_dist_func_, loaded.raw_dist_func_);
-    swap(seed_, loaded.seed_);
-    swap(read_only_, loaded.read_only_);
-}
-
-// The unversioned layout of releases up to 0.8.
-void HierarchicalNSW::read_legacy(std::ifstream& input) {
-    auto invalid_file = []() -> void {
-        throw FormatError("HNSW index file is invalid or truncated");
-    };
-    auto read_header = [&](auto& value) {
-        input.read(reinterpret_cast<char*>(&value), sizeof(value));
-        if (!input) {
-            invalid_file();
-        }
-    };
-    auto checked_product = [&](size_t left, size_t right) {
-        if (right != 0 && left > std::numeric_limits<size_t>::max() / right) {
-            invalid_file();
-        }
-        return left * right;
-    };
-
-    size_t element_count = 0;
-    PID label_offset = 0;
-    read_header(max_elements_);
-    read_header(element_count);
-    read_header(dim_);
-    read_header(padded_dim_);
-    read_header(num_clusters_);
-    read_header(ex_bits_);
-    read_header(metric_type_);
-    read_header(bin_data_bytes_);
-    read_header(ex_data_bytes_);
-    read_header(level0_links_bytes_);
-    read_header(bin_data_offset_);
-    read_header(ex_data_offset_);
-    read_header(label_offset);
-    label_offset_ = label_offset;
-    read_header(level0_record_bytes_);
-    read_header(upper_layer_links_bytes_);
-    read_header(max_level_);
-    read_header(entry_point_id_);
-    read_header(M_);
-    read_header(upper_layer_max_degree_);
-    read_header(base_layer_max_degree_);
-    read_header(level_multiplier_);
-    read_header(ef_construction_);
-
-    if (max_elements_ == 0 || max_elements_ > buffer::kSearchBufferMaxPointCount ||
-        element_count > max_elements_ ||
-        num_clusters_ > buffer::kSearchBufferMaxPointCount ||
-        (element_count != 0 && num_clusters_ == 0) || dim_ < 64 ||
-        dim_ > rotator_impl::FhtKacRotator::kMaxDim || padded_dim_ < dim_ ||
-        padded_dim_ % 32 != 0 || padded_dim_ > rotator_impl::FhtKacRotator::kMaxDim ||
-        ex_bits_ > 8 || (metric_type_ != METRIC_L2 && metric_type_ != METRIC_IP) ||
-        M_ < 2 || M_ > kMaxM || upper_layer_max_degree_ != M_ ||
-        base_layer_max_degree_ != 2 * M_ || ef_construction_ < M_ ||
-        (element_count == 0 && (max_level_ != -1 || entry_point_id_ != kPidMax)) ||
-        (element_count != 0 && (max_level_ < 0 || entry_point_id_ >= element_count))) {
-        invalid_file();
-    }
-
-    // The stored layout must be the one the validated parameters derive.
-    const auto stored_layout = record_layout();
-    set_record_layout();
-    if (record_layout() != stored_layout || !std::isfinite(level_multiplier_) ||
-        level_multiplier_ <= 0.0) {
-        invalid_file();
-    }
-
-    const size_t centroids_bytes =
-        checked_product(checked_product(num_clusters_, padded_dim_), sizeof(float));
-    const size_t data_capacity_bytes = checked_product(max_elements_, level0_record_bytes_);
-    const size_t data_bytes = checked_product(element_count, level0_record_bytes_);
-    // Validate pointer-table capacity before allocating it.
-    (void)checked_product(max_elements_, sizeof(LinkStorage));
-    const size_t link_headers_bytes = checked_product(element_count, sizeof(uint32_t));
-    rotator_type_ = RotatorType::FhtKacRotator;
-    rotator_ = rotator_impl::make_rotator_for_loading(dim_, rotator_type_, padded_dim_);
-    const size_t rotator_bytes = rotator_->dump_bytes();
-
-    const auto payload_start = input.tellg();
-    input.seekg(0, std::ios::end);
-    const auto payload_end = input.tellg();
-    if (!input || payload_start < 0 || payload_end < payload_start) {
-        invalid_file();
-    }
-    size_t remaining = static_cast<size_t>(payload_end - payload_start);
-    input.seekg(payload_start);
-    if (centroids_bytes > remaining || data_bytes > remaining - centroids_bytes ||
-        link_headers_bytes > remaining - centroids_bytes - data_bytes ||
-        rotator_bytes > remaining - centroids_bytes - data_bytes - link_headers_bytes) {
-        invalid_file();
-    }
-    auto read_payload = [&](char* destination, size_t bytes) {
-        if (bytes > remaining ||
-            bytes > static_cast<size_t>(std::numeric_limits<std::streamsize>::max())) {
-            invalid_file();
-        }
-        if (bytes != 0) {
-            input.read(destination, static_cast<std::streamsize>(bytes));
-            if (!input) {
-                invalid_file();
-            }
-        }
-        remaining -= bytes;
-    };
-
-    if (centroids_bytes != 0) {
-        centroids_memory_.reset(memory::huge_page_allocate<char>(centroids_bytes));
-        read_payload(centroids_memory_.get(), centroids_bytes);
-    }
-    data_level0_memory_.reset(memory::huge_page_allocate<char>(data_capacity_bytes));
-    read_payload(data_level0_memory_.get(), data_bytes);
-
-    element_levels_ = std::vector<int>(max_elements_);
-    link_list_locks_ = std::vector<std::mutex>(max_elements_);
-    link_lists_.reserve(max_elements_);
-    link_lists_.resize(element_count);
-    for (size_t i = 0; i < element_count; ++i) {
-        uint32_t link_list_bytes = 0;
-        read_payload(reinterpret_cast<char*>(&link_list_bytes), sizeof(link_list_bytes));
-        if (link_list_bytes != 0) {
-            if (link_list_bytes % upper_layer_links_bytes_ != 0 ||
-                link_list_bytes / upper_layer_links_bytes_ >
-                    static_cast<size_t>(max_level_) ||
-                link_list_bytes > remaining) {
-                invalid_file();
-            }
-            link_lists_[i].reset(static_cast<char*>(std::malloc(link_list_bytes)));
-            if (link_lists_[i] == nullptr) {
-                throw std::bad_alloc();
-            }
-            element_levels_[i] =
-                static_cast<int>(link_list_bytes / upper_layer_links_bytes_);
-        }
-        num_stored_points_ = i + 1;
-        if (link_list_bytes != 0) {
-            read_payload(link_lists_[i].get(), link_list_bytes);
-        }
-    }
-    validate_graph();
-
-    if (rotator_bytes > remaining) {
-        invalid_file();
-    }
-    rotator_->load(input);
-    if (!input) {
-        invalid_file();
-    }
-    remaining -= rotator_bytes;
-    if (remaining != 0) {
-        invalid_file();
-    }
-}
-
-void HierarchicalNSW::read_format2(std::istream& input) {
-    namespace f2 = index_detail::format2;
-    const std::vector<uint32_t> known_kinds = {
-        f2::kRotatorSection,
-        kParamsSection,
-        kCentroidsSection,
-        kRecordsSection,
-        kLevelsSection,
-        kUpperLinksSection};
-    f2::Reader reader(
-        input, f2::IndexKind::Hnsw, known_kinds, [](const f2::Header& header) {
-            if (header.id_bits != 32 || header.raw_type != f2::RawType::None) {
-                throw f2::FormatError("HNSW index file stores 64-bit IDs or raw vectors");
-            }
-            if (header.code_bits == 0 || header.dim < 64) {
-                throw f2::FormatError(
-                    "HNSW index file has an invalid code width or dimension"
-                );
-            }
-            if (header.num_points == 0 ||
-                header.num_points > buffer::kSearchBufferMaxPointCount) {
-                throw f2::FormatError(
-                    "HNSW index file has an invalid point count " +
-                    std::to_string(header.num_points)
-                );
-            }
-        }
-    );
-    const f2::Header& header = reader.header();
-    metric_type_ = index_detail::stored_metric(f2::metric_type(header.metric));
-    cosine_ = header.metric == f2::Metric::Cosine;
-    dim_ = static_cast<size_t>(header.dim);
-    padded_dim_ = static_cast<size_t>(header.padded_dim);
-    ex_bits_ = header.code_bits - 1;
-    seed_ = header.seed;
-    const auto element_count = static_cast<size_t>(header.num_points);
-
-    const auto require = [&reader](uint32_t kind, std::optional<uint64_t> size) {
-        const f2::Section* section = reader.find(kind);
-        if (section == nullptr) {
-            throw f2::FormatError(
-                "HNSW index file has no section kind " + std::to_string(kind)
-            );
-        }
-        if (size.has_value() && section->size != *size) {
-            throw f2::FormatError(
-                "HNSW index file section kind " + std::to_string(kind) + " has " +
-                std::to_string(section->size) + " bytes; expected " + std::to_string(*size)
-            );
-        }
-        return section;
-    };
-    const auto read_all = [&reader](const f2::Section& section) {
-        std::vector<uint8_t> bytes(static_cast<size_t>(section.size));
-        reader.read(section, 0, bytes.data(), bytes.size());
-        return bytes;
-    };
-
-    const std::vector<uint8_t> params = read_all(*require(kParamsSection, kParamsBytes));
-    max_elements_ = static_cast<size_t>(f2::get_u64(params.data()));
-    num_clusters_ = static_cast<size_t>(f2::get_u64(params.data() + 8));
-    M_ = static_cast<size_t>(f2::get_u64(params.data() + 16));
-    upper_layer_max_degree_ = static_cast<size_t>(f2::get_u64(params.data() + 24));
-    base_layer_max_degree_ = static_cast<size_t>(f2::get_u64(params.data() + 32));
-    ef_construction_ = static_cast<size_t>(f2::get_u64(params.data() + 40));
-    const uint64_t multiplier_bits = f2::get_u64(params.data() + 48);
-    std::memcpy(&level_multiplier_, &multiplier_bits, sizeof(level_multiplier_));
-    max_level_ = static_cast<int>(static_cast<int32_t>(f2::get_u32(params.data() + 56)));
-    const uint64_t entry_point = f2::get_u64(params.data() + 64);
-    if (max_elements_ < element_count ||
-        max_elements_ > buffer::kSearchBufferMaxPointCount || num_clusters_ == 0 ||
-        num_clusters_ > buffer::kSearchBufferMaxPointCount || M_ < 2 || M_ > kMaxM ||
-        upper_layer_max_degree_ != M_ || base_layer_max_degree_ != 2 * M_ ||
-        ef_construction_ < M_ || !std::isfinite(level_multiplier_) ||
-        level_multiplier_ <= 0.0 || max_level_ < 0 || entry_point >= element_count ||
-        f2::get_u32(params.data() + 60) != 0) {
-        throw f2::FormatError("HNSW index file has invalid graph parameters");
-    }
-    entry_point_id_ = static_cast<PID>(entry_point);
-    set_record_layout();
-
-    const std::vector<uint8_t> blob = read_all(*require(f2::kRotatorSection, std::nullopt));
-    rabitqlib::detail::DecodedRotator rotator;
-    try {
-        rotator = rabitqlib::detail::decode_rotator_blob(blob.data(), blob.size());
-    } catch (const std::invalid_argument& error) {
-        throw f2::FormatError(
-            std::string("HNSW index file has an invalid rotator (") + error.what() + ")"
-        );
-    }
-    if (rotator.type == RotatorType::MatrixRotator || rotator.dim != dim_ ||
-        rotator.padded_dim != padded_dim_) {
-        throw f2::FormatError("HNSW index file rotator does not match its dimensions");
-    }
-    rotator_type_ = rotator.type;
-    rotator_ = std::move(rotator.rotator);
-
-    const size_t centroids_bytes = sizeof(float) * num_clusters_ * padded_dim_;
-    const f2::Section* centroids = require(kCentroidsSection, centroids_bytes);
-    const f2::Section* records =
-        require(kRecordsSection, element_count * level0_record_bytes_);
-    const std::vector<uint8_t> levels =
-        read_all(*require(kLevelsSection, sizeof(uint32_t) * element_count));
-    uint64_t upper_bytes = 0;
-    element_levels_ = std::vector<int>(max_elements_);
-    for (size_t i = 0; i < element_count; ++i) {
-        const uint32_t level = f2::get_u32(levels.data() + (sizeof(uint32_t) * i));
-        if (level > static_cast<uint32_t>(max_level_)) {
-            throw f2::FormatError("HNSW index file has a point above the maximum level");
-        }
-        element_levels_[i] = static_cast<int>(level);
-        // Guard the sum, so that a wrapped total cannot match the section size.
-        const uint64_t bytes = uint64_t{level} * upper_layer_links_bytes_;
-        if (bytes > std::numeric_limits<uint64_t>::max() - upper_bytes) {
-            throw f2::FormatError("HNSW index file has an invalid level structure");
-        }
-        upper_bytes += bytes;
-    }
-    const f2::Section* upper = require(kUpperLinksSection, upper_bytes);
-
-    centroids_memory_.reset(memory::huge_page_allocate<char>(centroids_bytes));
-    f2::SectionInput centroids_input = reader.open(*centroids);
-    centroids_input.read(centroids_memory_.get(), centroids_bytes);
-    data_level0_memory_.reset(
-        memory::huge_page_allocate<char>(max_elements_ * level0_record_bytes_)
-    );
-    f2::SectionInput records_input = reader.open(*records);
-    records_input.read(data_level0_memory_.get(), element_count * level0_record_bytes_);
-    link_list_locks_ = std::vector<std::mutex>(max_elements_);
-    link_lists_.reserve(max_elements_);
-    link_lists_.resize(element_count);
-    f2::SectionInput upper_input = reader.open(*upper);
-    for (size_t i = 0; i < element_count; ++i) {
-        const size_t bytes =
-            static_cast<size_t>(element_levels_[i]) * upper_layer_links_bytes_;
-        if (bytes == 0) {
-            continue;
-        }
-        link_lists_[i].reset(static_cast<char*>(std::malloc(bytes)));
-        if (link_lists_[i] == nullptr) {
-            throw std::bad_alloc();
-        }
-        upper_input.read(link_lists_[i].get(), bytes);
-    }
-    num_stored_points_ = element_count;
-    validate_graph();
-    read_only_ = reader.read_only();
-}
-
 void HierarchicalNSW::check_writable(const char* operation) const {
     if (read_only_) {
         throw std::logic_error(
@@ -651,74 +162,6 @@ void HierarchicalNSW::check_writable(const char* operation) const {
             ) +
             operation
         );
-    }
-}
-
-void HierarchicalNSW::validate_graph() {
-    const auto invalid = []() -> void {
-        throw FormatError("HNSW index file is invalid or truncated");
-    };
-    const size_t element_count = num_stored_points_;
-    for (size_t i = 0; i < element_count; ++i) {
-        const char* row = data_level0_memory_.get() + i * level0_record_bytes_;
-        PID cluster_id = 0;
-        PID label = 0;
-        uint16_t level0_degree = 0;
-        std::memcpy(&level0_degree, row, sizeof(level0_degree));
-        std::memcpy(&cluster_id, row + level0_links_bytes_, sizeof(cluster_id));
-        std::memcpy(&label, row + label_offset_, sizeof(label));
-        if ((cluster_id & ~kRemovedMask) >= num_clusters_ ||
-            level0_degree > base_layer_max_degree_) {
-            invalid();
-        }
-        num_removed_ += (cluster_id & kRemovedMask) != 0;
-        for (size_t edge = 0; edge < level0_degree; ++edge) {
-            PID neighbor = 0;
-            std::memcpy(&neighbor, row + sizeof(PID) + edge * sizeof(PID), sizeof(PID));
-            if (neighbor >= element_count) {
-                invalid();
-            }
-        }
-        if (!label_lookup_.emplace(label, static_cast<PID>(i)).second) {
-            invalid();
-        }
-        for (int level = 0; level < element_levels_[i]; ++level) {
-            const char* link = link_lists_[i].get() + level * upper_layer_links_bytes_;
-            uint16_t degree = 0;
-            std::memcpy(&degree, link, sizeof(degree));
-            if (degree > upper_layer_max_degree_) {
-                invalid();
-            }
-            for (size_t edge = 0; edge < degree; ++edge) {
-                PID neighbor = 0;
-                std::memcpy(
-                    &neighbor, link + sizeof(PID) + edge * sizeof(PID), sizeof(PID)
-                );
-                if (neighbor >= element_count) {
-                    invalid();
-                }
-            }
-        }
-    }
-    for (size_t i = 0; i < element_count; ++i) {
-        for (int level = 1; level <= element_levels_[i]; ++level) {
-            const char* link = link_lists_[i].get() +
-                               (static_cast<size_t>(level) - 1) * upper_layer_links_bytes_;
-            uint16_t degree = 0;
-            std::memcpy(&degree, link, sizeof(degree));
-            for (size_t edge = 0; edge < degree; ++edge) {
-                PID neighbor = 0;
-                std::memcpy(
-                    &neighbor, link + sizeof(PID) + edge * sizeof(PID), sizeof(PID)
-                );
-                if (element_levels_[neighbor] < level) {
-                    invalid();
-                }
-            }
-        }
-    }
-    if (element_count != 0 && element_levels_[entry_point_id_] != max_level_) {
-        invalid();
     }
 }
 
@@ -756,7 +199,7 @@ void HierarchicalNSW::construct(
     check_coordinates(centroids, num_clusters * dim_, dim_, "HNSW construction centroids");
     std::vector<float> normalized;
     std::vector<float> scaled_centroids;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, num_points, dim_, num_threads);
         data = normalized.data();
         scaled_centroids =
@@ -799,6 +242,8 @@ void HierarchicalNSW::link_exact(
         }
 
         construction_data_ = data;
+        link_lists_.resize(num_points);
+        num_stored_points_ = num_points;
         index_detail::parallel_for(
             0, num_points, num_threads, [&](size_t index, size_t /*thread*/) {
                 add_point(index, cluster_ids[index], config);
@@ -807,11 +252,10 @@ void HierarchicalNSW::link_exact(
     } catch (...) {
         // parallel_for joins every worker before propagating an exception.
         // Discard the partial graph, retaining capacity, rotation and centroids.
-        std::fill_n(element_levels_.begin(), num_stored_points_.load(), 0);
+        std::fill_n(element_levels_.begin(), num_points, 0);
         link_lists_.clear();
         num_stored_points_ = 0;
         num_removed_ = 0;
-        label_lookup_.clear();
         entry_point_id_ = kPidMax;
         max_level_ = -1;
         construction_data_ = nullptr;
@@ -844,7 +288,7 @@ void HierarchicalNSW::set_centroids_impl(
     }
     check_coordinates(centroids, num_clusters * dim_, dim_, "HNSW centroids");
     std::vector<float> scaled;
-    if (cosine_ && given) {
+    if (metric_.cosine() && given) {
         scaled = index_detail::normalized_rows(centroids, num_clusters, dim_, 1);
         centroids = scaled.data();
     }
@@ -891,7 +335,7 @@ void HierarchicalNSW::train(
     // the bound check_coordinates uses; set_centroids checks its centroids. The cosine
     // metric checks the data before normalizing it, as add does.
     std::vector<float> normalized;
-    if (cosine_) {
+    if (metric_.cosine()) {
         check_coordinates(data, num_points * dim_, dim_, "HNSW training data");
         normalized = index_detail::normalized_rows(data, num_points, dim_, cp.num_threads);
         data = normalized.data();
@@ -993,27 +437,28 @@ maxheap<std::pair<float, PID>> HierarchicalNSW::search_layer(
 }
 
 void HierarchicalNSW::add_point(
-    PID label, PID cluster_id, const quant::RabitqConfig& config
+    PID new_node_id, PID cluster_id, const quant::RabitqConfig& config
 ) {
-    int node_level = 0;
-    PID new_node_id = 0;
-    {
-        // construct passes distinct labels below its validated capacity.
-        std::unique_lock<std::mutex> label_lookup_lock(label_lookup_lock_);
-        assert(label_lookup_.find(label) == label_lookup_.end());
-        assert(num_stored_points_ < max_elements_);
+    const int node_level =
+        point_level(seed_.value_or(kSeedlessLevelSeed), level_multiplier_, new_node_id);
 
-        new_node_id = num_stored_points_;
-        link_lists_.emplace_back();
-        ++num_stored_points_;
-        label_lookup_[label] = new_node_id;
-        node_level = random_level(level_multiplier_);
-    }
-
+    // Insertion lock protocol, shared with add_point_quant and documented in
+    // docs/development.md ("HNSW insertion locks"):
+    // - node_lock is held for the whole insertion. While holding it, the insertion takes
+    //   at most one other node mutex at a time: one per visited node in greedy_descend
+    //   and search_layer, one per selected neighbor in mutually_connect.
+    // - This cannot deadlock because layers are processed from the top down, and the new
+    //   node becomes reachable on layer L only after its own search of layer L. An
+    //   insertion waiting on layer L therefore waits only for insertions that searched L
+    //   earlier, and those never wait for it: they chose their layer-L neighbors before
+    //   it became reachable on L, and it is not yet reachable on any lower layer.
+    // - entry_point_mutex_ is taken next, while the new node is still unreachable, and
+    //   is held to the end only when the node raises the top layer. An insertion waiting
+    //   for it holds only its own unreachable node, so no cycle can form.
     std::unique_lock<std::mutex> node_lock(link_list_locks_[new_node_id]);
 
     element_levels_[new_node_id] = node_level;
-    std::unique_lock<std::mutex> entry_point_lock(entry_point_mutex_);
+    std::unique_lock<std::mutex> entry_point_lock(*entry_point_mutex_);
     int previous_max_level = max_level_;
     PID current_id = entry_point_id_;
     if (node_level <= previous_max_level) {
@@ -1028,12 +473,12 @@ void HierarchicalNSW::add_point(
     );
 
     // Initialisation of label and cluster id
-    set_external_label(new_node_id, label);
+    set_external_label(new_node_id, new_node_id);
     set_raw_cluster_id(new_node_id, cluster_id);
 
     // Quantize raw data and initialize quantized data
     std::vector<float> rotated_data(padded_dim_);
-    rotator_->rotate(construction_data_ + (label * dim_), rotated_data.data());
+    rotator_->rotate(construction_data_ + (new_node_id * dim_), rotated_data.data());
     quant::quantize_split_single(
         rotated_data.data(),
         reinterpret_cast<float*>(centroids_memory_.get()) + (cluster_id * padded_dim_),
@@ -1041,7 +486,7 @@ void HierarchicalNSW::add_point(
         ex_bits_,
         bin_data(new_node_id),
         ex_data(new_node_id),
-        metric_type_,
+        metric_.kernel(),
         config
     );
 
@@ -1064,9 +509,7 @@ void HierarchicalNSW::add_point(
         };
         const auto prefetch = [this](PID id) {
             memory::mem_prefetch_l1(
-                reinterpret_cast<const char*>(
-                    construction_data_ + (external_label(id) * dim_)
-                ),
+                reinterpret_cast<const char*>(construction_data_ + (id * dim_)),
                 padded_dim_ / 16
             );
         };
@@ -1247,43 +690,99 @@ PID HierarchicalNSW::mutually_connect_new_element(
     );
 }
 
-std::vector<std::vector<std::pair<float, PID>>> HierarchicalNSW::search(
-    const float* queries, size_t num_queries, size_t k, size_t ef_search, size_t num_threads
-) {
+void HierarchicalNSW::check_searchable(size_t k) const {
     if (level0_record_bytes_ == 0) {
         throw std::logic_error("HNSW index must be initialized before search");
     }
     if (k == 0) {
         throw std::invalid_argument("HNSW k must be greater than zero");
     }
+}
+
+void HierarchicalNSW::check_queries(const float* queries, size_t num_queries) const {
     if (num_queries != 0) {
         if (queries == nullptr) {
             throw std::invalid_argument("HNSW search queries must not be null");
         }
         check_coordinates(queries, num_queries * dim_, dim_, "HNSW search queries");
     }
+}
+
+std::vector<std::pair<float, PID>> HierarchicalNSW::search_one(
+    const float* query, size_t k, size_t ef_search
+) const {
+    std::vector<float> rotated_query(padded_dim_);
+    std::vector<float> normalized_query;
+    if (metric_.cosine()) {
+        normalized_query.resize(dim_);
+        index_detail::normalize_vector(query, normalized_query.data(), dim_);
+        query = normalized_query.data();
+    }
+    rotator_->rotate(query, rotated_query.data());
+    return detail::search_knn_sorted(
+        *this, rotated_query.data(), k, std::max(ef_search, k)
+    );
+}
+
+std::vector<std::vector<std::pair<float, PID>>> HierarchicalNSW::search(
+    const float* queries, size_t num_queries, size_t k, size_t ef_search, size_t num_threads
+) const {
+    check_searchable(k);
+    check_queries(queries, num_queries);
     std::vector<std::vector<std::pair<float, PID>>> results(num_queries);
     index_detail::parallel_for(
         0,
         num_queries,
         num_threads,
         [&](size_t index, size_t /*thread*/) {
-            std::vector<float> rotated_query(padded_dim_);
-            const float* query = queries + (index * dim_);
-            std::vector<float> normalized_query;
-            if (cosine_) {
-                normalized_query.resize(dim_);
-                index_detail::normalize_vector(query, normalized_query.data(), dim_);
-                query = normalized_query.data();
-            }
-            rotator_->rotate(query, rotated_query.data());
-            results[index] = detail::search_knn_sorted(
-                *this, rotated_query.data(), k, std::max(ef_search, k)
-            );
+            results[index] = search_one(queries + (index * dim_), k, ef_search);
         },
         /*reuse_workers=*/true
     );
     return results;
+}
+
+void HierarchicalNSW::search(
+    const float* queries,
+    size_t num_queries,
+    size_t k,
+    size_t ef_search,
+    size_t num_threads,
+    Id* ids,
+    float* distances
+) const {
+    check_searchable(k);
+    if (num_queries == 0) {
+        return;
+    }
+    if (ids == nullptr) {
+        throw std::invalid_argument("HNSW search ids must not be null");
+    }
+    if (num_queries > std::numeric_limits<size_t>::max() / sizeof(Id) / k) {
+        throw std::length_error("HNSW query batch is too large");
+    }
+    check_queries(queries, num_queries);
+    index_detail::parallel_for(
+        0,
+        num_queries,
+        num_threads,
+        [&](size_t index, size_t /*thread*/) {
+            const auto found = search_one(queries + (index * dim_), k, ef_search);
+            Id* query_ids = ids + (index * k);
+            for (size_t j = 0; j < k; ++j) {
+                query_ids[j] = j < found.size() ? static_cast<Id>(found[j].second) : kNoId;
+            }
+            if (distances != nullptr) {
+                float* query_distances = distances + (index * k);
+                for (size_t j = 0; j < k; ++j) {
+                    query_distances[j] = j < found.size()
+                                             ? found[j].first
+                                             : std::numeric_limits<float>::infinity();
+                }
+            }
+        },
+        /*reuse_workers=*/true
+    );
 }
 
 std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
@@ -1301,16 +800,16 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
     }
     // No candidate pool can hold more distinct points than are stored, so a huge
     // ef_search must not turn into a huge allocation.
-    ef_search = std::min(ef_search, num_stored_points_.load());
+    ef_search = std::min(ef_search, num_stored_points_);
 
     SplitSingleQuery<float> query_wrapper(
-        rotated_query, padded_dim_, ex_bits_, query_config_, metric_type_
+        rotated_query, padded_dim_, ex_bits_, query_config_, metric_.kernel()
     );
 
     // Preprocess - get the distance from query to all centroids
     std::vector<float> q_to_centroids(num_clusters_);
 
-    if (metric_type_ == METRIC_L2) {
+    if (metric_.kernel() == METRIC_L2) {
         for (size_t i = 0; i < num_clusters_; ++i) {
             q_to_centroids[i] = std::sqrt(raw_dist_func_(
                 rotated_query,
@@ -1318,7 +817,7 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
                 padded_dim_
             ));
         }
-    } else if (metric_type_ == METRIC_IP) {
+    } else if (metric_.kernel() == METRIC_IP) {
         q_to_centroids.resize(2 * num_clusters_);
         // First half stores dot(query, centroid); second half stores ||query - centroid||.
         for (size_t i = 0; i < num_clusters_; ++i) {
@@ -1338,7 +837,7 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
     auto visited = visited_set_pool_->acquire();
     // Keep the ef_search best estimates in a bounded sorted buffer.
     buffer::SearchBuffer<float> search_pool(
-        std::min(std::max(ef_search, k), num_stored_points_.load())
+        std::min(std::max(ef_search, k), num_stored_points_)
     );
     std::vector<AnnCandidate<float>> nearest(k);
     const size_t num_results = search_layers(
@@ -1354,10 +853,10 @@ std::vector<std::pair<float, PID>> HierarchicalNSW::search_knn_sorted_with(
 
     result.reserve(num_results);
     for (size_t i = 0; i < num_results; ++i) {
-        result.emplace_back(nearest[i].distance, external_label(nearest[i].id));
+        result.emplace_back(nearest[i].distance, nearest[i].id);
     }
     // Candidate selection uses distance only. Preserve that selection, then match
-    // the former heap's (distance, external label) ordering within each tie group.
+    // the former heap's (distance, label) ordering within each tie group.
     for (auto first = result.begin(); first != result.end();) {
         auto last = first + 1;
         while (last != result.end() && last->first == first->first) {
@@ -1382,22 +881,16 @@ size_t HierarchicalNSW::remove(const PID* labels, size_t num_points) {
         throw std::invalid_argument("HNSW remove labels must not be null");
     }
 
-    // Resolve every label before marking any point, so an unknown label removes
-    // nothing.
-    std::vector<PID> internal_ids(num_points);
-    {
-        std::unique_lock<std::mutex> label_lookup_lock(label_lookup_lock_);
-        for (size_t i = 0; i < num_points; ++i) {
-            const auto found = label_lookup_.find(labels[i]);
-            if (found == label_lookup_.end()) {
-                throw std::invalid_argument("HNSW remove label is not in the index");
-            }
-            internal_ids[i] = found->second;
+    // Check every label before marking any point, so an unknown label removes nothing.
+    for (size_t i = 0; i < num_points; ++i) {
+        if (labels[i] >= num_stored_points_) {
+            throw std::invalid_argument("HNSW remove label is not in the index");
         }
     }
 
     size_t removed = 0;
-    for (const PID internal_id : internal_ids) {
+    for (size_t i = 0; i < num_points; ++i) {
+        const PID internal_id = labels[i];
         if (!is_removed(internal_id)) {
             const PID marked = raw_cluster_id(internal_id) | kRemovedMask;
             set_raw_cluster_id(internal_id, marked);
@@ -1406,6 +899,18 @@ size_t HierarchicalNSW::remove(const PID* labels, size_t num_points) {
     }
     num_removed_ += removed;
     return removed;
+}
+
+PID HierarchicalNSW::cluster_id_of(PID label) const {
+    if (data_level0_memory_ == nullptr) {
+        throw std::logic_error(
+            "HNSW index must be constructed or loaded before cluster lookup"
+        );
+    }
+    if (label >= num_stored_points_) {
+        throw std::invalid_argument("HNSW label is not in the index");
+    }
+    return stored_cluster_id(label);
 }
 
 // Code per dimension is (sign << ex_bits) + ex, up to nine bits, scaled by
@@ -1429,7 +934,7 @@ void HierarchicalNSW::reconstruct_rotated(PID internal_id, float* rotated) const
             1,
             bin.f_rescale(),
             rotated,
-            metric_type_
+            metric_.kernel()
         );
         return;
     }
@@ -1450,7 +955,7 @@ void HierarchicalNSW::reconstruct_rotated(PID internal_id, float* rotated) const
         ex_bits_ + 1,
         ex.f_rescale_ex(),
         rotated,
-        metric_type_
+        metric_.kernel()
     );
 }
 
@@ -1463,7 +968,7 @@ float HierarchicalNSW::quantized_distance(
         cached.rotated.resize(padded_dim_);
         reconstruct_rotated(query, cached.rotated.data());
         cached.prepared.emplace(
-            cached.rotated.data(), padded_dim_, ex_bits_, query_config_, metric_type_
+            cached.rotated.data(), padded_dim_, ex_bits_, query_config_, metric_.kernel()
         );
         cached.id = query;
     }
@@ -1472,7 +977,7 @@ float HierarchicalNSW::quantized_distance(
                            (stored_cluster_id(target) * padded_dim_);
     const float dist_sqr = euclidean_sqr(cached.rotated.data(), centroid, padded_dim_);
     const float g_error = std::sqrt(dist_sqr);
-    const float g_add = (metric_type_ == METRIC_IP)
+    const float g_add = (metric_.kernel() == METRIC_IP)
                             ? -dot_product(cached.rotated.data(), centroid, padded_dim_)
                             : dist_sqr;
 
@@ -1520,9 +1025,10 @@ PID HierarchicalNSW::mutually_connect_quant(
 void HierarchicalNSW::add_point_quant(
     PID new_node_id, int node_level, LinkStorage& link_list, detail::QuantQuery& query
 ) {
+    // Same lock protocol as add_point.
     std::unique_lock<std::mutex> node_lock(link_list_locks_[new_node_id]);
 
-    std::unique_lock<std::mutex> entry_point_lock(entry_point_mutex_);
+    std::unique_lock<std::mutex> entry_point_lock(*entry_point_mutex_);
     int previous_max_level = max_level_;
     PID current_id = entry_point_id_;
     if (node_level <= previous_max_level) {
@@ -1612,8 +1118,8 @@ void HierarchicalNSW::resize(size_t new_max_elements) {
     std::vector<LinkStorage> links;
     links.reserve(new_max_elements);
 
-    std::vector<int> levels(element_levels_);
-    levels.resize(new_max_elements);
+    std::vector<int> levels(new_max_elements);
+    std::copy_n(element_levels_.begin(), num_stored_points_, levels.begin());
     std::vector<std::mutex> locks(new_max_elements);
     auto pool = std::make_unique<VisitedSetPool>(1, new_max_elements);
 
@@ -1658,7 +1164,7 @@ std::vector<PID> HierarchicalNSW::add(
     }
     check_coordinates(data, num_points * dim_, dim_, "HNSW add data");
     std::vector<float> normalized;
-    if (cosine_) {
+    if (metric_.cosine()) {
         normalized = index_detail::normalized_rows(data, num_points, dim_, num_threads);
         data = normalized.data();
     }
@@ -1703,11 +1209,16 @@ std::vector<PID> HierarchicalNSW::add(
         config = quant::faster_config(padded_dim_, ex_bits_ + 1);
     }
 
-    // Drawn here because the generator is shared: the inserts below run in
-    // parallel and must not touch it.
+    // Point i gets label first + i below; add is not called concurrently, so the count
+    // cannot change in between.
+    const size_t first_label = num_stored_points_;
     std::vector<int> levels(num_points);
     for (size_t i = 0; i < num_points; ++i) {
-        levels[i] = random_level(level_multiplier_);
+        levels[i] = point_level(
+            seed_.value_or(kSeedlessLevelSeed),
+            level_multiplier_,
+            static_cast<PID>(first_label + i)
+        );
     }
 
     // Every link list is allocated before any of them is installed, so running
@@ -1732,55 +1243,34 @@ std::vector<PID> HierarchicalNSW::add(
 
     // Prepare every code before publishing the slots. If quantization or worker
     // creation fails, the graph and point count are unchanged.
-    {
-        std::unique_lock<std::mutex> label_lookup_lock(label_lookup_lock_);
-        if (num_stored_points_ + num_points > max_elements_) {
-            throw std::runtime_error("HNSW add exceeds the remaining capacity");
-        }
-        const auto first = static_cast<PID>(num_stored_points_.load());
-        index_detail::parallel_for(0, num_points, num_threads, [&](size_t i, size_t) {
-            const auto id = static_cast<PID>(first + i);
-            labels[i] = id;
-            std::memset(
-                data_level0_memory_.get() + (id * level0_record_bytes_),
-                0,
-                level0_record_bytes_
-            );
-            set_external_label(id, id);
-            set_raw_cluster_id(id, assigned[i]);
-            std::vector<float> rotated_data(padded_dim_);
-            rotator_->rotate(data + (i * dim_), rotated_data.data());
-            quant::quantize_split_single(
-                rotated_data.data(),
-                reinterpret_cast<float*>(centroids_memory_.get()) +
-                    (assigned[i] * padded_dim_),
-                padded_dim_,
-                ex_bits_,
-                bin_data(id),
-                ex_data(id),
-                metric_type_,
-                config
-            );
-        });
-        size_t registered = 0;
-        try {
-            for (; registered < num_points; ++registered) {
-                label_lookup_[labels[registered]] = labels[registered];
-            }
-        } catch (...) {
-            for (size_t i = 0; i < registered; ++i) {
-                label_lookup_.erase(labels[i]);
-            }
-            throw;
-        }
-        // Unstarted inserts are valid level-0 nodes with owned codes. Their
-        // upper-layer lists remain under RAII until an insert takes ownership.
-        link_lists_.resize(num_stored_points_ + num_points);
-        for (size_t i = 0; i < num_points; ++i) {
-            element_levels_[labels[i]] = 0;
-        }
-        num_stored_points_ += num_points;
+    index_detail::parallel_for(0, num_points, num_threads, [&](size_t i, size_t) {
+        const auto id = static_cast<PID>(first_label + i);
+        labels[i] = id;
+        std::memset(
+            data_level0_memory_.get() + (id * level0_record_bytes_), 0, level0_record_bytes_
+        );
+        set_external_label(id, id);
+        set_raw_cluster_id(id, assigned[i]);
+        std::vector<float> rotated_data(padded_dim_);
+        rotator_->rotate(data + (i * dim_), rotated_data.data());
+        quant::quantize_split_single(
+            rotated_data.data(),
+            reinterpret_cast<float*>(centroids_memory_.get()) + (assigned[i] * padded_dim_),
+            padded_dim_,
+            ex_bits_,
+            bin_data(id),
+            ex_data(id),
+            metric_.kernel(),
+            config
+        );
+    });
+    // Unstarted inserts are valid level-0 nodes with owned codes. Their
+    // upper-layer lists remain under RAII until an insert takes ownership.
+    link_lists_.resize(num_stored_points_ + num_points);
+    for (size_t i = 0; i < num_points; ++i) {
+        element_levels_[labels[i]] = 0;
     }
+    num_stored_points_ += num_points;
 
     index_detail::parallel_for(0, num_points, num_workers, [&](size_t i, size_t thread) {
         add_point_quant(labels[i], levels[i], link_lists[i], queries[thread]);

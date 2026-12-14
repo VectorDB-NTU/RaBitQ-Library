@@ -1,7 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "rabitqlib/core/detail/simd/matrix_dispatch.hpp"
+#include "matrix_dispatch.hpp"
 
 #define RABITQ_MATRIX_EIGEN_NAMESPACE rabitqlib_eigen_generic
 #include "matrix_kernels.hpp"

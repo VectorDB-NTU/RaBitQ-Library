@@ -221,9 +221,29 @@ V090 = {
 }
 
 
+# The FHT/block rotator, method 3, that 0.10 writes into new indexes, in the same cases
+# without the matrix rotator.
+V0100 = {name: routing for name, routing in V090.items() if "matrix" not in name}
+
+
+def writer_version(data):
+    return data[112:128].rstrip(b"\0").decode()
+
+
 @pytest.mark.parametrize("name", V090)
 def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
-    path = FIXTURES / "v0.9.0" / f"{name}.index"
+    check_format2_fixture(
+        "v0.9.0", name, V090[name], 2 if "matrix" in name else 1, tmp_path
+    )
+
+
+@pytest.mark.parametrize("name", V0100)
+def test_v0100_format2_loads_with_recorded_settings(name, tmp_path):
+    check_format2_fixture("v0.10.0", name, V0100[name], 3, tmp_path)
+
+
+def check_format2_fixture(release, name, routing, rotator_method, tmp_path):
+    path = FIXTURES / release / f"{name}.index"
     lines = path.with_suffix(".expected").read_text().splitlines()
     count, dim, nq, k = map(int, lines[0].split())
     queries = np.fromstring(lines[1], sep=" ", dtype=np.float32).reshape(nq, dim)
@@ -240,10 +260,12 @@ def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
     resaved = tmp_path / "resaved.index"
     original = cls.load(str(path))
     original.save(str(resaved))
-    # A resave keeps the stored rotation, FHT/Kac or matrix, which the codes rely on.
-    expected_method = 2 if "matrix" in name else 1
-    assert format2_file.rotator_method(path.read_bytes()) == expected_method
-    assert format2_file.rotator_method(resaved.read_bytes()) == expected_method
+    # The fixture names its release as the writer, a resave the current library. A resave
+    # keeps the stored rotation, which the codes rely on.
+    assert writer_version(path.read_bytes()) == release[1:]
+    assert writer_version(resaved.read_bytes()) == rabitqlib.__version__
+    assert format2_file.rotator_method(path.read_bytes()) == rotator_method
+    assert format2_file.rotator_method(resaved.read_bytes()) == rotator_method
     assert not path.with_name(path.name + ".hnsw").exists()
     assert not resaved.with_name(resaved.name + ".hnsw").exists()
     for index in (original, cls.load(str(resaved))):
@@ -252,7 +274,7 @@ def test_v090_format2_loads_with_recorded_settings(name, tmp_path):
         assert index.num_stored_points == count
         assert index.num_points == count - removed
         if cls is IvfIndex:
-            assert index.routing == V090[name]
+            assert index.routing == routing
         elif cls is HnswIndex:
             assert (index.M, index.ef_construction) == (8, 64)
         else:
@@ -357,6 +379,15 @@ def test_untrained_hnsw_file_from_v072_loads_and_trains(tmp_path):
         "call train or set_centroids$",
     ):
         index.add(data, num_threads=1)
+    with pytest.raises(
+        RuntimeError,
+        match="^HnswIndex loaded from an untrained file must be trained before "
+        "cluster_id_of; call train or set_centroids$",
+    ):
+        index.cluster_id_of(0)
+    empty = HnswIndex.load(str(FIXTURES / "v0.7.2" / "hnsw4_empty_l2.index"))
+    empty.shrink_to_fit()
+    assert empty.capacity == 1
     index.train(data, num_threads=1)
     index.add(data, num_threads=1)
     ids, _ = index.search(data[:3], 5)
@@ -367,3 +398,51 @@ def test_untrained_hnsw_file_from_v072_loads_and_trains(tmp_path):
     assert len(reloaded) == 200
     assert reloaded.num_clusters == 16
     np.testing.assert_array_equal(reloaded.search(data[:3], 5)[0], ids)
+
+
+def test_hnsw_cluster_id_of_follows_labels_that_differ_from_slots(tmp_path):
+    # Releases up to 0.9 saved files in which points are not in the slots of their
+    # labels: a multi-threaded first add, or construct, took slots in thread order. No
+    # frozen fixture has such labels, so reverse them in a copy of a v0.8.3 file, whose
+    # header gives the record layout.
+    source = FIXTURES / "v0.8.3" / "hnsw1_l2.index"
+    data = bytearray(source.read_bytes())
+    count, padded_dim, num_clusters = (
+        struct.unpack_from("<Q", data, offset)[0] for offset in (8, 24, 32)
+    )
+    (links_bytes,) = struct.unpack_from("<Q", data, 65)  # the cluster ID follows
+    (label_offset,) = struct.unpack_from("<I", data, 89)
+    (record_bytes,) = struct.unpack_from("<Q", data, 93)
+    records = 157 + num_clusters * padded_dim * 4
+    assert count == 130
+    clusters = []  # by slot, with the removal mark
+    for slot in range(count):
+        record = records + slot * record_bytes
+        assert struct.unpack_from("<I", data, record + label_offset)[0] == slot
+        clusters.append(struct.unpack_from("<I", data, record + links_bytes)[0])
+        struct.pack_into("<I", data, record + label_offset, count - 1 - slot)
+    removed = 0x80000000
+    assert clusters == [1 | removed] + [2] * 32 + [3] * 97
+    path = tmp_path / "reversed_labels.index"
+    path.write_bytes(data)
+
+    index = HnswIndex.load(path)
+    by_label = [cluster & ~removed for cluster in reversed(clusters)]
+    assert [index.cluster_id_of(label) for label in range(count)] == by_label
+    assert index.cluster_id_of(129) == 1  # removed, on slot 0
+
+    # The recorded queries find the same points under their new labels. The top 5
+    # distances of these queries have no ties, so the order cannot change with the
+    # labels, which break ties.
+    lines = source.with_suffix(".expected").read_text().splitlines()
+    _, dim, nq, k = map(int, lines[0].split())
+    queries = np.fromstring(lines[1], sep=" ", dtype=np.float32).reshape(nq, dim)
+    reference_ids = np.loadtxt(lines[2:])[:, 0].astype(np.int64).reshape(nq, k)
+    original_ids, original_distances = HnswIndex.load(source).search(
+        queries, k, ef_search=64
+    )
+    np.testing.assert_array_equal(original_ids, reference_ids)
+    ids, distances = index.search(queries, k, ef_search=64)
+    np.testing.assert_array_equal(ids, count - 1 - reference_ids)
+    np.testing.assert_array_equal(distances, original_distances)
+    assert index.remove([129]) == 0
