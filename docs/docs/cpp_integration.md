@@ -1,8 +1,8 @@
 # C++ integration
 
 These component targets and the stable core v1 API are introduced in 0.7.0.
-First [get the source](installation.md#get-the-source); see the
-[migration guide](modular_migration.md).
+First [get the source](installation.md#get-the-source). To upgrade from 0.9, see
+[From 0.9 to 0.10](modular_migration.md#from-09-to-010) in the migration guide.
 
 ## Choose a component
 

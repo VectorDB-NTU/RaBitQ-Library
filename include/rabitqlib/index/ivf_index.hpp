@@ -72,7 +72,9 @@ class IvfIndex {
     // Load an index saved by any release, with its rotation; the result is trained.
     static IvfIndex load(const char* filename);
 
-    // Requires at least one stored point. Releases up to 0.8 cannot read the file.
+    // Requires at least one stored point. Releases up to 0.8 cannot read the file,
+    // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded
+    // from 0.9 or earlier keeps its rotation, so 0.9 can still read it after saving.
     void save(const char* filename) const;
 
     /**

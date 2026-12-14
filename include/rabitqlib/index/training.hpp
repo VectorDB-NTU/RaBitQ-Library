@@ -29,7 +29,8 @@ inline rabitqkmeans::RaBitQKMeansParameters default_training_parameters(
 }
 
 namespace ivf {
-// IVF::train uses RaBitQKMeans up to this many clusters and QGKMeans above it.
+// IvfIndex training (train and the first add) uses RaBitQKMeans up to this many
+// clusters and QGKMeans above it.
 // Tentative: this threshold has not been measured.
 inline constexpr size_t kMaxRaBitQKMeansClusters = 2000;
 }  // namespace ivf

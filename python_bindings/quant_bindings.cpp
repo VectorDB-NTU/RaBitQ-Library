@@ -2155,8 +2155,9 @@ terms : numpy.void of QUERY_TERMS_DTYPE)doc"
         py::arg("out") = py::none(),
         R"doc(Apply the reference estimator formula to the caller's inner products.
 
-distance = add + g_add + rescale * (ip + g_k1xsumq * (2**nbits - 1)),
-error = error_factor * g_error, and refine_input = ip.
+distance = factors['add'] + g_add + factors['rescale'] * (ip + g_k1xsumq * (2**nbits - 1)),
+error = factors['error'] * g_error, and refine_input = ip, where g_add, g_k1xsumq and
+g_error are the fields of terms.
 
 Parameters
 ----------

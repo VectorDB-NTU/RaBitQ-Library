@@ -577,8 +577,10 @@ path : str, bytes, bytearray, or os.PathLike
 Notes
 -----
 A trained index without vectors raises RuntimeError; add vectors first.
-The saved state includes the rotation used to build the index and its seed;
-releases up to 0.8 cannot read the file.)doc"
+The saved state includes the rotation used to build the index and its seed.
+Releases up to 0.8 cannot read the file, and 0.9 cannot read an index created
+by 0.10 (FHT/block rotation); an index loaded from a file of 0.9 or earlier
+keeps its rotation, so 0.9 can still read it after saving.)doc"
         )
         .def_static(
             "load",

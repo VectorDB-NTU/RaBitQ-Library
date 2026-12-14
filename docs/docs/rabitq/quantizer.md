@@ -256,6 +256,7 @@ SymphonyQG and clustering use the two-factor `QGBatchDataMap` layout from
 
 #include "rabitqlib/fastscan/encoder.hpp"
 #include "rabitqlib/fastscan/estimator.hpp"
+#include "rabitqlib/utils/space.hpp"
 
 int main() {
     size_t dim = 768;

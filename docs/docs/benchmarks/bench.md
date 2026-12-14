@@ -19,6 +19,9 @@ differ; this is neither an exact-recall nor an equal-memory comparison.
 | SymphonyQG · 4-bit | 90.45% | 3,070 | 4.39 | `ef=512` |
 
 These use the 0.8.2 measurements with one search thread and one query per call.
+They predate the FHT/block rotation that 0.10 uses for new indexes and k-means, and
+the 0.10 fix to PiPNN pruning under cosine and inner product; new 0.10 indexes give
+different results (see the [0.10.0 notes](../releases/0.10.0.md#changes-to-results)).
 Each setting has one timing pass. QPS includes Python call overhead after warm-up
 and excludes loading. Index size is serialized storage including sidecars, not
 resident or peak RAM. The figure and this table are a static export:

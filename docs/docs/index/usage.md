@@ -270,9 +270,9 @@ naming the class; `add` checks its data before the row count of a first `add`.
 
 ## Index file compatibility
 
-The compatibility suite loads frozen files written by v0.5.2, v0.8.3, v0.9.0 and v0.10.0,
-compares search IDs and distances, and verifies save/load migration and rejection of
-truncated or unsupported versions. Every index saves in
+The compatibility suite loads frozen files written by v0.5.2, v0.7.2, v0.8.3, v0.9.0 and
+v0.10.0, compares search IDs and distances, and verifies save/load migration and
+rejection of truncated or unsupported versions. Every index saves in
 [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2),
 which records the construction seed. See the
 [fixture provenance and coverage](https://github.com/VectorDB-NTU/RaBitQ-Library/tree/main/tests/fixtures/persistence).

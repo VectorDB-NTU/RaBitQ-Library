@@ -352,6 +352,12 @@ The C++ API of earlier releases could also save an index before training it. Suc
 file loads untrained, with `num_clusters` 16; its first `add` does not train it, so
 call `train` or `set_centroids` before `add`.
 
+A file saved by 0.9 or earlier after a multi-threaded first `add` stores points in slots
+that differ from their IDs. 0.10 moves each point to the slot equal to its ID on every
+`load`, which took about 37–38 ms more for 1M-point files; save the index once with 0.10
+to avoid it. A file whose point IDs are not exactly `0` to `n - 1`, in some order, raises
+`FormatError`; no release writes such files.
+
 New HNSW-RaBitQ indexes pad dimensions to multiples of 32 for all supported bit widths.
 Loading preserves the saved padded dimension and rotation, so older indexes
 using multiples of 64 remain readable.

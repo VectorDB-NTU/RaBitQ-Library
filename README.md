@@ -34,7 +34,7 @@ approximate nearest-neighbor search. See the [research papers](https://vectordb-
 - **v0.9.0:** removes the Python forms 0.8 deprecated, saves index format 2, and adds
   the cosine metric, `int64` IDs and C++ index classes that match the Python API
   ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.9.0/)).
-- **v0.8.5:** accepts the names 0.9 will use (`capacity`, `routing`, `ef_search`,
+- **v0.8.5:** accepts the names 0.9 uses (`capacity`, `routing`, `ef_search`,
   k-means `nbits`) and deprecates the 0.8 spellings they replace
   ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.8.5/)).
 
@@ -210,7 +210,7 @@ listed above.
 
 - [Documentation](https://vectordb-ntu.github.io/RaBitQ-Library/) and [algorithm overview](https://vectordb-ntu.github.io/RaBitQ-Library/rabitq/rabitq/).
 - [Papers and citations](https://vectordb-ntu.github.io/RaBitQ-Library/papers/) for the research behind the library.
-- [Release notes](https://github.com/VectorDB-NTU/RaBitQ-Library/releases), the [Python migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/) and the [0.7 migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/modular_migration/).
+- [Release notes](https://github.com/VectorDB-NTU/RaBitQ-Library/releases), the [Python migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/) and the [C++ migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/modular_migration/#from-09-to-010).
 - [GPU implementation](https://github.com/Stardust-SJF/cuvs_rabitq/tree/cuvs_ivf_rabitq) in cuVS.
 
 ## Contributing

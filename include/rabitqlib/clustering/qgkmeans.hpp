@@ -24,7 +24,7 @@ struct QGKMeansParameters {
     // Normalize centroids after each update.
     bool spherical = false;
     uint32_t seed = 42;
-    // Warn below this number of training vectors per centroid.
+    // With verbose, warn below this number of training vectors per centroid.
     size_t min_points_per_centroid = 39;
     // Stop when the absolute relative objective (WCSS) change is at most this value.
     double early_stop_threshold = 0.0;

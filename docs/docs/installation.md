@@ -44,8 +44,9 @@ python -m pip install "rabitqlib>=0.10.0"
 ```
 
 To upgrade from 0.9, see the [migration guide](python_migration.md#from-09-to-010) and the
-[0.10.0 release notes](releases/0.10.0.md). For changes from 0.6.0, see the
-[0.7.0 upgrade notes](releases/0.7.0.md).
+[0.10.0 release notes](releases/0.10.0.md). C++ programs: see
+[From 0.9 to 0.10](modular_migration.md#from-09-to-010) (install into an empty prefix and
+rebuild). For changes from 0.6.0, see the [0.7.0 upgrade notes](releases/0.7.0.md).
 
 Wheels target the platforms above and require no compiler or CMake.
 Every wheel bundles its OpenMP runtime (GNU OpenMP on Linux, LLVM OpenMP on

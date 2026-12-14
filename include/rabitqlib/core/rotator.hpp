@@ -123,7 +123,6 @@ class MatrixRotator final : public Rotator<T> {
 extern template class MatrixRotator<float>;
 extern template class MatrixRotator<double>;
 
-// Internal linkage: the per-ISA HNSW search sources include this header.
 static inline void flip_sign(const uint8_t* flip, float* data, size_t dim) {
     simd::flip_sign(flip, data, dim);
 }
@@ -201,7 +200,8 @@ std::unique_ptr<Rotator<float>> make_rotator_for_loading(
 
 // Return an owning pointer; wrap it in RAII and use size() for the output dimension.
 // FHT/block (the default) and FHT/Kac support float; their seeds give the same rotation on
-// every platform.
+// every platform. FHT/Kac throws std::invalid_argument when padded_dim exceeds twice the
+// largest power of two not above dim.
 // Matrix rotation supports float/double; its seed reproduces the matrix only with
 // the same standard library and build, so persist matrix rotators with save().
 template <typename T>

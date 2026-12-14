@@ -36,8 +36,9 @@ struct HnswOptions {
  *
  * Create it, then add vectors: the first add trains an untrained index on them. Call
  * train on a sample, or set_centroids, first to choose the training data or the
- * centroids. Search, remove and save need a trained index. Capacity grows on add, at
- * least doubling; reserve preallocates it and shrink_to_fit releases the unused part.
+ * centroids. Search, remove, cluster_id_of and save need a trained index. Capacity grows
+ * on add, at least doubling; reserve preallocates it and shrink_to_fit releases the unused
+ * part.
  *
  * IDs are the row numbers the index assigns, consecutive from 0 in the order points are
  * added. Removed points keep their IDs.
@@ -67,7 +68,9 @@ class HnswIndex {
     // set_centroids before add.
     static HnswIndex load(const char* filename);
 
-    // Requires at least one stored point. Releases up to 0.8 cannot read the file.
+    // Requires at least one stored point. Releases up to 0.8 cannot read the file,
+    // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded
+    // from 0.9 or earlier keeps its rotation, so 0.9 can still read it after saving.
     void save(const char* filename) const;
 
     /**
@@ -192,8 +195,9 @@ class HnswIndex {
     [[nodiscard]] MetricType metric() const;
     [[nodiscard]] size_t M() const;
     [[nodiscard]] size_t ef_construction() const;
-    // No value for an index loaded from a file of a release up to 0.8. A file written by
-    // the C++ HierarchicalNSW class of 0.9 may hold a seed above 32 bits.
+    // No value for an index loaded from a file of a release up to 0.8, or re-saved from
+    // one. A file written by the C++ HierarchicalNSW class of 0.9 may hold a seed above
+    // 32 bits.
     [[nodiscard]] std::optional<uint64_t> seed() const;
     // Points the index can hold before it grows, including removed ones.
     [[nodiscard]] size_t capacity() const;

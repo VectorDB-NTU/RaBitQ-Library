@@ -15,7 +15,9 @@ for later changes.
 rabitqlib 0.9 needs txtai 9.15.0 or later. txtai 9.14.0, the first release with
 the backend, uses call forms that 0.9 removes and fails with it; rabitqlib 0.8
 still accepts them, with deprecation warnings. Its `ann` extra only declares
-`rabitqlib>=0.5.1`, so with txtai 9.14.0 keep `rabitqlib<0.9`.
+`rabitqlib>=0.5.1`, so with txtai 9.14.0 keep `rabitqlib<0.9`. txtai 9.15.0 also works with
+rabitqlib 0.10; 0.9 cannot read the indexes 0.10 creates, so keep a copy saved with 0.9 if
+you may need to go back.
 
 ## Select the backend
 
@@ -72,9 +74,10 @@ estimates in quantized modes; normalization does not remove quantization error.
 The first build adds with every available CPU, capped by `OMP_NUM_THREADS`, so an
 HNSW-RaBitQ graph built with several threads differs between runs even with the same
 `randomseed`. An index saved with rabitqlib 0.9 uses index format 2, which rabitqlib 0.8
-cannot read.
+cannot read, and rabitqlib 0.9 cannot read an index that 0.10 creates.
 
-txtai's RaBitQ tests pass with this adapter on rabitqlib 0.8.5 and on a 0.9 build.
+txtai's RaBitQ tests pass with this adapter on rabitqlib 0.8.5, on a 0.9 build and on a
+0.10 release candidate.
 That establishes the integration path, not production deployment scale or a
 performance gain.
 

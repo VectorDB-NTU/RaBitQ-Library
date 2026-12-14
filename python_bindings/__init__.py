@@ -1,4 +1,6 @@
-"""Python bindings for RaBitQLib indexes and clustering.
+"""Public Python interfaces for RaBitQ indexes and clustering.
+
+Array shapes and numeric ranges are documented runtime constraints.
 
 The installed ``rabitqlib`` package loads its compiled ``._rabitqlib`` extension
 and adds the clustering wrappers. Import public classes from ``rabitqlib``.

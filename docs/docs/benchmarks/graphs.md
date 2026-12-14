@@ -1,6 +1,9 @@
 # Graph benchmark
 
 RaBitQ-Library results were measured with **0.8.2 on 2026-11-02 (Asia/Singapore)**.
+They predate the FHT/block rotation that 0.10 uses for new indexes and k-means, and
+the 0.10 fix to PiPNN pruning under cosine and inner product; new 0.10 indexes give
+different results (see the [0.10.0 notes](../releases/0.10.0.md#changes-to-results)).
 Each baseline retains its latest measurement and was not rerun.
 See the [source revisions, environments and comparison limits](bench.md#package-installation).
 

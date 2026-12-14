@@ -545,7 +545,10 @@ path : str, bytes, bytearray, or os.PathLike
 Notes
 -----
 A trained index without vectors raises RuntimeError; add vectors first.
-The one file includes HNSW centroid routing; releases up to 0.8 cannot read it.)doc"
+The one file includes HNSW centroid routing. Releases up to 0.8 cannot read it,
+and 0.9 cannot read an index created by 0.10 (FHT/block rotation); an index
+loaded from a file of 0.9 or earlier keeps its rotation, so 0.9 can still read
+it after saving.)doc"
         )
         .def_static(
             "load",

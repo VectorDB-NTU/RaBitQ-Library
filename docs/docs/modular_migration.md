@@ -166,8 +166,8 @@ HNSW-RaBitQ no longer exposes `HierarchicalNSW::rawDataPtr_`, `ResultRecord`, `C
 or `BoundedKNN` as public interfaces. The construction pointer and search helpers
 are private implementation details. This is a C++ source compatibility break:
 code that accessed those members must stop doing so. Pass construction input through
-`construct()` and consume the distance/label pairs returned by `search()`; there are
-no public replacements for the internal candidate types. 0.10 no longer installs
+`construct()` (0.7–0.9) and consume the distance/label pairs returned by `search()`;
+there are no public replacements for the internal candidate types. 0.10 no longer installs
 `HierarchicalNSW`; use `HnswIndex`
 ([see below](#index-classes-no-longer-installed)). Construction borrows its
 input buffers only until the synchronous call returns or throws. This visibility
@@ -364,8 +364,8 @@ counts from their removal markers.
 
 ## Downstream rollout
 
-Pin 0.7.0 in downstream migration PRs and validate the affected integration
-entry points with their maintainers.
+Pin the release you migrate to in downstream migration PRs and validate the affected
+integration entry points with their maintainers.
 Projects that have not migrated can continue pinning their supported old release.
 
 The conformance suite preserves the frozen v1 source consumer and historical index

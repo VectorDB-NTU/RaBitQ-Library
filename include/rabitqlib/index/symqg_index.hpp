@@ -58,7 +58,9 @@ class SymqgIndex {
     // Load an index saved by any release; it is built, so add throws.
     static SymqgIndex load(const char* filename);
 
-    // Requires a built or loaded index. Releases up to 0.8 cannot read the file.
+    // Requires a built or loaded index. Releases up to 0.8 cannot read the file,
+    // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded
+    // from 0.9 or earlier keeps its rotation, so 0.9 can still read it after saving.
     void save(const char* filename) const;
 
     /**
@@ -114,11 +116,12 @@ class SymqgIndex {
     [[nodiscard]] size_t nbits() const;
     [[nodiscard]] MetricType metric() const;
     [[nodiscard]] size_t max_degree() const;
-    // No value for an index loaded from a file of a release up to 0.8.
+    // No value for an index loaded from a file of a release up to 0.8, or re-saved from
+    // one.
     [[nodiscard]] std::optional<size_t> ef_construction() const;
     [[nodiscard]] std::optional<symqg::QGInitialization> init() const;
-    // No value for an index loaded from a file of a release up to 0.8. Always below 2^32,
-    // so it can be passed back as SymqgOptions::seed.
+    // No value for an index loaded from a file of a release up to 0.8, or re-saved from
+    // one. Always below 2^32, so it can be passed back as SymqgOptions::seed.
     [[nodiscard]] std::optional<uint64_t> seed() const;
     // Searchable points: 0 until add.
     [[nodiscard]] size_t num_points() const;
@@ -136,7 +139,8 @@ class SymqgIndex {
     MetricType metric_;
     size_t nbits_;
     size_t max_degree_;
-    // Settings of the current graph or of add; unknown for a file of a release up to 0.8.
+    // Settings of the current graph or of add; unknown for a file of a release up to 0.8,
+    // or re-saved from one.
     std::optional<size_t> ef_construction_;
     std::optional<symqg::QGInitialization> init_;
     std::optional<uint32_t> seed_;

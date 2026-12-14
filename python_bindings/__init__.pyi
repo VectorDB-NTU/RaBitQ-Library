@@ -47,13 +47,13 @@ class KMeansIterationStats:
         """Iteration number, starting at 1."""
     @property
     def obj(self) -> float:
-        """Objective measured before the centroid update."""
+        """Objective of the iteration: for RaBitQKMeans and QGKMeans, measured before the centroid update; for QGEMeans, the sum of the mini-batch assignment distances."""
     @property
     def shift(self) -> float:
-        """Total squared centroid displacement during the update."""
+        """Total squared centroid displacement over the iteration's centroid updates."""
     @property
     def nsplit(self) -> int:
-        """Number of empty centroids repaired by splitting."""
+        """Number of centroids repaired: empty centroids split by RaBitQKMeans and QGKMeans, or centroids revived by QGEMeans."""
 
 class IvfIndex:
     """An approximate nearest-neighbor index using IVF.
@@ -346,7 +346,10 @@ class IvfIndex:
         Notes
         -----
         A trained index without vectors raises RuntimeError; add vectors first.
-        The one file includes HNSW centroid routing; releases up to 0.8 cannot read it.
+        The one file includes HNSW centroid routing. Releases up to 0.8 cannot read it,
+        and 0.9 cannot read an index created by 0.10 (FHT/block rotation); an index
+        loaded from a file of 0.9 or earlier keeps its rotation, so 0.9 can still read
+        it after saving.
         """
 
     @staticmethod
@@ -721,8 +724,10 @@ class HnswIndex:
         Notes
         -----
         A trained index without vectors raises RuntimeError; add vectors first.
-        The saved state includes the rotation used to build the index and its seed;
-        releases up to 0.8 cannot read the file.
+        The saved state includes the rotation used to build the index and its seed.
+        Releases up to 0.8 cannot read the file, and 0.9 cannot read an index created
+        by 0.10 (FHT/block rotation); an index loaded from a file of 0.9 or earlier
+        keeps its rotation, so 0.9 can still read it after saving.
         """
 
     @staticmethod
@@ -1010,8 +1015,10 @@ class SymqgIndex:
 
         Notes
         -----
-        The saved state includes the rotation used to build the index and its seed;
-        releases up to 0.8 cannot read the file.
+        The saved state includes the rotation used to build the index and its seed.
+        Releases up to 0.8 cannot read the file, and 0.9 cannot read an index created
+        by 0.10 (FHT/block rotation); an index loaded from a file of 0.9 or earlier
+        keeps its rotation, so 0.9 can still read it after saving.
         """
 
     @staticmethod
