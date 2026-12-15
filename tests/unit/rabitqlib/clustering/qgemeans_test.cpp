@@ -909,6 +909,28 @@ TEST(QGEMeansTest, IsDeterministicAcrossGraphBuildThreadCounts) {
     EXPECT_EQ(parallel.distances, single.distances);
 }
 
+TEST(QGEMeansTest, IsReproducibleWhenTheGraphBuildsOnFourThreads) {
+    // Overlapping clusters and small batches make the graph searches, and so the
+    // results, depend on every rebuilt graph; 512 centroids build on 4 threads.
+    constexpr size_t kManyClusters = 512;
+    constexpr size_t kPoints = kManyClusters * 8;
+    std::mt19937 rng(11);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kPoints * kDim);
+    std::generate(data.begin(), data.end(), [&] { return normal(rng); });
+    const auto train = [&](uint32_t threads) {
+        QGEMeansParameters parameters = small_parameters(threads);
+        parameters.batch_size = 64;
+        QGEMeans model(kDim, kManyClusters, parameters);
+        model.train(kPoints, data.data());
+        return model.centroids;
+    };
+    const auto single = train(1);
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        EXPECT_EQ(train(4), single) << repeat;
+    }
+}
+
 TEST(QGEMeansTest, AssignReproducesTrainingAssignmentsWithCachedQuerySums) {
     // From 512 padded dimensions training reuses cached query sums; assign() does not.
     constexpr size_t kWide = 512;

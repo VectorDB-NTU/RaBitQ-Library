@@ -46,6 +46,12 @@ struct Candidate {
     uint16_t hash;
 };
 
+// Rows order candidates by distance, then ID, so a row keeps the same candidates
+// whatever order workers merge them in, even when distances tie.
+bool closer(float distance, PID id, const Candidate& other) {
+    return distance < other.distance || (distance == other.distance && id < other.id);
+}
+
 // Collection maintains hash-sorted, bounded rows under their own locks. After
 // collection finishes, each row is pruned once and reused to hold only selected IDs.
 class CandidateTable {
@@ -71,7 +77,7 @@ class CandidateTable {
         auto* row = table_.data() + source * capacity_;
         auto& size = sizes_[source];
         auto& furthest = worst_[source];
-        if (size == capacity_ && distance >= row[furthest].distance) {
+        if (size == capacity_ && !closer(distance, target, row[furthest])) {
             return;
         }
         auto* pos = std::lower_bound(
@@ -81,7 +87,7 @@ class CandidateTable {
         );
         const size_t slot = static_cast<size_t>(pos - row);
         if (slot < size && pos->hash == hash) {
-            if (distance >= pos->distance) {
+            if (!closer(distance, target, *pos)) {
                 return;
             }
             *pos = {target, distance, hash};
@@ -104,7 +110,7 @@ class CandidateTable {
                 row,
                 row + size,
                 [](const Candidate& a, const Candidate& b) {
-                    return a.distance < b.distance;
+                    return closer(a.distance, a.id, b);
                 }
             ) -
             row

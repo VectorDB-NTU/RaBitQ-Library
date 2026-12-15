@@ -1239,27 +1239,44 @@ TEST(QgConstructionTest, RefreshRejectsUnbuiltQuantizedAndInvalidInput) {
 }
 
 TEST(QgConstructionTest, ParallelBuildMatchesSerialWithDistanceTies) {
-    // Integer lattice points have many equal distances, so candidate order must not
-    // depend on which thread collected a candidate first.
-    constexpr size_t kCount = 512;
+    // Integer lattice points and repeated points have many equal distances, so no
+    // candidate list may depend on which thread collected a candidate first.
     constexpr size_t kDim = 64;
     std::mt19937 rng(3);
     std::uniform_int_distribution<int> coordinate(-2, 2);
-    std::vector<float> data(kCount * kDim);
-    std::generate(data.begin(), data.end(), [&] {
+    std::vector<float> lattice(2048 * kDim);
+    std::generate(lattice.begin(), lattice.end(), [&] {
         return static_cast<float>(coordinate(rng));
     });
-    const auto build = [&](size_t threads) {
-        QuantizedGraph<float> graph(
-            kCount, kDim, 32, METRIC_L2, RotatorType::FhtKacRotator, 0, 42
-        );
-        QGBuilder builder(graph, 40, data.data(), threads, QGInitialization::PiPNN, 42);
-        builder.build();
-        return QGConstructionTestAccess::rows(graph);
-    };
-    const auto serial = build(1);
-    for (int repeat = 0; repeat < 3; ++repeat) {
-        EXPECT_EQ(build(4), serial) << repeat;
+    std::normal_distribution<float> normal;
+    std::vector<float> repeated(2048 * kDim);
+    for (size_t id = 0; id < 2048; id += 2) {
+        std::generate_n(repeated.begin() + id * kDim, kDim, [&] { return normal(rng); });
+        std::copy_n(repeated.begin() + id * kDim, kDim, repeated.begin() + (id + 1) * kDim);
+    }
+    for (const auto* data : {&lattice, &repeated}) {
+        for (auto metric : {METRIC_L2, METRIC_IP}) {
+            for (size_t bits : {0U, 4U}) {
+                SCOPED_TRACE(
+                    ::testing::Message() << (data == &lattice ? "lattice" : "repeated")
+                                         << "/" << static_cast<int>(metric) << "/" << bits
+                );
+                const auto build = [&](size_t threads) {
+                    QuantizedGraph<float> graph(
+                        2048, kDim, 32, metric, RotatorType::FhtBlockRotator, bits, 42
+                    );
+                    QGBuilder builder(
+                        graph, 40, data->data(), threads, QGInitialization::PiPNN, 42
+                    );
+                    builder.build();
+                    return QGConstructionTestAccess::rows(graph);
+                };
+                const auto serial = build(1);
+                for (size_t threads : {4U, 16U}) {
+                    EXPECT_EQ(build(threads), serial) << threads;
+                }
+            }
+        }
     }
 }
 

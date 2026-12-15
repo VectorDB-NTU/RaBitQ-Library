@@ -301,5 +301,30 @@ TEST(QgPipnnTest, AdaptiveRootTilesPreservePartitionsAcrossThreadCounts) {
         }
     }
 }
+TEST(QgPipnnTest, TiedDistancesGiveTheSameGraphOnAnyThreadCount) {
+    // Coordinates in {-1, 0, 1} and repeated rows give many equal distances, so the
+    // candidate rows must not keep whichever tied candidate a worker merged first.
+    constexpr size_t kCount = 4096, kDim = 64;
+    std::mt19937 rng(5);
+    std::uniform_int_distribution<int> coordinate(-1, 1);
+    std::vector<float> data(kCount * kDim);
+    for (size_t id = 0; id < kCount; id += 2) {
+        for (size_t k = 0; k < kDim; ++k) {
+            data[id * kDim + k] = data[(id + 1) * kDim + k] =
+                static_cast<float>(coordinate(rng));
+        }
+    }
+    for (auto metric : {METRIC_L2, METRIC_IP}) {
+        SCOPED_TRACE(static_cast<int>(metric));
+        const auto serial = build_initial_graph(data.data(), kCount, kDim, 32, metric, 1);
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            const auto parallel =
+                build_initial_graph(data.data(), kCount, kDim, 32, metric, 16);
+            EXPECT_EQ(parallel.offsets, serial.offsets) << repeat;
+            EXPECT_EQ(parallel.neighbors, serial.neighbors) << repeat;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace rabitqlib::symqg::detail
