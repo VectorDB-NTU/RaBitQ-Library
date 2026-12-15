@@ -20,7 +20,8 @@ namespace rabitqlib::qgemeans::detail {
  * Mini-batch e-means over an assignment policy, the counterpart of LloydKMeans. Its
  * members are compiled in src/clustering/qgemeans.cpp and explicitly instantiated
  * there for QGEMeans only. Parameters provides niter, batch_size, verbose, seed,
- * final_assignment and num_threads. The policy is a complete type providing
+ * final_assignment, num_threads and max_rebuild_gap. The policy is a complete
+ * type providing
  *
  *   static constexpr const char* kName;  // prefixes messages and output
  *   struct ModelState;  // kept by the model for assign(), nothrow movable
@@ -31,6 +32,7 @@ class EMeans : public Parameters {
    public:
     using Parameters::batch_size;
     using Parameters::final_assignment;
+    using Parameters::max_rebuild_gap;
     using Parameters::niter;
     using Parameters::num_threads;
     using Parameters::seed;

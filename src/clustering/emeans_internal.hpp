@@ -15,6 +15,9 @@ namespace rabitqlib::qgemeans::detail {
 
 constexpr double kAlphaMinFactor = 0.1;
 constexpr size_t kReviveEvery = 5;
+// Fraction of the mini-batches that rebuild the centroid graph every time before
+// rebuilds are spaced out.
+constexpr double kRebuildWarmup = 0.25;
 constexpr float kInitialMass = 1.0F / 65536.0F;
 // Cost-based revival: a centroid may move when its removal cost R, the EMA of
 // d2 - d1 over its vectors, is at most zero or below kRemovalThreshold times the
@@ -46,6 +49,34 @@ struct Recipe {
 [[nodiscard]] Recipe resolve_recipe(size_t n, size_t k, size_t niter, size_t batch_size);
 
 [[nodiscard]] double scheduled_alpha(double alpha0, size_t step, size_t total_steps);
+
+// Mini-batches between centroid-graph rebuilds at step: 1 for the first
+// kRebuildWarmup of the run, then growing linearly to max_gap at the end.
+[[nodiscard]] size_t rebuild_gap(size_t step, size_t total_steps, size_t max_gap);
+
+// Chooses, before each step, between rebuilding and refreshing the assignment
+// graph, and runs revival every kReviveEvery steps. A refresh keeps the graph's
+// edges, which cannot follow the long moves of revival, so a due revival waits
+// until the step before the next rebuild, or the last step, after which the final
+// assignment builds a fresh graph. With max_gap 1 every step rebuilds and revival
+// is never delayed.
+class GraphSchedule {
+   public:
+    GraphSchedule(size_t total_steps, size_t max_gap);
+
+    [[nodiscard]] bool rebuild_due(size_t step) const;
+
+    void rebuilt(size_t step);
+
+    // Called after step's update; true when revival should run now.
+    [[nodiscard]] bool revive_after(size_t step);
+
+   private:
+    size_t total_steps_;
+    size_t max_gap_;
+    size_t last_rebuild_ = 0;
+    bool revival_pending_ = false;
+};
 
 // A pass seed equal to the initialization seed moves by the golden-ratio
 // constant, so a pass never replays the initialization draw.

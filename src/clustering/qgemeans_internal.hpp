@@ -18,17 +18,18 @@ constexpr uint32_t kSearchResults = 2;
 );
 
 // SymphonyQG assignment for EMeans: a raw-vector graph over the current centroids,
-// rebuilt by every prepare() and searched for each row's two nearest centroids,
-// without hints. The query-sum cache is filled during the first pass, which visits
-// every row once, and reused afterwards. assign() searches a cached graph over
-// the final centroids.
+// rebuilt by every prepare(), moved to them with its edges kept by every refresh(),
+// and searched for each row's two nearest centroids, without hints. The query-sum
+// cache is filled during the first pass, which visits every row once, and reused
+// afterwards. assign() searches a cached graph over the final centroids.
 // assign_batch labels rows[i] (row i when rows is null) of the training x with the
 // nearest prepared centroid it finds, which a graph search may miss and whose ties
 // it breaks in no fixed order, and returns exact squared L2 distances to that
 // centroid and, when second_distances is non-null, to the second one found;
 // infinity when the assignment finds only one centroid. Revival reads
 // second - first as each vector's removal cost.
-// prepare() may borrow the centroids until the next prepare().
+// prepare() and refresh() may borrow the centroids until the next prepare() or
+// refresh(); refresh() requires an earlier prepare().
 class QGEAssignment::Worker {
     const float* data_;
     const float* centroids_ = nullptr;
@@ -43,6 +44,8 @@ class QGEAssignment::Worker {
     );
 
     void prepare(const float* centroids);
+
+    void refresh(const float* centroids);
 
     void assign_batch(
         const size_t* rows,

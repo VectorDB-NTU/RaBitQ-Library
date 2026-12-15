@@ -57,7 +57,7 @@ class QGBuilder {
     size_t dim_;
     size_t max_degree_;  // degree bound for qg, multiple of 32
     QGInitialization initialization_ = QGInitialization::PiPNN;
-    PID entry_point_ = 0;  // chosen by reset, published when a build completes
+    PID entry_point_ = 0;  // chosen by reset or refresh, published by build or refresh
     static constexpr size_t kMaxCandidatePoolSize = 750;
     static constexpr size_t kMaxPrunedSize = 300;
     // Striped locks bound reverse-edge collection memory independently of the point count.
@@ -104,6 +104,10 @@ class QGBuilder {
 
     void initialize_storage(const float* data);
 
+    // Stores data in the graph and the build cache and picks the entry point, the
+    // vertex nearest the mean. Begins a build: the graph is unready until finished.
+    void store_vectors(const float* data);
+
     void initialize_seed(
         const float* data,
         const std::vector<size_t>& offsets,
@@ -143,6 +147,17 @@ class QGBuilder {
      * Cached vectors and queries are owned; input may be released after reset.
      */
     void reset(const float* data);
+
+    /** Move every vertex of a built raw-vector graph to data, keeping its edges.
+     * Re-encodes each row's neighbor codes against the new positions and picks the
+     * entry point again as reset() does; costs far less than reset() plus build()
+     * when the vectors moved little. Pending neighbor scores are dropped, so a later
+     * refine() or build() rescores the kept edges at the new positions. Requires
+     * rows this builder wrote. Rejected input (null or non-finite data, or an
+     * unready or quantized graph) leaves the graph unchanged; a later failure
+     * leaves it unready, and only reset() may follow.
+     */
+    void refresh(const float* data);
 
     // One complete search/prune/reverse-edge/degree-completion iteration. Call
     // before serving a seeded graph: searches require full final rows.

@@ -72,6 +72,39 @@ double scheduled_alpha(double alpha0, size_t step, size_t total_steps) {
     return alpha0 * (kAlphaMinFactor + ((1.0 - kAlphaMinFactor) * cosine));
 }
 
+size_t rebuild_gap(size_t step, size_t total_steps, size_t max_gap) {
+    if (max_gap <= 1) {
+        return 1;
+    }
+    const double progress =
+        static_cast<double>(step) / static_cast<double>(std::max<size_t>(1, total_steps));
+    if (progress < kRebuildWarmup) {
+        return 1;
+    }
+    const double grown = (progress - kRebuildWarmup) / (1.0 - kRebuildWarmup);
+    return 1 + static_cast<size_t>((grown * static_cast<double>(max_gap - 1)) + 0.5);
+}
+
+GraphSchedule::GraphSchedule(size_t total_steps, size_t max_gap)
+    : total_steps_(total_steps), max_gap_(max_gap) {}
+
+bool GraphSchedule::rebuild_due(size_t step) const {
+    return step == 0 || step - last_rebuild_ >= rebuild_gap(step, total_steps_, max_gap_);
+}
+
+void GraphSchedule::rebuilt(size_t step) { last_rebuild_ = step; }
+
+bool GraphSchedule::revive_after(size_t step) {
+    if ((step + 1) % kReviveEvery == 0) {
+        revival_pending_ = true;
+    }
+    if (revival_pending_ && (step + 1 == total_steps_ || rebuild_due(step + 1))) {
+        revival_pending_ = false;
+        return true;
+    }
+    return false;
+}
+
 // A pass seed equal to the initialization seed moves by the golden-ratio
 // constant, so a pass never replays the initialization draw.
 uint32_t iteration_seed(uint64_t seed, uint64_t iteration) {
@@ -485,6 +518,11 @@ void QGEAssignment::Worker::prepare(const float* centroids) {
     assigner_.rebuild_centroid_graph(centroids);
 }
 
+void QGEAssignment::Worker::refresh(const float* centroids) {
+    centroids_ = centroids;
+    assigner_.refresh_centroid_graph(centroids);
+}
+
 void QGEAssignment::Worker::assign_batch(
     const size_t* rows,
     size_t count,
@@ -632,6 +670,7 @@ void EMeans<Parameters, Assignment>::fit(size_t n, const float* x, bool assign_a
     std::vector<size_t> order(n);
     std::vector<float> iteration_start(state.centroids.size());
     size_t step = 0;
+    GraphSchedule schedule(recipe.total_steps, max_rebuild_gap);
     for (size_t iteration = 0; iteration < niter; ++iteration) {
         const bool last = iteration + 1 == niter;
         std::copy(state.centroids.begin(), state.centroids.end(), iteration_start.begin());
@@ -644,7 +683,12 @@ void EMeans<Parameters, Assignment>::fit(size_t n, const float* x, bool assign_a
         for (size_t begin = 0; begin < n; begin += recipe.batch_size) {
             const size_t rows = std::min(recipe.batch_size, n - begin);
             const size_t* batch = order.data() + begin;
-            graph.prepare(state.centroids.data());
+            if (schedule.rebuild_due(step)) {
+                graph.prepare(state.centroids.data());
+                schedule.rebuilt(step);
+            } else {
+                graph.refresh(state.centroids.data());
+            }
             graph.assign_batch(
                 batch,
                 rows,
@@ -659,7 +703,7 @@ void EMeans<Parameters, Assignment>::fit(size_t n, const float* x, bool assign_a
                 last,
                 num_workers
             );
-            if ((step + 1) % kReviveEvery == 0) {
+            if (schedule.revive_after(step)) {
                 nsplit += revive(state, last);
             }
             ++step;
@@ -764,6 +808,11 @@ void EMeans<Parameters, Assignment>::validate_parameters() const {
     clustering::detail::validate_common_parameters(
         Assignment::kName, d, k, niter, "niter", num_threads, final_assignment
     );
+    if (max_rebuild_gap == 0) {
+        throw std::invalid_argument(
+            std::string(Assignment::kName) + " max_rebuild_gap must be positive"
+        );
+    }
     Worker::validate_parameters(d, k, *this);
 }
 
