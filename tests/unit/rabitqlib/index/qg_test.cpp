@@ -17,10 +17,12 @@
 #include <future>
 #include <ios>
 #include <limits>
+#include <map>
 #include <memory>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -1031,6 +1033,8 @@ TEST(QgConstructionTest, CachedResetMatchesFreshConstruction) {
 TEST(QgConstructionTest, RefreshMovesVerticesAndKeepsEdges) {
     constexpr size_t kCount = 41;
     constexpr size_t kEfBuild = 40;
+    // Rows after the move without the build cache, which the cached runs must match.
+    std::map<std::tuple<size_t, int, size_t>, std::vector<char>> moved_rows;
     for (bool cache : {false, true}) {
         for (size_t dim : {65U, 1025U}) {
             for (auto metric : {METRIC_L2, METRIC_IP}) {
@@ -1093,6 +1097,15 @@ TEST(QgConstructionTest, RefreshMovesVerticesAndKeepsEdges) {
                     EXPECT_EQ(std::memcmp(stored.data(), moved.data(), stored.size()), 0);
                     EXPECT_NE(QGConstructionTestAccess::rows(graph), built_rows);
                     EXPECT_EQ(graph.num_points(), kCount);
+                    const auto key =
+                        std::make_tuple(dim, static_cast<int>(metric), threads);
+                    if (cache) {
+                        EXPECT_EQ(
+                            QGConstructionTestAccess::rows(graph), moved_rows.at(key)
+                        );
+                    } else {
+                        moved_rows[key] = QGConstructionTestAccess::rows(graph);
+                    }
 
                     builder.refresh(original.data());
                     EXPECT_EQ(QGConstructionTestAccess::rows(graph), built_rows);
