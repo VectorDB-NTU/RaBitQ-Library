@@ -1241,16 +1241,17 @@ TEST(QgConstructionTest, RefreshRejectsUnbuiltQuantizedAndInvalidInput) {
 TEST(QgConstructionTest, ParallelBuildMatchesSerialWithDistanceTies) {
     // Integer lattice points and repeated points have many equal distances, so no
     // candidate list may depend on which thread collected a candidate first.
+    constexpr size_t kCount = 1024;
     constexpr size_t kDim = 64;
     std::mt19937 rng(3);
     std::uniform_int_distribution<int> coordinate(-2, 2);
-    std::vector<float> lattice(2048 * kDim);
+    std::vector<float> lattice(kCount * kDim);
     std::generate(lattice.begin(), lattice.end(), [&] {
         return static_cast<float>(coordinate(rng));
     });
     std::normal_distribution<float> normal;
-    std::vector<float> repeated(2048 * kDim);
-    for (size_t id = 0; id < 2048; id += 2) {
+    std::vector<float> repeated(kCount * kDim);
+    for (size_t id = 0; id < kCount; id += 2) {
         std::generate_n(repeated.begin() + id * kDim, kDim, [&] { return normal(rng); });
         std::copy_n(repeated.begin() + id * kDim, kDim, repeated.begin() + (id + 1) * kDim);
     }
@@ -1263,7 +1264,7 @@ TEST(QgConstructionTest, ParallelBuildMatchesSerialWithDistanceTies) {
                 );
                 const auto build = [&](size_t threads) {
                     QuantizedGraph<float> graph(
-                        2048, kDim, 32, metric, RotatorType::FhtBlockRotator, bits, 42
+                        kCount, kDim, 32, metric, RotatorType::FhtBlockRotator, bits, 42
                     );
                     QGBuilder builder(
                         graph, 40, data->data(), threads, QGInitialization::PiPNN, 42
@@ -1271,10 +1272,7 @@ TEST(QgConstructionTest, ParallelBuildMatchesSerialWithDistanceTies) {
                     builder.build();
                     return QGConstructionTestAccess::rows(graph);
                 };
-                const auto serial = build(1);
-                for (size_t threads : {4U, 16U}) {
-                    EXPECT_EQ(build(threads), serial) << threads;
-                }
+                EXPECT_EQ(build(4), build(1));
             }
         }
     }

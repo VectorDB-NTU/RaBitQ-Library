@@ -854,8 +854,8 @@ TEST(QGEMeansTest, SpacedRebuildsKeepTheObjective) {
 }
 
 TEST(QGEMeansTest, SpacedRebuildsAreDeterministicAcrossWorkerCounts) {
-    // Below 256 centroids the graph builds on one thread, whose graphs do not
-    // depend on scheduling; searches and updates still use every worker.
+    // 128 centroids keep this check cheap; IsReproducibleWhenTheGraphBuildsOnFourThreads
+    // covers spaced rebuilds whose graphs build on several threads.
     constexpr size_t kManyClusters = 128;
     const auto single = train_overlapping(kManyClusters, 8, 1);
     EXPECT_NE(single->centroids, train_overlapping(kManyClusters, 1, 1)->centroids);
@@ -910,24 +910,34 @@ TEST(QGEMeansTest, IsDeterministicAcrossGraphBuildThreadCounts) {
 }
 
 TEST(QGEMeansTest, IsReproducibleWhenTheGraphBuildsOnFourThreads) {
-    // Overlapping clusters and small batches make the graph searches, and so the
-    // results, depend on every rebuilt graph; 512 centroids build on 4 threads.
+    // Every point appears twice, so centroids can coincide and many distances tie,
+    // and small batches rebuild the graph often; 512 centroids build on 4 threads.
+    // With max_rebuild_gap 8, the 64 mini-batches run 30 rebuilds and 34 refreshes.
+    // On 0.10 most 4-thread runs differed from the 1-thread run.
     constexpr size_t kManyClusters = 512;
     constexpr size_t kPoints = kManyClusters * 8;
     std::mt19937 rng(11);
     std::normal_distribution<float> normal;
     std::vector<float> data(kPoints * kDim);
-    std::generate(data.begin(), data.end(), [&] { return normal(rng); });
-    const auto train = [&](uint32_t threads) {
+    for (size_t id = 0; id < kPoints; id += 2) {
+        std::generate_n(data.begin() + id * kDim, kDim, [&] { return normal(rng); });
+        std::copy_n(data.begin() + id * kDim, kDim, data.begin() + (id + 1) * kDim);
+    }
+    const auto train = [&](uint32_t threads, uint32_t gap) {
         QGEMeansParameters parameters = small_parameters(threads);
+        parameters.niter = 1;
         parameters.batch_size = 64;
+        parameters.max_rebuild_gap = gap;
         QGEMeans model(kDim, kManyClusters, parameters);
         model.train(kPoints, data.data());
         return model.centroids;
     };
-    const auto single = train(1);
-    for (int repeat = 0; repeat < 2; ++repeat) {
-        EXPECT_EQ(train(4), single) << repeat;
+    for (uint32_t gap : {1U, 8U}) {
+        SCOPED_TRACE(gap);
+        const auto single = train(1, gap);
+        for (int repeat = 0; repeat < 2; ++repeat) {
+            EXPECT_EQ(train(4, gap), single) << repeat;
+        }
     }
 }
 
