@@ -2561,9 +2561,9 @@ native call, or pass <code>num_threads=1</code>, in such processes.
 CPUs (<code>None</code> or <code>0</code>); the clustering classes default to <code>0</code>. <code>search</code> defaults to one thread (<code>None</code> or <code>1</code>).
 Multithreaded HNSW-RaBitQ <code>add</code> links points in a nondeterministic order, and so
 does a multithreaded build of IVF-RaBitQ's HNSW centroid routing by <code>train</code>,
-<code>set_centroids</code> or the first <code>add</code>. IVF-RaBitQ training of more than 2,000 clusters uses
-<code>QGKMeans</code>, whose multithreaded result can also vary between runs. Pass <code>num_threads=1</code>,
-and <code>seed=</code> to the constructor, when a build must be reproducible.
+<code>set_centroids</code> or the first <code>add</code>. HNSW-RaBitQ training and IVF-RaBitQ training of up
+to 2,000 clusters use <code>RaBitQKMeans</code>, whose result can depend on the thread count.
+Pass <code>num_threads=1</code>, and <code>seed=</code> to the constructor, when a build must be reproducible.
 On Linux, CPU detection accounts for affinity and OpenMP binding. Apply binding
 before starting the program.</p>
 <p>C++ paths use UTF-8 on Windows and native path bytes on POSIX.

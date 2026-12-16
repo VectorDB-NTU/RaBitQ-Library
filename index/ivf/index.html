@@ -2703,7 +2703,7 @@ centroids and cluster IDs.</p>
 </tr>
 <tr>
 <td><code>seed</code></td>
-<td>Rotation seed in <code>[0, 2**32 - 1]</code> and the initial <code>cp.seed</code>. The default (Python <code>None</code>, an empty C++ <code>std::optional</code>) draws one at random; <code>seed</code> reports it (C++ <code>std::optional&lt;uint64_t&gt;</code>, always below 2^32), and passing it back reproduces the index with the same release and build, the same data and parameters, and <code>num_threads=1</code> wherever training runs (<code>train</code> or a training first <code>add</code>; above 2,000 clusters training uses QGKMeans, whose multithreaded result can vary between runs) and, for HNSW routing, wherever the routing graph is built.</td>
+<td>Rotation seed in <code>[0, 2**32 - 1]</code> and the initial <code>cp.seed</code>. The default (Python <code>None</code>, an empty C++ <code>std::optional</code>) draws one at random; <code>seed</code> reports it (C++ <code>std::optional&lt;uint64_t&gt;</code>, always below 2^32), and passing it back reproduces the index with the same release and build, the same data and parameters, and <code>num_threads=1</code> wherever training runs (<code>train</code> or a training first <code>add</code>; up to 2,000 clusters training uses <code>RaBitQKMeans</code>, whose result can depend on the thread count) and, for HNSW routing, wherever the routing graph is built.</td>
 </tr>
 <tr>
 <td><code>metric</code></td>

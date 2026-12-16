@@ -2661,9 +2661,13 @@ after capping it to the available CPUs.</p>
 Cluster-count requirements are listed above. Training does not normalize or
 mutate the input; provide normalized vectors for spherical mode.</p>
 <p>Empty clusters are reseeded from distant points; duplicate data can still leave
-empty clusters in the final assignment. Thread scheduling can affect graph
-construction and floating-point reductions, so a fixed seed does not guarantee
-identical multithreaded results.</p>
+empty clusters in the final assignment. RaBitQKMeans computes the mean of the training
+points from per-thread partial sums, so its result can depend on the number of workers
+it actually uses (<code>num_threads</code> is an upper limit): a fixed worker count is
+reproducible, and <code>num_threads=1</code> gives the same result whatever the machine's CPU
+count. Different toolchains or SIMD backends can still change results. QGKMeans and
+QGEMeans are not affected: with the same seed, build and standard library, every
+thread count gives the same centroids and assignments.</p>
 <h3 id="training-set-sampling">Training-set sampling<a class="headerlink" href="#training-set-sampling" title="Permanent link">&para;</a></h3>
 <p>Sampling is disabled by default. When <code>max_points_per_centroid</code> is positive
 and <code>n &gt; k * max_points_per_centroid</code>, training draws
@@ -2824,11 +2828,9 @@ freshly built graph.</p>
 <p>C++ and Python use the same names. The centroid graph always stores raw
 float32 centroids, and QGEMeans has no <code>spherical</code>, sampling or early-stop
 setting. Mini-batch sums accumulate in
-float32, as in the Faiss reference. Below 256 clusters the centroid graph is built on
-one thread, so with the same seed, build and standard library every thread count gives
-the same centroids and assignments. From 256 clusters with more than one thread, the
-graph is built on <code>min(num_threads, k / 128)</code> threads and, as for QGKMeans, results can
-differ between runs; pass <code>num_threads=1</code> for reproducible results.</p>
+float32, as in the Faiss reference. With the same seed, build and standard library,
+every thread count gives the same centroids and assignments, for any <code>k</code> and
+<code>max_rebuild_gap</code>.</p>
 <p><code>obj</code> and <code>iteration_stats</code> have one entry per iteration: <code>obj</code> sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's
 update; <code>shift</code> is the squared centroid displacement over the iteration; and
@@ -2892,7 +2894,7 @@ written directly, and <code>std::invalid_argument</code> for invalid <code>x</co
 In C++ the parameters are public members of the k-means object, and <code>assign</code>
 reads their current values: changing them after training, for example
 <code>final_assignment</code>, <code>seed</code>, <code>spherical</code> (where the class has it) or, for the QG
-classes, the graph parameters and <code>num_threads</code>, can change later assignments, and an
+classes, the graph parameters, can change later assignments, and an
 invalid value makes <code>assign</code> throw <code>std::invalid_argument</code>. QGKMeans checks
 <code>max_degree</code>, <code>ef_construction</code>, <code>ef_search</code> and <code>graph_build_iterations</code> there only
 for approximate assignment, the only mode that uses the graph. Leave them unchanged
