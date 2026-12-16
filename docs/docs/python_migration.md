@@ -82,8 +82,8 @@ work if you want to run k-means yourself.
 - **Seeds.** `IvfIndex` still draws a random rotation seed by default, and now
   reports it as `index.seed`; pass it back as `seed=` to reproduce an index with the same
   release, build, data and parameters. Also pass `num_threads=1` wherever training runs
-  (`train` or a training first `add`; above 2,000 clusters training uses `QGKMeans`, whose
-  multithreaded result can vary between runs) and, with HNSW routing, wherever the
+  (`train` or a training first `add`; up to 2,000 clusters training uses `RaBitQKMeans`,
+  whose result can depend on the thread count) and, with HNSW routing, wherever the
   routing graph is built.
   Indexes loaded from files written by releases up to 0.8 report `seed=None`.
 - **HNSW-RaBitQ `num_clusters`** reports the configured count (16 by default)

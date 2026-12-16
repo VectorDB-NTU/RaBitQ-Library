@@ -128,9 +128,13 @@ Cluster-count requirements are listed above. Training does not normalize or
 mutate the input; provide normalized vectors for spherical mode.
 
 Empty clusters are reseeded from distant points; duplicate data can still leave
-empty clusters in the final assignment. Thread scheduling can affect graph
-construction and floating-point reductions, so a fixed seed does not guarantee
-identical multithreaded results.
+empty clusters in the final assignment. RaBitQKMeans computes the mean of the training
+points from per-thread partial sums, so its result can depend on the number of workers
+it actually uses (`num_threads` is an upper limit): a fixed worker count is
+reproducible, and `num_threads=1` gives the same result whatever the machine's CPU
+count. Different toolchains or SIMD backends can still change results. QGKMeans and
+QGEMeans are not affected: with the same seed, build and standard library, every
+thread count gives the same centroids and assignments.
 
 ### Training-set sampling
 
@@ -251,11 +255,9 @@ freshly built graph.
 C++ and Python use the same names. The centroid graph always stores raw
 float32 centroids, and QGEMeans has no `spherical`, sampling or early-stop
 setting. Mini-batch sums accumulate in
-float32, as in the Faiss reference. Below 256 clusters the centroid graph is built on
-one thread, so with the same seed, build and standard library every thread count gives
-the same centroids and assignments. From 256 clusters with more than one thread, the
-graph is built on `min(num_threads, k / 128)` threads and, as for QGKMeans, results can
-differ between runs; pass `num_threads=1` for reproducible results.
+float32, as in the Faiss reference. With the same seed, build and standard library,
+every thread count gives the same centroids and assignments, for any `k` and
+`max_rebuild_gap`.
 
 `obj` and `iteration_stats` have one entry per iteration: `obj` sums the mini-batch
 assignment distances of that iteration, each measured before that mini-batch's
@@ -333,7 +335,7 @@ written directly, and `std::invalid_argument` for invalid `x` or `centroids`.
 In C++ the parameters are public members of the k-means object, and `assign`
 reads their current values: changing them after training, for example
 `final_assignment`, `seed`, `spherical` (where the class has it) or, for the QG
-classes, the graph parameters and `num_threads`, can change later assignments, and an
+classes, the graph parameters, can change later assignments, and an
 invalid value makes `assign` throw `std::invalid_argument`. QGKMeans checks
 `max_degree`, `ef_construction`, `ef_search` and `graph_build_iterations` there only
 for approximate assignment, the only mode that uses the graph. Leave them unchanged
