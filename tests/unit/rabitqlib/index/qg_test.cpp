@@ -205,6 +205,42 @@ struct QGConstructionTestAccess {
         }
         return result;
     }
+    // Rows a builder would write at data for graph's current edges.
+    static std::vector<char> rows_encoded_at(
+        const QuantizedGraph<float>& graph,
+        const std::vector<float>& data,
+        MetricType metric
+    ) {
+        QuantizedGraph<float> expected(
+            graph.max_elements_,
+            graph.dim_,
+            graph.max_degree_,
+            metric,
+            graph.rotator_->type(),
+            0,
+            42
+        );
+        const auto centroid =
+            compute_centroid(data.data(), graph.max_elements_, graph.dim_, 1);
+        expected.set_build_vectors(QGBuildKey(), centroid.data(), data.data(), 1);
+        const size_t padded = expected.padded_dim_;
+        for (PID id = 0; id < graph.max_elements_; ++id) {
+            const auto row = graph.get_neighbors(id);
+            std::vector<PID> ids(graph.max_degree_);
+            for (size_t j = 0; j < ids.size(); ++j) {
+                ids[j] = row[j];
+            }
+            std::vector<float> rotated((ids.size() + 1) * padded);
+            for (size_t j = 0; j < ids.size(); ++j) {
+                expected.rotated_row(ids[j], rotated.data() + j * padded);
+            }
+            expected.rotated_row(id, rotated.data() + ids.size() * padded);
+            expected.encode_neighbors(
+                QGBuildKey(), id, ids, rotated.data(), rotated.data() + ids.size() * padded
+            );
+        }
+        return rows(expected);
+    }
     static std::vector<PID> neighbor_ids(const QuantizedGraph<float>& graph) {
         std::vector<PID> result;
         for (PID id = 0; id < graph.max_elements_; ++id) {
@@ -1037,7 +1073,7 @@ TEST(QgConstructionTest, RefreshMovesVerticesAndKeepsEdges) {
     std::map<std::tuple<size_t, int, size_t>, std::vector<char>> moved_rows;
     for (bool cache : {false, true}) {
         for (size_t dim : {65U, 1025U}) {
-            for (auto metric : {METRIC_L2, METRIC_IP}) {
+            for (auto metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
                 for (size_t threads : {1U, 3U}) {
                     SCOPED_TRACE(
                         ::testing::Message() << cache << "/" << dim << "/"
@@ -1092,10 +1128,22 @@ TEST(QgConstructionTest, RefreshMovesVerticesAndKeepsEdges) {
                     fresh_builder.build();
                     EXPECT_NE(graph.entry_point(), built_entry);
                     EXPECT_EQ(graph.entry_point(), fresh.entry_point());
+                    // A cosine graph stores and encodes the normalized vectors.
+                    const auto stored_moved = metric == METRIC_COSINE
+                                                  ? rabitq_test::normalized_rows(moved, dim)
+                                                  : moved;
                     const auto stored = QGConstructionTestAccess::codes(graph);
-                    ASSERT_EQ(stored.size(), moved.size() * sizeof(float));
-                    EXPECT_EQ(std::memcmp(stored.data(), moved.data(), stored.size()), 0);
+                    ASSERT_EQ(stored.size(), stored_moved.size() * sizeof(float));
+                    EXPECT_EQ(
+                        std::memcmp(stored.data(), stored_moved.data(), stored.size()), 0
+                    );
                     EXPECT_NE(QGConstructionTestAccess::rows(graph), built_rows);
+                    EXPECT_EQ(
+                        QGConstructionTestAccess::rows(graph),
+                        QGConstructionTestAccess::rows_encoded_at(
+                            graph, stored_moved, metric
+                        )
+                    );
                     EXPECT_EQ(graph.num_points(), kCount);
                     const auto key =
                         std::make_tuple(dim, static_cast<int>(metric), threads);
