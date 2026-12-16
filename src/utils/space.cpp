@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "rabitqlib/utils/bitops.hpp"
+#include "rabitqlib/utils/memory.hpp"
 #include "rabitqlib/utils/openmp.hpp"  // IWYU pragma: keep (configuration macros)
 #include "rabitqlib/utils/tools.hpp"
 #include "rabitqlib/utils/warmup_space.hpp"
@@ -113,38 +114,34 @@ template <typename T>
 std::vector<T> compute_centroid_impl(
     const T* data, size_t num_points, size_t dim, size_t num_threads
 ) {
+    // Workers split the coordinates, not the points, and each sums its contiguous
+    // range row by row in point order, so every worker count rounds as one worker
+    // does. The ranges start at multiples of 16 coordinates in a 64-byte aligned
+    // buffer, so no two workers write the same cache line while summing.
+    constexpr size_t kBlock = 16;
+    const size_t num_blocks = div_round_up(dim, kBlock);
+    std::vector<T, memory::AlignedAllocator<T, 64>> sums(num_blocks * kBlock, 0);
 #if RABITQ_USE_OPENMP
-    const int thread_count = detail::openmp_team_size(num_threads, num_points);
+    const int thread_count = detail::openmp_team_size(num_threads, num_blocks);
+#pragma omp parallel for schedule(static) num_threads(thread_count)
 #else
     static_cast<void>(num_threads);
     constexpr int thread_count = 1;
 #endif
-    std::vector<std::vector<T>> all_results(thread_count, std::vector<T>(dim, 0));
-
-#if RABITQ_USE_OPENMP
-#pragma omp parallel for schedule(dynamic) num_threads(thread_count)
-#endif
-    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points);
-         ++index) {
-        const size_t i = static_cast<size_t>(index);
-#if RABITQ_USE_OPENMP
-        const int tid = omp_get_thread_num();
-#else
-        constexpr int tid = 0;
-#endif
-        std::vector<T>& cur_results = all_results[tid];
-        const T* cur_data = data + (dim * i);
-        for (size_t k = 0; k < dim; ++k) {
-            cur_results[k] += cur_data[k];
+    for (int worker = 0; worker < thread_count; ++worker) {
+        const auto workers = static_cast<size_t>(thread_count);
+        const auto index = static_cast<size_t>(worker);
+        const size_t begin = std::min(dim, num_blocks * index / workers * kBlock);
+        const size_t end = std::min(dim, num_blocks * (index + 1) / workers * kBlock);
+        T* range = sums.data() + begin;
+        for (size_t i = 0; i < num_points; ++i) {
+            const T* cur_data = data + (dim * i) + begin;
+            for (size_t k = 0; k < end - begin; ++k) {
+                range[k] += cur_data[k];
+            }
         }
     }
-
-    std::vector<T> centroid(dim, 0);
-    for (auto& one_res : all_results) {
-        for (size_t i = 0; i < dim; ++i) {
-            centroid[i] += one_res[i];
-        }
-    }
+    std::vector<T> centroid(sums.begin(), sums.begin() + static_cast<std::ptrdiff_t>(dim));
     T inv_num_points = 1 / static_cast<T>(num_points);
 
     for (size_t i = 0; i < dim; ++i) {

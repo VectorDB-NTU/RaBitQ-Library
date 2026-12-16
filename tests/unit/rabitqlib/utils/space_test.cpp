@@ -28,6 +28,33 @@ TEST(SpaceHelpersTest, CentroidSupportsRequestedWorkerCounts) {
     }
 }
 
+TEST(SpaceHelpersTest, CentroidIsBitwiseIndependentOfWorkerCount) {
+    constexpr size_t kCount = 5000;
+    // Three blocks of coordinates, the last one partial, so several workers run.
+    constexpr size_t kDim = 37;
+    std::vector<float> data(kCount * kDim);
+    for (size_t i = 0; i < data.size(); ++i) {
+        data[i] = static_cast<float>((i * 2654435761U) % 1000003) * 1e-3F;
+    }
+    // Each coordinate is the float sum in point order, times 1 / count.
+    std::vector<float> expected(kDim, 0.0F);
+    for (size_t i = 0; i < kCount; ++i) {
+        for (size_t k = 0; k < kDim; ++k) {
+            expected[k] += data[i * kDim + k];
+        }
+    }
+    for (float& value : expected) {
+        value *= 1.0F / static_cast<float>(kCount);
+    }
+    const auto serial = compute_centroid(data.data(), kCount, kDim, 1);
+    ASSERT_EQ(serial, expected);
+    for (size_t workers : {2U, 3U, 8U}) {
+        const auto parallel = compute_centroid(data.data(), kCount, kDim, workers);
+        EXPECT_EQ(std::memcmp(parallel.data(), serial.data(), kDim * sizeof(float)), 0)
+            << workers;
+    }
+}
+
 TEST(PackBinaryTest, SupportsUnalignedOutput) {
     constexpr size_t kDim = 128;
     std::array<int, kDim> binary_code{};

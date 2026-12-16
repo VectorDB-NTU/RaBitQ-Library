@@ -86,8 +86,8 @@ single-threaded construction is reproducible within the same build environment,
 also across save and load: single-threaded adds to a loaded copy build the same
 graph as the same adds to the original. With more than one thread, only the level of
 each ID is reproducible. The links vary between runs, and a first `add` that trains
-also trains with that many threads, so the centroids, codes and routing may vary too
-(see [clustering](../clustering.md#parameters-and-input)). A seed is drawn unless one
+also trains with that many threads, so the centroids and codes can differ from a
+one-thread build (see [clustering](../clustering.md#parameters-and-input)). A seed is drawn unless one
 is given, and `train` and `add` default to every available CPU, so **default builds
 are not reproducible**: pass a seed to the constructor and one thread to `add` when
 you need the same graph again. Different toolchains or SIMD backends can

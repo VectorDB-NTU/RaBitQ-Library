@@ -186,9 +186,9 @@ native call, or pass `num_threads=1`, in such processes.
 CPUs (`None` or `0`); the clustering classes default to `0`. `search` defaults to one thread (`None` or `1`).
 Multithreaded HNSW-RaBitQ `add` links points in a nondeterministic order, and so
 does a multithreaded build of IVF-RaBitQ's HNSW centroid routing by `train`,
-`set_centroids` or the first `add`. IVF-RaBitQ training of more than 2,000 clusters uses
-`QGKMeans`, whose multithreaded result can also vary between runs. Pass `num_threads=1`,
-and `seed=` to the constructor, when a build must be reproducible.
+`set_centroids` or the first `add`. HNSW-RaBitQ training and IVF-RaBitQ training of up
+to 2,000 clusters use `RaBitQKMeans`, whose result can depend on the thread count.
+Pass `num_threads=1`, and `seed=` to the constructor, when a build must be reproducible.
 On Linux, CPU detection accounts for affinity and OpenMP binding. Apply binding
 before starting the program.
 

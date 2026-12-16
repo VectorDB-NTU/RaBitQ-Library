@@ -263,7 +263,8 @@ void scalar_quantize(
     scalar_impl::scalar_quantize_optimized(result, vec0, dim, lo, delta);
 }
 
-// T is float or double. Runs on OpenMP threads when the library was built with OpenMP.
+// T is float or double. Runs on OpenMP threads when the library was built with OpenMP;
+// every num_threads gives the same result, bit for bit, as one thread.
 template <typename T>
 std::vector<T> compute_centroid(const T*, size_t, size_t, size_t) {
     static_assert(

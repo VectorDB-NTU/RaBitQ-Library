@@ -77,7 +77,7 @@ index, and `train` only checks its input.
 | `ef_construction` | Default 200: positive construction search window used by `add`. |
 | `init` | `"pipnn"` (default) or `"random"`; C++ `symqg::QGInitialization::PiPNN` or `Random`. |
 | `metric` | L2 (default), inner product or [cosine](usage.md#the-cosine-metric): Python `"l2"`, `"ip"` or `"cosine"`. |
-| `seed` | Rotation and graph-construction seed in `[0, 2**32 - 1]`. The default (Python `None`, an empty C++ `std::optional`) draws one at random; `seed` reports it (C++ `std::optional<uint64_t>`, always below 2^32), and passing it back with one thread rebuilds the same graph from the same data. |
+| `seed` | Rotation and graph-construction seed in `[0, 2**32 - 1]`. The default (Python `None`, an empty C++ `std::optional`) draws one at random; `seed` reports it (C++ `std::optional<uint64_t>`, always below 2^32), and passing it back with any thread count rebuilds the same graph from the same data, with the same release, build, standard library, SIMD backend and parameters. |
 | `k`, `ef_search` | `k` is from 1 to 2^31 and may exceed the point count; slots the graph cannot fill are padded with ID `-1` (C++ `kNoId`) and distance `+inf`. An omitted `ef_search` (Python `None`) uses `max(k, 64)`, an explicit 0 raises `ValueError` (C++ `std::invalid_argument`), and smaller values are raised to `k`, as for HNSW-RaBitQ. It replaces `ef`, which 0.9 removed. |
 | `num_threads` | `add` defaults to every available logical CPU, capped by `OMP_NUM_THREADS`, and `search` to 1; for `add`, no value (Python `None`, C++ `std::nullopt`) and 0 select the available CPUs. |
 

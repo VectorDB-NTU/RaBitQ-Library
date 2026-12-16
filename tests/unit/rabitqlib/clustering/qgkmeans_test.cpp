@@ -1023,8 +1023,8 @@ TEST(QGKMeansTest, EmptyClusterRecoveryPreservesMeansAndFarthestSeedSelection) {
                 const auto clustering =
                     train_qgkmeans(kDim, kClusters, parameters, data.data(), kPoints);
                 ASSERT_EQ(clustering.iteration_stats.front().nsplit, empty_clusters);
-                // Parallel graph construction may choose a different duplicate
-                // seed assignment, but occupied means and selected seeds must match.
+                // Compare the rows as a set: the occupied means and the selected
+                // seeds must match, whichever centroid slot holds each.
                 std::vector<std::vector<float>> expected_rows, actual_rows;
                 for (size_t cluster = 0; cluster < kClusters; ++cluster) {
                     const size_t offset = cluster * kDim;
@@ -1045,6 +1045,48 @@ TEST(QGKMeansTest, EmptyClusterRecoveryPreservesMeansAndFarthestSeedSelection) {
                 }
                 EXPECT_EQ(std::count(counts.begin(), counts.end(), size_t{0}), 0);
             }
+        }
+    }
+}
+
+TEST(QGKMeansTest, IsReproducibleWhenTheGraphBuildsOnFourThreads) {
+    // Every point appears twice, so many distances tie; 512 centroids build the
+    // centroid graph on 4 threads in the 4-worker run.
+    constexpr size_t kDim = 64, kClusters = 512, kPoints = kClusters * 8;
+    std::mt19937 rng(11);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kPoints * kDim);
+    for (size_t point = 0; point < kPoints; point += 2) {
+        float* row = data.data() + point * kDim;
+        std::generate_n(row, kDim, [&] { return normal(rng); });
+        double squared_norm = 0;
+        for (size_t dim = 0; dim < kDim; ++dim) {
+            squared_norm += static_cast<double>(row[dim]) * row[dim];
+        }
+        // Unit rows serve both the L2 and the spherical runs.
+        const double scale = 1.0 / std::sqrt(squared_norm);
+        for (size_t dim = 0; dim < kDim; ++dim) {
+            row[dim] = static_cast<float>(row[dim] * scale);
+        }
+        std::copy_n(row, kDim, row + kDim);
+    }
+    for (uint32_t nbits : {32U, 4U}) {
+        for (bool spherical : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << nbits << "/" << spherical);
+            const auto train = [&](uint32_t threads) {
+                QGKMeansParameters parameters;
+                parameters.niter = 2;
+                parameters.nbits = nbits;
+                parameters.spherical = spherical;
+                parameters.num_threads = threads;
+                parameters.min_points_per_centroid = 1;
+                return train_qgkmeans(kDim, kClusters, parameters, data.data(), kPoints);
+            };
+            const auto single = train(1);
+            const auto parallel = train(4);
+            EXPECT_EQ(parallel.centroids, single.centroids);
+            EXPECT_EQ(parallel.assignments, single.assignments);
+            EXPECT_EQ(parallel.distances, single.distances);
         }
     }
 }

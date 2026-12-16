@@ -373,3 +373,29 @@ def test_default_build_connects_low_dimensional_unit_vectors(metric, nbits):
     ids, _ = index.search(queries, 10, ef_search=16)
     exact, _ = brute_force_knn(data, queries, 10)
     assert recall_at_k(ids, exact, 10) >= 0.8
+
+
+@pytest.mark.parametrize("bits", [0, 4])
+@pytest.mark.parametrize("metric", ["l2", "ip", "cosine"])
+def test_build_is_identical_for_any_thread_count(tmp_path, bits, metric):
+    # Every vector appears twice, so distances tie and candidate order must not
+    # depend on which worker found a candidate first.
+    rng = np.random.default_rng(29)
+    unique = rng.standard_normal((300, 65)).astype(np.float32)
+    data = np.repeat(unique, 2, axis=0)
+    files = []
+    for threads in (1, 4, 4):
+        index = SymqgIndex(
+            65,
+            max_degree=32,
+            metric=metric,
+            nbits=bits or 32,
+            ef_construction=64,
+            seed=7,
+        )
+        index.add(data, num_threads=threads)
+        path = tmp_path / f"build-{len(files)}.index"
+        index.save(str(path))
+        files.append(path.read_bytes())
+    assert files[1] == files[0]
+    assert files[2] == files[0]

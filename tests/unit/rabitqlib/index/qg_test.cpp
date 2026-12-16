@@ -92,6 +92,9 @@ struct QGConstructionTestAccess {
     static void reverse_prune(QGBuilder& builder, bool record) {
         builder.add_reverse_edges(record);
     }
+    static const CandidateList& reverse_pool(QGBuilder& builder, PID id) {
+        return builder.reverse_buffer_[id];
+    }
 
     static void use_legacy_padding(QuantizedGraph<float>& graph) {
         graph.padded_dim_ = round_up_to_multiple(graph.dim_, 64);
@@ -1232,6 +1235,77 @@ TEST(QgConstructionTest, RefreshRejectsUnbuiltQuantizedAndInvalidInput) {
         ADD_FAILURE() << "expected std::logic_error";
     } catch (const std::logic_error& error) {
         EXPECT_STREQ(error.what(), "QuantizedGraph refresh requires a raw-vector graph");
+    }
+}
+
+TEST(QgConstructionTest, ParallelBuildMatchesSerialWithDistanceTies) {
+    // Integer lattice points and repeated points have many equal distances, so no
+    // candidate list may depend on which thread collected a candidate first.
+    constexpr size_t kCount = 1024;
+    constexpr size_t kDim = 64;
+    std::mt19937 rng(3);
+    std::uniform_int_distribution<int> coordinate(-2, 2);
+    std::vector<float> lattice(kCount * kDim);
+    std::generate(lattice.begin(), lattice.end(), [&] {
+        return static_cast<float>(coordinate(rng));
+    });
+    std::normal_distribution<float> normal;
+    std::vector<float> repeated(kCount * kDim);
+    for (size_t id = 0; id < kCount; id += 2) {
+        std::generate_n(repeated.begin() + id * kDim, kDim, [&] { return normal(rng); });
+        std::copy_n(repeated.begin() + id * kDim, kDim, repeated.begin() + (id + 1) * kDim);
+    }
+    for (const auto* data : {&lattice, &repeated}) {
+        for (auto metric : {METRIC_L2, METRIC_IP}) {
+            for (size_t bits : {0U, 4U}) {
+                SCOPED_TRACE(
+                    ::testing::Message() << (data == &lattice ? "lattice" : "repeated")
+                                         << "/" << static_cast<int>(metric) << "/" << bits
+                );
+                const auto build = [&](size_t threads) {
+                    QuantizedGraph<float> graph(
+                        kCount, kDim, 32, metric, RotatorType::FhtBlockRotator, bits, 42
+                    );
+                    QGBuilder builder(
+                        graph, 40, data->data(), threads, QGInitialization::PiPNN, 42
+                    );
+                    builder.build();
+                    return QGConstructionTestAccess::rows(graph);
+                };
+                EXPECT_EQ(build(4), build(1));
+            }
+        }
+    }
+}
+
+TEST(QgConstructionTest, FullReversePoolKeepsTheNearestCandidates) {
+    // Every vertex lists vertex 0, and distances to it shrink as IDs grow, so its
+    // reverse pool overflows and must keep the highest IDs, whatever order threads
+    // deliver candidates in.
+    constexpr size_t kCount = 1601;
+    constexpr size_t kDim = 64;
+    std::vector<float> data(kCount * kDim, 0.0F);
+    for (size_t id = 1; id < kCount; ++id) {
+        data[id * kDim] = static_cast<float>(kCount - id);
+    }
+    for (size_t threads : {1U, 4U}) {
+        SCOPED_TRACE(threads);
+        QuantizedGraph<float> graph(
+            kCount, kDim, 32, METRIC_L2, RotatorType::FhtKacRotator, 0, 42
+        );
+        QGBuilder builder(graph, 64, data.data(), threads, QGInitialization::Random, 42);
+        QGConstructionTestAccess::prepare_reverse_fan_in(builder);
+        QGConstructionTestAccess::reverse_prune(builder, false);
+        std::vector<PID> kept;
+        for (const auto& candidate : QGConstructionTestAccess::reverse_pool(builder, 0)) {
+            kept.push_back(candidate.id);
+        }
+        std::sort(kept.begin(), kept.end());
+        // 750 pool entries plus 32 slots for the empty row.
+        ASSERT_EQ(kept.size(), 782U);
+        EXPECT_EQ(kept.front(), kCount - kept.size());
+        EXPECT_EQ(kept.back(), kCount - 1);
+        EXPECT_EQ(std::adjacent_find(kept.begin(), kept.end()), kept.end());
     }
 }
 
