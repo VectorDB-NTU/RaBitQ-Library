@@ -184,6 +184,11 @@ void QGAssigner::rebuild_centroid_graph(const float* centroids) {
     }
 }
 
+void QGAssigner::refresh_centroid_graph(const float* centroids) {
+    assert(builder_ != nullptr);  // built and not released
+    builder_->refresh(centroids);
+}
+
 void QGAssigner::release_build_state() {
     builder_.reset();
     std::vector<std::unique_ptr<symqg::detail::SearchScratch>>().swap(scratch_);

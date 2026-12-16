@@ -113,6 +113,10 @@ class QGAssigner {
 
     void rebuild_centroid_graph(const float* centroids);
 
+    // Moves the graph's vertices to centroids, keeping its edges. Requires a graph
+    // built by rebuild_centroid_graph() and build state that was not released.
+    void refresh_centroid_graph(const float* centroids);
+
     // Frees the graph builder and the per-thread search scratch once the graph is
     // final. Only search_built_graph() may be called afterwards.
     void release_build_state();

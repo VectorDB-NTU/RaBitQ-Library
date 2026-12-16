@@ -124,6 +124,50 @@ void QGBuilder::reset(const float* data) {
     }
 }
 
+void QGBuilder::refresh(const float* data) {
+    if (data == nullptr) {
+        throw std::invalid_argument("QuantizedGraph build data must not be null");
+    }
+    if (qg_.num_points() != num_points_) {
+        throw std::logic_error("QuantizedGraph refresh requires a built graph");
+    }
+    if (qg_.is_quantized()) {
+        throw std::logic_error("QuantizedGraph refresh requires a raw-vector graph");
+    }
+    check_coordinates(data, num_points_ * dim_, dim_, "QuantizedGraph build data");
+    std::vector<float> normalized;
+    if (qg_.metric_type() == METRIC_COSINE) {
+        normalized = index_detail::normalized_rows(data, num_points_, dim_, num_workers_);
+        data = normalized.data();
+    }
+    store_vectors(data);
+    // Pending scores were measured at the old positions; the next search pass
+    // rescores the kept edges from the rows instead.
+    for (CandidateList& pending : new_neighbors_) {
+        pending.clear();
+    }
+    index_detail::ParallelException failure;
+#pragma omp parallel for num_threads(num_workers_) schedule(static)
+    for (std::ptrdiff_t index = 0; index < static_cast<std::ptrdiff_t>(num_points_);
+         ++index) {
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            const auto internal_id = static_cast<PID>(index);
+            auto& worker = workers_[static_cast<size_t>(omp_get_thread_num())];
+            const auto neighbors = std::as_const(qg_).get_neighbors(internal_id);
+            worker.neighbor_ids.resize(degrees_[internal_id]);
+            for (size_t j = 0; j < worker.neighbor_ids.size(); ++j) {
+                worker.neighbor_ids[j] = neighbors[j];
+            }
+            write_row(internal_id, worker);
+        } catch (...) { failure.capture(); }
+    }
+    failure.rethrow();
+    qg_.finish_build(QGBuildKey(), entry_point_, ef_construction_, initialization_);
+}
+
 void QGBuilder::initialize_seed(
     const float* data, const std::vector<size_t>& offsets, const std::vector<PID>& neighbors
 ) {
@@ -292,6 +336,10 @@ void QGBuilder::initialize_storage(const float* data) {
         );
     }
     degrees_.assign(num_points_, max_degree_);
+    store_vectors(data);
+}
+
+void QGBuilder::store_vectors(const float* data) {
     std::vector<float> centroid = compute_centroid(data, num_points_, dim_, num_workers_);
 
     qg_.set_build_vectors(QGBuildKey(), centroid.data(), data, num_workers_);

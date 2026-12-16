@@ -333,6 +333,11 @@ on QGEMeans.)doc"
             "graph_build_iterations",
             &QGEMeansParameters::graph_build_iterations,
             R"doc(Positive number of graph-building passes after initialization. Default is 1.)doc"
+        )
+        .def_readwrite(
+            "max_rebuild_gap",
+            &QGEMeansParameters::max_rebuild_gap,
+            R"doc(Largest number of mini-batches between centroid-graph rebuilds, at least 1; 1 rebuilds before every mini-batch. Default is 1.)doc"
         );
 
     py::class_<KMeansIterationStats>(
