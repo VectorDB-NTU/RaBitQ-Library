@@ -218,7 +218,7 @@ struct QGConstructionTestAccess {
             metric,
             graph.rotator_->type(),
             0,
-            42
+            graph.seed_
         );
         const auto centroid =
             compute_centroid(data.data(), graph.max_elements_, graph.dim_, 1);
