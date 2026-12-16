@@ -209,7 +209,7 @@ later Faiss commits changed its default batch and step laws) and assigns each
 mini-batch through a SymphonyQG graph over the current centroids. It starts
 from `k` distinct random training vectors chosen by `seed`. Each iteration visits
 the vectors in a seeded random order, in mini-batches. Before every mini-batch
-(by default; see `max_rebuild_gap`) the raw-vector centroid graph is rebuilt and
+the raw-vector centroid graph is rebuilt (by default; see `max_rebuild_gap`) and
 searched for each vector's nearest and second-nearest centroids, without search
 hints. Each centroid then moves
 toward its mini-batch mean, weighted by its batch count against an
