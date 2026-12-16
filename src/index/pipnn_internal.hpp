@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
 
@@ -45,6 +46,12 @@ std::vector<Bucket> cluster(
     MetricType metric_type,
     size_t num_workers,
     ScratchPool& scratch
+);
+
+// One row of hash projections per point, computed in root tiles; every worker count
+// gives the same values.
+RowMajorMatrix<float> sketch(
+    const float* data, size_t num_points, size_t dim, size_t num_workers
 );
 
 }  // namespace rabitqlib::symqg::detail

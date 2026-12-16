@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <limits>
 #include <numeric>
 #include <random>
@@ -274,7 +275,7 @@ TEST(QgPipnnTest, RootTileTailAndRecursiveBucketsCoverDuplicateInputs) {
     }
 }
 
-TEST(QgPipnnTest, AdaptiveRootTilesPreservePartitionsAcrossThreadCounts) {
+TEST(QgPipnnTest, RootTilesPreservePartitionsAcrossThreadCounts) {
     constexpr size_t kDim = 65;
     std::mt19937 generator(817);
     // Integer coordinates keep these dot products exact on every SIMD backend.
@@ -301,6 +302,65 @@ TEST(QgPipnnTest, AdaptiveRootTilesPreservePartitionsAcrossThreadCounts) {
         }
     }
 }
+
+TEST(QgPipnnTest, OneRowRootTileGivesTheSameGraphOnAnyThreadCount) {
+    // Permutations of one vector have equal norms, so rounding decides their leaders
+    // and hash bits. The last root tile of 2049 rows holds one row, which Eigen
+    // multiplies on its matrix-vector path; that row must get the same tile, and
+    // so the same rounding, for every worker count.
+    constexpr size_t kCount = 2049, kDim = 64;
+    std::mt19937 rng(1);
+    std::normal_distribution<float> normal;
+    std::vector<float> base(kDim);
+    std::generate(base.begin(), base.end(), [&] { return normal(rng); });
+    std::vector<float> data(kCount * kDim, 0.37F);
+    std::vector<size_t> order(kDim);
+    for (size_t id = 0; id + 1 < kCount; ++id) {
+        std::iota(order.begin(), order.end(), size_t{0});
+        std::shuffle(order.begin(), order.end(), rng);
+        for (size_t k = 0; k < kDim; ++k) {
+            data[id * kDim + k] = base[order[k]];
+        }
+    }
+    for (auto metric : {METRIC_L2, METRIC_IP}) {
+        const auto serial = build_initial_graph(data.data(), kCount, kDim, 32, metric, 1);
+        for (size_t threads : {2U, 3U, 4U}) {
+            SCOPED_TRACE(
+                ::testing::Message() << static_cast<int>(metric) << "/" << threads
+            );
+            const auto parallel =
+                build_initial_graph(data.data(), kCount, kDim, 32, metric, threads);
+            EXPECT_EQ(parallel.offsets, serial.offsets);
+            EXPECT_EQ(parallel.neighbors, serial.neighbors);
+        }
+    }
+}
+
+TEST(QgPipnnTest, SketchesAreTheSameOnAnyThreadCount) {
+    // The last root tile of 2049 rows holds one row, which Eigen multiplies on its
+    // matrix-vector path, rounding differently at this dimension; every row must get
+    // the same tile, and so the same rounding, for every worker count.
+    constexpr size_t kCount = 2049, kDim = 128;
+    std::mt19937 rng(2);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kCount * kDim);
+    std::generate(data.begin(), data.end(), [&] { return normal(rng); });
+    const auto serial = sketch(data.data(), kCount, kDim, 1);
+    for (size_t workers : {2U, 3U, 4U}) {
+        SCOPED_TRACE(workers);
+        const auto parallel = sketch(data.data(), kCount, kDim, workers);
+        ASSERT_EQ(parallel.size(), serial.size());
+        EXPECT_EQ(
+            std::memcmp(
+                parallel.data(),
+                serial.data(),
+                static_cast<size_t>(serial.size()) * sizeof(float)
+            ),
+            0
+        );
+    }
+}
+
 TEST(QgPipnnTest, TiedDistancesGiveTheSameGraphOnAnyThreadCount) {
     // Coordinates in {-1, 0, 1} and repeated rows give many equal distances, so the
     // candidate rows must not keep whichever tied candidate a worker merged first.

@@ -31,6 +31,9 @@ namespace rabitqlib::symqg::detail {
 namespace {
 constexpr size_t kTileSize = 2048;
 constexpr size_t kMinTileSize = 64;
+// Up to 131,072 rows, root-level products use at most this many tiles, so they occupy
+// at most this many workers; larger inputs use more tiles of kTileSize rows.
+constexpr size_t kRootTileCount = 64;
 constexpr size_t kHashBits = 12;
 constexpr size_t kLocalDegree = 2;
 constexpr float kAlpha = 1.1F;
@@ -236,6 +239,18 @@ void select_local_neighbors(const Bucket& ids, Workspace& work) {
 }
 
 namespace {
+// Rows per root-level tile: at least kMinTileSize and at most kTileSize rows, and at
+// most kRootTileCount tiles for up to kRootTileCount * kTileSize (131,072) rows; the
+// last tile can be shorter. It depends only on the row count, not on the worker count:
+// Eigen picks the product's kernel, and with it the rounding, by the tile's shape (a
+// one-row tile takes the matrix-vector path), so the same tiles for any worker count
+// give the same distances and hash bits.
+size_t root_tile_size(size_t rows) {
+    return std::min(
+        kTileSize, round_up_to_multiple(div_round_up(rows, kRootTileCount), kMinTileSize)
+    );
+}
+
 std::vector<Bucket> partition(
     const float* data,
     size_t dim,
@@ -245,15 +260,9 @@ std::vector<Bucket> partition(
     ScratchPool& scratch
 ) {
     const auto& ids = job.ids;
-    // Small root partitions need enough tiles to occupy the requested team.
-    // Deeper levels already distribute independent buckets across workers.
-    const size_t tile_size =
-        job.depth == 0
-            ? std::min(
-                  kTileSize,
-                  round_up_to_multiple(div_round_up(ids.size(), num_workers), kMinTileSize)
-              )
-            : kTileSize;
+    // The root splits its rows into root tiles; deeper levels already distribute
+    // independent buckets across workers.
+    const size_t tile_size = job.depth == 0 ? root_tile_size(ids.size()) : kTileSize;
     const size_t leader_count = std::min(
         ids.size(), std::clamp<size_t>(job.depth == 0 ? 512 : ids.size() / 200, 3, 512)
     );
@@ -458,6 +467,44 @@ std::vector<Bucket> cluster(
     return leaves;
 }
 
+RowMajorMatrix<float> sketch(
+    const float* data, size_t num_points, size_t dim, size_t num_workers
+) {
+    RowMajorMatrix<float> projections(dim, kHashBits);
+    std::mt19937 random(kPipnnSeed);
+    std::normal_distribution<float> normal;
+    for (Eigen::Index i = 0; i < projections.size(); ++i) {
+        projections.data()[i] = normal(random);
+    }
+    RowMajorMatrix<float> sketches(num_points, kHashBits);
+    const size_t sketch_tile = root_tile_size(num_points);
+    index_detail::ParallelException failure;
+#pragma omp parallel for num_threads(                                \
+        std::min(num_workers, div_round_up(num_points, sketch_tile)) \
+) schedule(static)
+    for (std::ptrdiff_t offset = 0; offset < static_cast<std::ptrdiff_t>(num_points);
+         offset += static_cast<std::ptrdiff_t>(sketch_tile)) {
+        if (failure.failed()) {
+            continue;
+        }
+        try {
+            const size_t begin = static_cast<size_t>(offset);
+            const size_t batch_size = std::min(sketch_tile, num_points - begin);
+            omp_set_num_threads(1);
+            simd::matrix_product(
+                data + begin * dim,
+                projections.data(),
+                sketches.data() + begin * kHashBits,
+                batch_size,
+                dim,
+                kHashBits
+            );
+        } catch (...) { failure.capture(); }
+    }
+    failure.rethrow();
+    return sketches;
+}
+
 // Native PiPNN-style seeding: overlapping leader partitions, local dense kNN,
 // directional hash reservoirs, and alpha pruning. Uses existing Eigen/OpenMP.
 InitialGraph build_initial_graph(
@@ -479,42 +526,7 @@ InitialGraph build_initial_graph(
     const size_t num_workers = resolve_num_threads(num_threads);
     ScratchPool scratch(num_points, dim, num_workers);
     auto leaves = cluster(data, num_points, dim, metric_type, num_workers, scratch);
-    RowMajorMatrix<float> projections(dim, kHashBits);
-    std::mt19937 random(kPipnnSeed);
-    std::normal_distribution<float> normal;
-    for (Eigen::Index i = 0; i < projections.size(); ++i) {
-        projections.data()[i] = normal(random);
-    }
-    RowMajorMatrix<float> sketches(num_points, kHashBits);
-    const size_t sketch_tile = std::min(
-        kTileSize, round_up_to_multiple(div_round_up(num_points, num_workers), kMinTileSize)
-    );
-    {
-        index_detail::ParallelException failure;
-#pragma omp parallel for num_threads(                                \
-        std::min(num_workers, div_round_up(num_points, sketch_tile)) \
-) schedule(static)
-        for (std::ptrdiff_t offset = 0; offset < static_cast<std::ptrdiff_t>(num_points);
-             offset += static_cast<std::ptrdiff_t>(sketch_tile)) {
-            if (failure.failed()) {
-                continue;
-            }
-            try {
-                const size_t begin = static_cast<size_t>(offset);
-                const size_t batch_size = std::min(sketch_tile, num_points - begin);
-                omp_set_num_threads(1);
-                simd::matrix_product(
-                    data + begin * dim,
-                    projections.data(),
-                    sketches.data() + begin * kHashBits,
-                    batch_size,
-                    dim,
-                    kHashBits
-                );
-            } catch (...) { failure.capture(); }
-        }
-        failure.rethrow();
-    }
+    RowMajorMatrix<float> sketches = sketch(data, num_points, dim, num_workers);
     CandidateTable table(num_points, max_degree * 5 / 2);
     {
         index_detail::ParallelException failure;
