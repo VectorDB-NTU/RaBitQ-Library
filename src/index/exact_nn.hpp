@@ -42,6 +42,8 @@ inline PID exact_nn(
         const T* point = data + (dim * i);
 
         T distance = dist_func(point, query, dim);
+        // A dynamic schedule need not hand a worker increasing indices (OpenMP 5.0
+        // makes it nonmonotonic by default), so the lowest ID wins a tie here too.
         if (distance < best_entry.distance ||
             (distance == best_entry.distance && static_cast<PID>(i) < best_entry.id)) {
             best_entry.id = static_cast<PID>(i);
