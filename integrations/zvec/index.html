@@ -459,6 +459,8 @@
       
         
       
+        
+      
     
     
     
@@ -500,6 +502,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../releases/0.10.1/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    0.10.1
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -2343,8 +2373,9 @@ does not make these zvec integrations available on ARM64 or macOS.</p>
 <p>The code uses the advanced encoder, query, estimator, and record-layout headers.
 It does not use the stable <code>rabitqlib::quant::v1</code> API. The interfaces zvec uses now
 are listed, with their compatibility terms, in the
-<a href="../../rabitq/advanced_api/">provisional advanced API</a>. In a check of zvec main
-(<code>02a48109</code>, December 14, 2026) with a 0.10 release candidate, zvec's RaBitQ tests
+<a href="../../rabitq/advanced_api/">provisional advanced API</a>. In checks of zvec main
+(<code>02a48109</code>, December 14, 2026) with the 0.10.0 release candidate and of zvec main
+(<code>50d72fa2</code>, December 17, 2026) with the 0.10.1 release candidate, zvec's RaBitQ tests
 passed after three changes on zvec's side: its patch to <code>rotator_avx512.cpp</code> needs
 rebasing, and its tests call <code>simd::fht_rotate_avx2</code>, which no installed header declares
 since 0.10, and <code>kbxsumq()</code>, renamed <code>g_kbxsumq()</code> in 0.8.0 (see
