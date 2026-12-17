@@ -26,7 +26,7 @@ estimation into your own <span class="nowrap">C++</span> search engine.</p>
 </div>
 
 ```bash
-python -m pip install "rabitqlib>=0.10.0"
+python -m pip install "rabitqlib>=0.10.1"
 ```
 
 [Installation and supported platforms](installation.md) ·
