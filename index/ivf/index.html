@@ -3128,7 +3128,11 @@ FastScan filters candidates using one-bit codes, then reranking uses either the
 remaining quantized bits or the stored raw vectors. Raw reranking computes
 squared L2 or <code>1 - dot(query, vector)</code> in the original coordinates; the search
 API is unchanged. Cluster selection and filtering remain approximate in both
-modes. Search returns the top <code>k</code> results after scanning the selected clusters.</p>
+modes. The one-bit filter reranks a candidate only when its lower bound is below
+the current <code>k</code>-th best distance, and that bound comes from RaBitQ's error bound,
+which holds with high probability (<a href="../../papers/#original-rabitq">original paper</a>),
+so raw mode does not guarantee the exact top <code>k</code> even when <code>nprobe</code> covers every
+cluster. Search returns the top <code>k</code> results after scanning the selected clusters.</p>
 
 
 

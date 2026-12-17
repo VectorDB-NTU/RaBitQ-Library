@@ -2634,7 +2634,8 @@ and silently keeps only the low 32 bits; check
 <code>index.seed() &amp;&amp; *index.seed() &lt;= UINT32_MAX</code> before passing an HNSW-RaBitQ seed back.</p>
 <p><strong>Errors.</strong> An argument outside its documented range throws <code>std::invalid_argument</code>
 (Python <code>ValueError</code>), a call in the wrong state <code>std::logic_error</code> (Python
-<code>RuntimeError</code>), a damaged or unsupported file <code>rabitqlib::FormatError</code> (Python
+<code>RuntimeError</code>), a file that loading finds damaged or unsupported
+<code>rabitqlib::FormatError</code> (Python
 <code>rabitqlib.FormatError</code>), and an allocation failure <code>std::bad_alloc</code> (Python
 <code>MemoryError</code>). A C++ search batch whose output size overflows <code>size_t</code> throws
 <code>std::length_error</code>. Messages are the Python ones, except where those name Python
@@ -2702,7 +2703,9 @@ which records the construction seed. See the
 store as rotator method 3 and which 0.9 rejects with <code>FormatError</code>. Preserving old
 readers' ability to open new files is not guaranteed, so if you may downgrade, keep a
 copy of each file saved by the older release before you upgrade.</p>
-<p>A truncated, corrupt, mismatched or unsupported file raises <code>rabitqlib.FormatError</code>,
+<p>A truncated, mismatched or unsupported file, or a corrupt one that the checks detect
+(<a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#section-table">bulk data has no checksum</a>),
+raises <code>rabitqlib.FormatError</code>,
 a subclass of both <code>ValueError</code> and <code>RuntimeError</code>, so <code>except RuntimeError</code>
 handlers still catch it. A file that cannot be opened raises a plain <code>RuntimeError</code>;
 a read that fails after opening looks like truncation and raises <code>FormatError</code>.
