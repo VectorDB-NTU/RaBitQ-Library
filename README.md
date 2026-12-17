@@ -27,6 +27,11 @@ approximate nearest-neighbor search. See the [research papers](https://vectordb-
 
 ## News
 
+- **v0.10.1:** makes multi-threaded SymphonyQG graph builds reproducible (the same seed
+  gives new graphs and `QGKMeans`/`QGEMeans` results that differ from 0.10.0), adds
+  `max_rebuild_gap` to `QGEMeans`, and saves index files with the longest names the file
+  system allows
+  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.1/)).
 - **v0.10.0:** makes FHT/block the default rotation for new indexes (0.9 cannot
   read them), adds `QGEMeans` clustering, speeds up batched IVF search with Flat routing,
   and compiles most C++ numerical code into the library
@@ -34,9 +39,6 @@ approximate nearest-neighbor search. See the [research papers](https://vectordb-
 - **v0.9.0:** removes the Python forms 0.8 deprecated, saves index format 2, and adds
   the cosine metric, `int64` IDs and C++ index classes that match the Python API
   ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.9.0/)).
-- **v0.8.5:** accepts the names 0.9 uses (`capacity`, `routing`, `ef_search`,
-  k-means `nbits`) and deprecates the 0.8 spellings they replace
-  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.8.5/)).
 
 Earlier versions: [all releases](https://github.com/VectorDB-NTU/RaBitQ-Library/releases).
 
