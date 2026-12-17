@@ -27,7 +27,7 @@ int run(int argc, char** argv) {
     char* data_file = argv[1];
     size_t degree = atoi(argv[2]);
     size_t ef = atoi(argv[3]);
-    char* index_file = argv[4];
+    const std::string index_file = vecs_example::index_path(argv[4]);
 
     rabitqlib::MetricType metric_type = rabitqlib::METRIC_L2;
     const char* metric_name = "L2";
@@ -70,7 +70,7 @@ int run(int argc, char** argv) {
 
     std::cout << "Indexing time " << milisecs / 1000.F << " secs\n";
 
-    qg.save(index_file);
+    qg.save(index_file.c_str());
 
     return 0;
 }

@@ -28,6 +28,15 @@ struct Matrix {
     }
 };
 
+// An index path from a command-line argument, for the save and load functions of the index
+// classes. They take UTF-8 on Windows, where argv is in the active code page; on POSIX
+// both are the native path bytes, which this keeps.
+inline std::string index_path(const char* argument) {
+    // u8string() returns std::string in C++17 and std::u8string since C++20.
+    const auto utf8 = std::filesystem::path(argument).u8string();
+    return std::string(utf8.begin(), utf8.end());
+}
+
 template <typename T>
 Matrix<T> read_vecs(const std::filesystem::path& path) {
     static_assert(sizeof(T) == 4, ".fvecs and .ivecs values have 4 bytes");

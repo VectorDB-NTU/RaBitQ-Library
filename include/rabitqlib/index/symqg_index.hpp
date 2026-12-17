@@ -55,7 +55,8 @@ class SymqgIndex {
     SymqgIndex& operator=(const SymqgIndex&) = delete;
     ~SymqgIndex();
 
-    // Load an index saved by any release; it is built, so add throws.
+    // Load an index saved by any release; it is built, so add throws. filename is UTF-8
+    // on Windows and native path bytes on POSIX, here and in save.
     static SymqgIndex load(const char* filename);
 
     // Requires a built or loaded index. Releases up to 0.8 cannot read the file,
