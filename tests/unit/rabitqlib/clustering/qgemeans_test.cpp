@@ -598,13 +598,14 @@ TEST(QGEMeansTest, AssignReproducesTrainingAssignmentsInBothModes) {
     }
 }
 
-TEST(QGEMeansTest, ExplicitBatchSizesFromThreeVectorsPerBatch) {
+TEST(QGEMeansTest, ExplicitBatchSizesDownToOneVectorPerBatch) {
     const auto data = clustered_data(kClusters, 3);
     const size_t count = kClusters * 3;
-    // Not 1 or 2: steps on one or two vectors can move centroids onto the same
-    // point. Before #293 the SymphonyQG builder's pruning cosine then divided by zero,
-    // which the sanitizer build reported.
-    for (size_t batch : {3U, 7U, 1000000U}) {
+    // A step on one vector can move centroids onto the same point, so a batch of 1 also
+    // covers the SymphonyQG builder's pruning between coincident points: without the
+    // guard of #293 the sanitizer build reports a division by zero there. A batch of 2
+    // does not reach that path; it is one more small batch.
+    for (size_t batch : {1U, 2U, 3U, 7U, 1000000U}) {
         QGEMeansParameters parameters = small_parameters();
         parameters.niter = 2;
         parameters.batch_size = batch;
