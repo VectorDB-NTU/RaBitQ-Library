@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <random>
 #include <string>
 #include <system_error>
@@ -37,6 +39,29 @@ inline void copy_permissions(const std::string& existing, const std::string& rep
     );
 }
 
+// A name in the directory of `filename` for its temporary file. The name has the same
+// length whatever the destination is called, so a destination whose name is as long as
+// the file system allows can still be saved. Besides `token` it depends on the
+// destination, so saves to different files in one directory keep separate temporaries
+// even when their tokens are equal.
+inline std::string temporary_sibling(const std::string& filename, uint64_t token) {
+#if defined(_WIN32)
+    // A colon ends a drive, as in "C:name". These ASCII bytes are separators in UTF-8 too.
+    const size_t separator = filename.find_last_of("/\\:");
+#else
+    const size_t separator = filename.rfind('/');
+#endif
+    token ^= std::hash<std::string>{}(filename);
+    constexpr char kDigits[] = "0123456789abcdef";
+    std::string digits(16, '0');
+    for (auto digit = digits.rbegin(); digit != digits.rend(); ++digit) {
+        *digit = kDigits[token & 0xFU];
+        token >>= 4U;
+    }
+    return filename.substr(0, separator == std::string::npos ? 0 : separator + 1) +
+           "rabitqlib-" + digits + ".tmp";
+}
+
 // Save through a temporary sibling that replaces `filename` only after `write` succeeds,
 // so a failed save leaves any existing file unchanged and removes what it wrote.
 // A replaced file keeps its permission bits, but not its owner or other hard links.
@@ -52,7 +77,7 @@ void save_replacing(const std::string& filename, Write write) {
     // A random name keeps concurrent saves to one destination from sharing a temporary.
     std::random_device random;
     const uint64_t token = (static_cast<uint64_t>(random()) << 32U) ^ random();
-    const std::string temporary = filename + ".tmp" + std::to_string(token);
+    const std::string temporary = temporary_sibling(filename, token);
     try {
         write(temporary);
         copy_permissions(filename, temporary);
