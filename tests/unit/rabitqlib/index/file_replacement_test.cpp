@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -12,9 +14,14 @@
 #include <system_error>
 #include <vector>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 namespace {
 namespace fs = std::filesystem;
 using rabitqlib::index_detail::save_replacing;
+using rabitqlib::index_detail::temporary_sibling;
 
 class FileReplacementTest : public ::testing::Test {
    protected:
@@ -99,6 +106,106 @@ TEST_F(FileReplacementTest, FailedWriteKeepsFilesAndRemovesTemporaries) {
     }
     EXPECT_EQ(read_text(path_), "old");
     EXPECT_EQ(num_entries(), 1U);
+}
+
+TEST_F(FileReplacementTest, TemporaryNamesHaveOneLengthInTheDestinationDirectory) {
+    constexpr uint64_t kToken = 0x0123456789ABCDEFULL;
+    const auto expect_name = [](const std::string& temporary,
+                                const std::string& directory) {
+        SCOPED_TRACE(temporary);
+        ASSERT_EQ(temporary.size(), directory.size() + 30);
+        EXPECT_EQ(temporary.compare(0, directory.size() + 10, directory + "rabitqlib-"), 0);
+        EXPECT_EQ(
+            temporary.find_first_not_of("0123456789abcdef", directory.size() + 10),
+            directory.size() + 26
+        );
+        EXPECT_EQ(temporary.substr(directory.size() + 26), ".tmp");
+    };
+    expect_name(temporary_sibling("out.index", kToken), "");
+    expect_name(temporary_sibling("some/directory/out.index", kToken), "some/directory/");
+    expect_name(temporary_sibling("/" + std::string(255, 'n'), kToken), "/");
+#ifdef _WIN32
+    expect_name(temporary_sibling("C:\\directory\\out.index", kToken), "C:\\directory\\");
+    expect_name(temporary_sibling("C:out.index", kToken), "C:");
+#endif
+
+    // The name follows the token and the destination, so neither two saves to one file
+    // nor saves to two files in one directory share a temporary.
+    EXPECT_NE(
+        temporary_sibling("out.index", kToken), temporary_sibling("out.index", kToken + 1)
+    );
+    EXPECT_NE(
+        temporary_sibling("out.index", kToken), temporary_sibling("other.index", kToken)
+    );
+}
+
+TEST_F(FileReplacementTest, NewFilesKeepTheDefaultPermissions) {
+    const std::string direct = (directory_ / "direct.index").string();
+    write_text(direct, "new");
+    save_replacing(path_, [](const std::string& path) { write_text(path, "new"); });
+    EXPECT_EQ(fs::status(path_).permissions(), fs::status(direct).permissions());
+
+#ifndef _WIN32
+    // A umask without the owner's write bit: the writer's own open must create the
+    // temporary, because a file created that way cannot be opened for writing again.
+    const std::string read_only = (directory_ / "read_only.index").string();
+    const mode_t ambient = ::umask(0222);
+    try {
+        save_replacing(read_only, [](const std::string& path) { write_text(path, "new"); });
+    } catch (const std::exception& error) { ADD_FAILURE() << error.what(); }
+    ::umask(ambient);
+    EXPECT_EQ(read_text(read_only), "new");
+    EXPECT_EQ(
+        fs::status(read_only).permissions(),
+        fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read
+    );
+#endif
+}
+
+// A name of 255 bytes is the longest that ext4, XFS, Btrfs and APFS accept, so no name
+// derived from it by appending a suffix can be created.
+TEST_F(FileReplacementTest, SavesDestinationsWithTheLongestFileName) {
+    const std::string longest = (directory_ / std::string(255, 'n')).string();
+    try {
+        write_text(longest, "old");
+    } catch (const std::runtime_error&) {
+        GTEST_SKIP() << "this file system or path limit does not allow 255-byte names";
+    }
+    constexpr auto kMain =
+        fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read;
+    fs::permissions(longest, kMain);
+
+    // A failed save keeps the file and leaves nothing beside it.
+    try {
+        save_replacing(longest, [](const std::string& path) {
+            write_text(path, "partial");
+            throw std::runtime_error("injected write failure");
+        });
+        FAIL() << "the write failure must propagate";
+    } catch (const std::runtime_error& error) {
+        EXPECT_STREQ(error.what(), "injected write failure");
+    }
+    EXPECT_EQ(read_text(longest), "old");
+    EXPECT_EQ(num_entries(), 1U);
+
+    // Replacing it keeps its permissions, and saving creates it when it is missing.
+    std::string written_path;
+    for (const char* text : {"new", "created"}) {
+        save_replacing(longest, [&](const std::string& path) {
+            written_path = path;
+            write_text(path, text);
+        });
+        EXPECT_EQ(fs::path(written_path).parent_path(), directory_);
+        EXPECT_EQ(fs::path(written_path).filename().string().size(), 30U);
+        EXPECT_EQ(read_text(longest), text);
+        EXPECT_EQ(num_entries(), 1U);
+#ifndef _WIN32
+        if (std::string(text) == "new") {
+            EXPECT_EQ(fs::status(longest).permissions(), kMain);
+        }
+#endif
+        fs::remove(longest);
+    }
 }
 
 TEST_F(FileReplacementTest, WritesThroughNonRegularDestinationInPlace) {

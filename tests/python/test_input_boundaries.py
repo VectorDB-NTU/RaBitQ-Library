@@ -2,6 +2,7 @@
 
 import errno
 import os
+import stat
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +82,33 @@ def test_save_replaces_existing_files_without_leftovers(built_index, tmp_path):
     actual = restored.search(queries, 3, 32)
     np.testing.assert_array_equal(actual[0], expected[0])
     np.testing.assert_allclose(actual[1], expected[1], rtol=1e-6, atol=1e-6)
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="a path with a 255-character name needs long-path support"
+)
+def test_save_accepts_the_longest_file_name(built_index, tmp_path):
+    index, queries = built_index
+    # 255 bytes is the longest name that ext4, XFS, Btrfs and APFS accept, so no name
+    # made by appending to it can be created.
+    filename = tmp_path / ("n" * 249 + ".index")
+    try:
+        filename.write_bytes(b"stale")
+    except OSError as error:
+        pytest.skip(f"255-byte file names are unavailable here: {error}")
+    filename.chmod(0o640)
+    mode = stat.S_IMODE(filename.stat().st_mode)
+    expected = index.search(queries, 3, 32)
+    for replaced in (True, False):
+        if not replaced:
+            filename.unlink()
+        index.save(filename)
+        assert [path.name for path in tmp_path.iterdir()] == [filename.name]
+        if replaced:
+            assert stat.S_IMODE(filename.stat().st_mode) == mode
+        actual = type(index).load(filename).search(queries, 3, 32)
+        np.testing.assert_array_equal(actual[0], expected[0])
+        np.testing.assert_allclose(actual[1], expected[1], rtol=1e-6, atol=1e-6)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX native path bytes")

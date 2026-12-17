@@ -200,7 +200,11 @@ UTF-8. Embedded null characters are rejected before file access. The HNSW sideca
 of IVF files from earlier releases use the same path conversion.
 
 `save` writes a temporary file beside the destination and renames it into place, so a
-failed save leaves an existing index unchanged. A replaced file keeps its permission
+failed save leaves an existing index unchanged. The temporary file is named
+`rabitqlib-<16 hexadecimal digits>.tmp`, whatever the destination is called, so a
+destination with the longest name the file system allows can be saved. A save that is
+killed can leave such a file behind; it can be deleted when no save to that directory is
+running. A replaced file keeps its permission
 bits, but not its owner or other hard links. Symbolic links and other non-regular
 destinations are written in place. IVF-RaBitQ writes one file that includes its HNSW
 routing graph.

@@ -804,7 +804,10 @@ path. Changes to shared serialization helpers require auditing every format usin
 Every `save` writes through `index_detail::save_replacing` (`src/index/file_replacement.hpp`),
 which writes a temporary sibling and renames it into place, so a failed save leaves an existing
 regular file unchanged (a symlink or other non-regular destination is written in place); a new
-writer must use it too.
+writer must use it too. The sibling's name has a fixed length (`rabitqlib-<16 hex digits>.tmp`),
+because a name that appends to the destination's can exceed the file system's limit. The
+digits mix a random number with a hash of the destination, and the writer's own open creates
+the file: creating it first and opening it again fails under a umask without owner write.
 Every index still reads its earlier layouts: IVF-RaBitQ's `RABQIDX1` versions, its raw-vector
 layout `RBFQRAW1` and unversioned files, HNSW-RaBitQ's unversioned layout, and SymphonyQG's
 versioned quantized layout and raw fallback. Preserve those readers unless a breaking change is explicitly requested. When a writer moves to
