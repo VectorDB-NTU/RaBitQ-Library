@@ -295,10 +295,11 @@ num_clusters : int, optional
     provides; the first add caps it at its row count.
     Default is 16.
 M : int, optional
-    Keyword-only. Graph connectivity, at least 2; the base layer keeps up to
-    2 * M edges. Default is 16.
+    Keyword-only. Graph connectivity, at least 2 and capped at 10000; the
+    base layer keeps up to 2 * M edges. Default is 16.
 ef_construction : int, optional
-    Keyword-only. Construction search breadth. Default is 200.
+    Keyword-only. Construction search breadth, raised to at least M. Default
+    is 200.
 metric : {'l2', 'ip', 'cosine'}, optional
     Keyword-only. Squared L2, inner-product or cosine distance. Default is
     'l2'. 'cosine' scales data and queries to unit length.
@@ -633,12 +634,12 @@ index : HnswIndex
         .def_property_readonly(
             "M",
             &HnswIndex::M,
-            R"doc(Graph connectivity; the base layer keeps up to 2 * M edges.)doc"
+            R"doc(Graph connectivity, capped at 10000; the base layer keeps up to 2 * M edges.)doc"
         )
         .def_property_readonly(
             "ef_construction",
             &HnswIndex::ef_construction,
-            R"doc(Construction search breadth.)doc"
+            R"doc(Construction search breadth, at least M.)doc"
         )
         .def_property_readonly(
             "num_clusters",

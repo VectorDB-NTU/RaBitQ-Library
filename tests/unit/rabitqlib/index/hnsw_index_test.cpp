@@ -164,6 +164,20 @@ TEST(HnswIndexTest, DefaultsFollowThePythonClass) {
     }
 }
 
+TEST(HnswIndexTest, MIsCappedAndEfConstructionIsRaisedToM) {
+    HnswOptions above_the_cap;
+    above_the_cap.M = 10001;
+    const HnswIndex capped(kDim, above_the_cap);
+    EXPECT_EQ(capped.M(), 10000U);
+
+    HnswOptions narrow;
+    narrow.M = 16;
+    narrow.ef_construction = 3;
+    const HnswIndex raised(kDim, narrow);
+    EXPECT_EQ(raised.M(), 16U);
+    EXPECT_EQ(raised.ef_construction(), 16U);
+}
+
 TEST(HnswIndexTest, UnsetSeedsAreDrawn) {
     // Four equal draws of 32 bits would be a coincidence of probability 2^-96.
     std::set<uint64_t> seeds;
