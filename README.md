@@ -28,7 +28,7 @@ approximate nearest-neighbor search. See the [research papers](https://vectordb-
 ## News
 
 - **v0.10.1:** makes multi-threaded SymphonyQG graph builds reproducible (the same seed
-  gives new graphs and `QGKMeans`/`QGEMeans` results that differ from 0.10.0), adds
+  can give new graphs and `QGKMeans`/`QGEMeans` results that differ from 0.10.0), adds
   `max_rebuild_gap` to `QGEMeans`, and saves index files with the longest names the file
   system allows
   ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.1/)).
