@@ -178,6 +178,8 @@ The Python `nbits` maps to these fields as follows. IVF-RaBitQ `nbits` 1–9 is 
 
 Kind 0 is reserved, and a kind appears at most once. Section flags other than the two above are rejected; a later version cannot add a section flag without a new `version`. Writers checksum the header-like sections (parameters, cluster sizes, companions), whose values size later allocations, and leave bulk data unchecksummed, so that loading a large index does not read it twice. A reader verifies the checksum of a section it knows exactly when `checksummed` is set. Per-point arrays such as `hnsw_levels` count as bulk data: the header fixes their size, and readers check every value against its limit.
 
+No checksum therefore covers any other section, among them the centroids and routing data, the IDs, the codes, the rerank records and raw vectors, and the graph records; the rotator section is covered only by its blob's own CRC-32. A reader checks their sizes, their layout and the rules that the sections below state, so damage there can load without an error. To detect it, verify the file outside the library, for example with a SHA-256 of the whole file.
+
 A section the reader does not know is handled by its `required` bit: a required one rejects the file, and an optional one is skipped without reading it, so its checksum is not verified. A writer marks a section optional only if dropping it leaves a correct index, for example a cache that can be recomputed. `save` drops optional sections it does not know.
 
 ### Feature flags
@@ -324,6 +326,8 @@ Besides the rules above, an IVF-RaBitQ reader requires:
 - in `ivf_params`, `num_clusters` from 1 to 2^31, `initializer` 1 to 3, and the reserved field zero;
 - cluster sizes that add up to `num_points`;
 - a seed, when known, of at most 2^32 − 1.
+
+A writer stores IDs that are a permutation of `0` to `num_points - 1`. They may be in any order, and a removed point keeps its ID. The reader checks only that each ID is below `num_points`, so it does not detect a repeated ID; like other [bulk data](#section-table), `ivf_ids` has no checksum.
 
 ### HNSW-RaBitQ files
 

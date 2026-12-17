@@ -53,7 +53,7 @@ int run(int argc, char** argv) {
     char* centroids_file = argv[2];
     char* cluster_ids_file = argv[3];
     size_t total_bits = atoi(argv[4]);
-    char* index_file = argv[5];
+    const std::string index_file = vecs_example::index_path(argv[5]);
 
     const auto data = vecs_example::read_vecs<float>(data_file);
     const auto centroids = vecs_example::read_vecs<float>(centroids_file);
@@ -79,7 +79,7 @@ int run(int argc, char** argv) {
     ivf.add(data.data(), num_points, add_options);
     float minutes = stopw.get_elapsed_sec() / 60;
     std::cout << "ivf constructed \n";
-    ivf.save(index_file);
+    ivf.save(index_file.c_str());
 
     std::cout << "Indexing time " << minutes << " min\n";
 

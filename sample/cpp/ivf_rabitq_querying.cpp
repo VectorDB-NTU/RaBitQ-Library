@@ -40,7 +40,7 @@ int run(int argc, char** argv) {
         return 1;
     }
 
-    char* index_file = argv[1];
+    const std::string index_file = vecs_example::index_path(argv[1]);
     char* query_file = argv[2];
     char* gt_file = argv[3];
     std::optional<bool> use_hacc;
@@ -59,7 +59,7 @@ int run(int argc, char** argv) {
     size_t nq = query.rows;
     size_t total_count = nq * topk;
 
-    auto ivf = index_type::load(index_file);
+    auto ivf = index_type::load(index_file.c_str());
 
     std::vector<size_t> all_nprobes;
     all_nprobes.push_back(5);

@@ -409,10 +409,11 @@ class HnswIndex:
         provides; the first add caps it at its row count.
         Default is 16.
     M : int, optional
-        Keyword-only. Graph connectivity, at least 2; the base layer keeps up to
-        2 * M edges. Default is 16.
+        Keyword-only. Graph connectivity, at least 2 and capped at 10000; the
+        base layer keeps up to 2 * M edges. Default is 16.
     ef_construction : int, optional
-        Keyword-only. Construction search breadth. Default is 200.
+        Keyword-only. Construction search breadth, raised to at least M. Default
+        is 200.
     metric : {'l2', 'ip', 'cosine'}, optional
         Keyword-only. Squared L2, inner-product or cosine distance. Default is
         'l2'. 'cosine' scales data and queries to unit length.
@@ -470,10 +471,11 @@ class HnswIndex:
             provides; the first add caps it at its row count.
             Default is 16.
         M : int, optional
-            Keyword-only. Graph connectivity, at least 2; the base layer keeps up to
-            2 * M edges. Default is 16.
+            Keyword-only. Graph connectivity, at least 2 and capped at 10000; the
+            base layer keeps up to 2 * M edges. Default is 16.
         ef_construction : int, optional
-            Keyword-only. Construction search breadth. Default is 200.
+            Keyword-only. Construction search breadth, raised to at least M. Default
+            is 200.
         metric : {'l2', 'ip', 'cosine'}, optional
             Keyword-only. Squared L2, inner-product or cosine distance. Default is
             'l2'. 'cosine' scales data and queries to unit length.
@@ -541,11 +543,11 @@ class HnswIndex:
 
     @property
     def M(self) -> int:
-        """Graph connectivity; the base layer keeps up to 2 * M edges."""
+        """Graph connectivity, capped at 10000; the base layer keeps up to 2 * M edges."""
 
     @property
     def ef_construction(self) -> int:
-        """Construction search breadth."""
+        """Construction search breadth, at least M."""
 
     @property
     def num_clusters(self) -> int:

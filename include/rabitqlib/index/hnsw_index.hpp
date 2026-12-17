@@ -25,9 +25,10 @@ struct HnswOptions {
     // Centroids from train, set_centroids or the first add, which caps the count at its
     // number of points. From 1 to 2^31.
     size_t num_clusters = 16;
-    size_t M =
-        16;  // graph connectivity, at least 2; the base layer keeps up to 2 * M edges
-    size_t ef_construction = 200;  // construction search breadth
+    // Graph connectivity, at least 2 and capped at 10000; the base layer keeps up to 2 * M
+    // edges.
+    size_t M = 16;
+    size_t ef_construction = 200;  // construction search breadth, raised to at least M
     std::optional<uint32_t> seed;  // graph and rotation seed; no value draws one
 };
 
@@ -65,7 +66,8 @@ class HnswIndex {
 
     // Load an index saved by any release. A file saved before training loads untrained,
     // with 16 clusters to train; add does not train such an index, so call train or
-    // set_centroids before add.
+    // set_centroids before add. filename is UTF-8 on Windows and native path bytes on
+    // POSIX, here and in save.
     static HnswIndex load(const char* filename);
 
     // Requires at least one stored point. Releases up to 0.8 cannot read the file,

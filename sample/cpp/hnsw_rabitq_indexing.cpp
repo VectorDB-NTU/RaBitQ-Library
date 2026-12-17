@@ -35,7 +35,7 @@ int run(int argc, char* argv[]) {
     size_t m = atoi(argv[4]);
     size_t ef = atoi(argv[5]);
     size_t total_bits = atoi(argv[6]);
-    char* index_file = argv[7];
+    const std::string index_file = vecs_example::index_path(argv[7]);
 
     rabitqlib::MetricType metric_type = rabitqlib::METRIC_L2;
     const char* metric_name = "L2";
@@ -90,7 +90,7 @@ int run(int argc, char* argv[]) {
     total_time /= 1e6;
 
     std::cout << "indexing time = " << total_time << "s" << '\n';
-    hnsw.save(index_file);
+    hnsw.save(index_file.c_str());
 
     std::cout << "index saved..." << '\n';
 

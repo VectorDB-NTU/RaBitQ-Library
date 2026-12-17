@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <exception>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include "querying_example.hpp"
@@ -44,7 +45,7 @@ int run(int argc, char** argv) {
         return 1;
     }
 
-    char* index_file = argv[1];
+    const std::string index_file = vecs_example::index_path(argv[1]);
     char* query_file = argv[2];
     char* gt_file = argv[3];
 
@@ -53,7 +54,7 @@ int run(int argc, char** argv) {
     size_t nq = query.rows;
     size_t total_count = nq * topk;
 
-    auto qg = index_type::load(index_file);
+    auto qg = index_type::load(index_file.c_str());
 
     rabitqlib::StopW stopw;
 

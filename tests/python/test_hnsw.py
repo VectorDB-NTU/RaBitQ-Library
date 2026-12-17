@@ -48,6 +48,14 @@ def test_rejects_too_small_m(m):
         HnswIndex(DIM, M=m)
 
 
+def test_m_is_capped_and_ef_construction_is_raised_to_m():
+    assert HnswIndex(DIM, M=10001).M == 10000
+
+    index = HnswIndex(DIM, M=16, ef_construction=3)
+    assert index.M == 16
+    assert index.ef_construction == 16
+
+
 def test_properties(built_hnsw):
     assert len(built_hnsw) == N_VECTORS
     assert built_hnsw.dim == DIM
