@@ -251,7 +251,8 @@ and silently keeps only the low 32 bits; check
 
 **Errors.** An argument outside its documented range throws `std::invalid_argument`
 (Python `ValueError`), a call in the wrong state `std::logic_error` (Python
-`RuntimeError`), a damaged or unsupported file `rabitqlib::FormatError` (Python
+`RuntimeError`), a file that loading finds damaged or unsupported
+`rabitqlib::FormatError` (Python
 `rabitqlib.FormatError`), and an allocation failure `std::bad_alloc` (Python
 `MemoryError`). A C++ search batch whose output size overflows `size_t` throws
 `std::length_error`. Messages are the Python ones, except where those name Python
@@ -295,7 +296,9 @@ store as rotator method 3 and which 0.9 rejects with `FormatError`. Preserving o
 readers' ability to open new files is not guaranteed, so if you may downgrade, keep a
 copy of each file saved by the older release before you upgrade.
 
-A truncated, corrupt, mismatched or unsupported file raises `rabitqlib.FormatError`,
+A truncated, mismatched or unsupported file, or a corrupt one that the checks detect
+([bulk data has no checksum](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#section-table)),
+raises `rabitqlib.FormatError`,
 a subclass of both `ValueError` and `RuntimeError`, so `except RuntimeError`
 handlers still catch it. A file that cannot be opened raises a plain `RuntimeError`;
 a read that fails after opening looks like truncation and raises `FormatError`.
