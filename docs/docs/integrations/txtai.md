@@ -76,8 +76,8 @@ HNSW-RaBitQ graph built with several threads differs between runs even with the 
 `randomseed`. An index saved with rabitqlib 0.9 uses index format 2, which rabitqlib 0.8
 cannot read, and rabitqlib 0.9 cannot read an index that 0.10 creates.
 
-txtai's RaBitQ tests pass with this adapter on rabitqlib 0.8.5, on a 0.9 build and on a
-0.10 release candidate.
+txtai's RaBitQ tests pass with this adapter on rabitqlib 0.8.5, on a 0.9 build and on
+release candidates of 0.10.0 and 0.10.1; txtai 9.15.0 contains this adapter unchanged.
 That establishes the integration path, not production deployment scale or a
 performance gain.
 
