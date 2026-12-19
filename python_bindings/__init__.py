@@ -102,6 +102,13 @@ class _KMeans:
                 ) from error
         self._impl = None
 
+    def __repr__(self):
+        parts = [f"d={self.d}", f"k={self.k}", f"niter={self.cp.niter}"]
+        if hasattr(self.cp, "spherical"):  # QGEMeans has no spherical option
+            parts.append(f"spherical={self.cp.spherical}")
+        parts.append(f"seed={self.cp.seed}")
+        return f"{type(self).__name__}({', '.join(parts)})"
+
     def train(self, x):
         """Train centroids and retain the final assignments.
 
