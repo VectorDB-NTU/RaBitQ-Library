@@ -1406,6 +1406,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#data-layouts-and-numerical-semantics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data layouts and numerical semantics
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data layouts and numerical semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#standard-lookup-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standard lookup table
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#not-included" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2249,6 +2277,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#data-layouts-and-numerical-semantics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data layouts and numerical semantics
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data layouts and numerical semantics">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#standard-lookup-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Standard lookup table
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#not-included" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2302,12 +2358,17 @@ FastScan interfaces instead. This page lists the advanced interfaces that real
 integrations use, so that they can see what a release changes. The list is taken from the
 symbols <a href="../../integrations/zvec/">zvec</a> calls (zvec main
 <a href="https://github.com/alibaba/zvec/tree/02a48109e3fe1701ff865fdd8b0efb3833baa0a1"><code>02a48109</code></a>,
-2026-12-14, which uses the same set as <code>037340f</code> of 2026-12-09).</p>
+2026-12-14, which uses the same set as <code>037340f</code> of 2026-12-09), plus the two-factor
+FastScan interfaces that <a href="https://github.com/alibaba/zvec/issues/1001">its maintainers asked for</a>
+to build quantized graph search. Those are marked <em>(QG)</em> below.</p>
 <p>These interfaces are <strong>provisional</strong>:</p>
 <ul>
 <li>They are not frozen. A minor release may change or remove them.</li>
 <li>Every release that changes one says so in its release notes, with the replacement. For
   example, 0.8.0 renamed <code>SplitBatchQuery::kbxsumq()</code> to <code>g_kbxsumq()</code> without an alias.</li>
+<li>The same holds for the <a href="#data-layouts-and-numerical-semantics">data layouts and numerical semantics</a>
+  behind them: a release that changes one says so even when no function signature changes,
+  with migration steps where stored data or a caller's own kernels are affected.</li>
 <li>Neither source nor binary compatibility is promised beyond those notes. Rebuild against
   each release, as for <a href="../core_api/#compatibility-limits">v1</a>.</li>
 </ul>
@@ -2352,19 +2413,19 @@ tests.</p>
 </tr>
 <tr>
 <td><code>fastscan/query.hpp</code></td>
-<td><code>SplitBatchQuery&lt;float&gt;</code>: default constructor, <code>reset</code> with caller scratch, <code>set_g_add</code>, <code>lut</code> <em>(tests)</em>, <code>delta</code> <em>(tests)</em>, <code>g_add</code> <em>(tests)</em>, <code>g_error</code> <em>(tests)</em>, <code>g_kbxsumq</code> <em>(tests)</em>, <code>rotated_query</code> <em>(tests)</em></td>
+<td><code>SplitBatchQuery&lt;float&gt;</code>: default constructor, <code>reset</code> with caller scratch, <code>set_g_add</code>, <code>lut</code> <em>(tests)</em>, <code>delta</code> <em>(tests)</em>, <code>g_add</code> <em>(tests)</em>, <code>g_error</code> <em>(tests)</em>, <code>g_kbxsumq</code> <em>(tests)</em>, <code>rotated_query</code> <em>(tests)</em>; <code>BatchQuery&lt;float&gt;</code> <em>(QG)</em>: constructors, <code>reset</code>, <code>set_g_add</code>, <code>padded_dim</code>, <code>lut</code>, <code>delta</code>, <code>sum_vl_lut</code>, <code>g_k1xsumq</code>, <code>g_add</code></td>
 </tr>
 <tr>
 <td><code>fastscan/estimator.hpp</code></td>
-<td><code>split_batch_estdist</code>, both forms</td>
+<td><code>split_batch_estdist</code>, both forms; <code>qg_batch_estdist&lt;float&gt;</code> <em>(QG)</em>; <code>qg_batch_estdist_mask</code> <em>(QG)</em></td>
 </tr>
 <tr>
 <td><code>fastscan/encoder.hpp</code></td>
-<td><code>quant::quantize_split_batch</code></td>
+<td><code>quant::quantize_split_batch</code>; <code>quant::quantize_qg_batch&lt;float&gt;</code>, with and without a centroid <em>(QG)</em></td>
 </tr>
 <tr>
 <td><code>fastscan/data_layout.hpp</code></td>
-<td><code>BatchDataMap&lt;float&gt;::data_bytes</code></td>
+<td><code>BatchDataMap&lt;float&gt;::data_bytes</code>; <code>QGBatchDataMap&lt;float&gt;</code> and <code>ConstQGBatchDataMap&lt;float&gt;</code> <em>(QG)</em>: constructor, <code>data_bytes</code>, <code>bin_code</code>, <code>f_add</code>, <code>f_rescale</code>. The factor accessors return unaligned views, not pointers; hold them with <code>auto</code>, because their types are in <code>detail</code>. Read them with <code>operator[]</code> or <code>copy_to</code>; the views of <code>QGBatchDataMap</code> also accept writes through <code>operator[]</code></td>
 </tr>
 <tr>
 <td><code>fastscan/pack_codes.hpp</code></td>
@@ -2372,7 +2433,7 @@ tests.</p>
 </tr>
 <tr>
 <td><code>fastscan/fastscan.hpp</code></td>
-<td>Included directly; no member of its own is used</td>
+<td><code>fastscan::accumulate</code> <em>(QG)</em></td>
 </tr>
 <tr>
 <td><code>utils/space.hpp</code></td>
@@ -2388,10 +2449,81 @@ tests.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="data-layouts-and-numerical-semantics">Data layouts and numerical semantics<a class="headerlink" href="#data-layouts-and-numerical-semantics" title="Permanent link">&para;</a></h2>
+<p>Integrations store encoded records in their own files, and some score them with their own
+kernels. The release notes therefore also cover changes to the following, under the terms
+above.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Defined in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Byte layouts and sizes of the per-vector records (<code>BinDataMap</code>, <code>ExDataMap</code>) and of the 32-vector batches (<code>BatchDataMap</code>, <code>QGBatchDataMap</code>)</td>
+<td><a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#record-layouts">Record layouts</a> and <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#fastscan-blocks-version-1">FastScan blocks</a>; a QG batch is a FastScan block without the <code>error</code> factors</td>
+</tr>
+<tr>
+<td>FastScan code packing: the nibbles and the order of the 32 lanes</td>
+<td><a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#fastscan-blocks-version-1">FastScan blocks</a></td>
+</tr>
+<tr>
+<td>The standard lookup table and the estimate computed from it</td>
+<td><a href="#standard-lookup-table">Below</a></td>
+</tr>
+<tr>
+<td>The meaning of the factors <code>f_add</code>, <code>f_rescale</code>, <code>f_error</code>, <code>f_add_ex</code> and <code>f_rescale_ex</code>, and of the query terms <code>g_add</code>, <code>g_error</code>, <code>g_k1xsumq</code> and <code>g_kbxsumq</code></td>
+<td><a href="../estimator/">Estimator</a></td>
+</tr>
+<tr>
+<td>The layout of the bytes <code>Rotator&lt;float&gt;::save</code> writes</td>
+<td><a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#rotator-kind-1-version-1">Rotator</a></td>
+</tr>
+</tbody>
+</table>
+<p>Factor values and estimates may differ in their last bits between CPUs, compilers and
+releases; such differences are not listed. The batch encoders leave the factors of unused
+lanes unwritten, so clear the buffer of a partial batch first if you store it.</p>
+<p>The library's own index files contain these records, batches and rotator bytes as they are,
+so changing one of them also changes the file format: new releases must still read the old
+files, and older releases must be able to reject the new ones. Tests load files saved by
+earlier releases. This covers the library's files; an integration that stores these bytes
+itself should record which library version wrote them. The lookup table is never stored, so
+it can change more easily.</p>
+<h3 id="standard-lookup-table">Standard lookup table<a class="headerlink" href="#standard-lookup-table" title="Permanent link">&para;</a></h3>
+<p><code>BatchQuery&lt;float&gt;::lut()</code> points to <code>padded_dim * 4</code> bytes: one table of 16 <code>uint8_t</code>
+entries for each group of 4 query coordinates, in coordinate order. Entry <code>j</code> of group <code>i</code>
+stands for the sum of the coordinates that <code>j</code> selects, where bit 3 of <code>j</code> selects
+coordinate <code>4i</code> and bit 0 selects <code>4i + 3</code>. <code>delta()</code> is the largest of these sums over all
+groups minus the smallest, divided by 255. Each entry is its sum minus the smallest, divided
+by <code>delta()</code> and rounded to the nearest integer; if <code>delta()</code> is 0, as for a zero query, all
+entries are 0. <code>sum_vl_lut()</code> is the smallest sum times the number of groups.
+<code>SplitBatchQuery&lt;float&gt;</code> prepared with <code>use_hacc = false</code> builds the same table.</p>
+<p>The rotated query must be finite. Otherwise <code>BatchQuery&lt;float&gt;</code> and, in either mode,
+<code>SplitBatchQuery&lt;float&gt;</code> throw <code>std::invalid_argument</code> when they are prepared, since 0.8.0.</p>
+<p><code>fastscan::accumulate(codes, lut, sums, dim)</code> adds the selected entries of all groups into
+one <code>int32_t</code> for each of the 32 lanes. <code>dim</code> must be a positive multiple of 16. Like the QG
+estimators, it needs AVX2 with FMA, AVX-512 or NEON and throws <code>std::runtime_error</code> on other
+CPUs. Groups are independent, so a caller may score a range of coordinates whose start and
+length are multiples of 16 by advancing both pointers by 4 bytes per skipped coordinate, and
+add up the sums of the ranges. The estimate of lane <code>i</code> is then</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kt">float</span><span class="w"> </span><span class="n">ip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">query</span><span class="p">.</span><span class="n">delta</span><span class="p">()</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">sums</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">query</span><span class="p">.</span><span class="n">sum_vl_lut</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">query</span><span class="p">.</span><span class="n">g_k1xsumq</span><span class="p">();</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kt">float</span><span class="w"> </span><span class="n">estimated_distance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">f_add</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">query</span><span class="p">.</span><span class="n">g_add</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">f_rescale</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">ip</span><span class="p">;</span>
+</code></pre></div>
+<p><code>set_g_add</code> takes the squared L2 distance between query and centroid, or
+<code>1 - dot(query, centroid)</code> for inner product. This is what <code>qg_batch_estdist&lt;float&gt;</code>
+computes; its kernels may round differently from this expression compiled elsewhere. The
+layout of the table does not depend on the instruction set.</p>
 <h2 id="not-included">Not included<a class="headerlink" href="#not-included" title="Permanent link">&para;</a></h2>
 <ul>
 <li><code>detail</code> namespaces and headers, and <code>rabitq_impl::*</code>. Their use binds a caller to one
-  library revision.</li>
+  library revision. This includes <code>Lut&lt;T&gt;</code>; <code>BatchQuery&lt;float&gt;</code> gives access to the same
+  table and terms.</li>
+<li>The bytes of the high-accuracy lookup table, which <code>SplitBatchQuery&lt;float&gt;</code> builds by
+  default and <code>fastscan::accumulate_hacc</code> reads. They depend on the instruction set chosen
+  at run time, so only the library's own kernels may read them.</li>
 <li>Per-ISA entry points such as <code>simd::fht_rotate_avx2</code>, which zvec's tests still call.
   Since 0.10 no installed header declares them. <code>Rotator&lt;float&gt;::rotate</code> dispatches to the
   best kernel for the CPU; there is no supported way to call a specific ISA.</li>
@@ -2423,13 +2555,13 @@ tests.</p>
 <li><code>Rotator</code> can no longer be subclassed by users: its constructors are private, and only
   the library's rotators implement it.</li>
 <li><code>choose_rotator&lt;float&gt;</code>, <code>quant::faster_config</code>, <code>quant::quantize_split_single</code>,
-  <code>quant::quantize_split_batch</code>, <code>rotator_impl::make_rotator_for_loading</code>, the
-  <code>SplitSingleQuery&lt;float&gt;</code> constructor and the <code>SplitBatchQuery&lt;float&gt;</code> constructors,
-  <code>reset</code> and <code>set_g_add</code> were inline and are now compiled in the library. Calls compile
+  <code>quant::quantize_split_batch</code>, <code>quant::quantize_qg_batch</code>,
+  <code>rotator_impl::make_rotator_for_loading</code>, the <code>SplitSingleQuery&lt;float&gt;</code> constructor and
+  the <code>SplitBatchQuery&lt;float&gt;</code> and <code>BatchQuery&lt;float&gt;</code> constructors, <code>reset</code> and
+  <code>set_g_add</code> were inline and are now compiled in the library. Calls compile
   unchanged; programs link the library through the CMake targets as before.</li>
 </ul>
-<p>Additions, which are not members of the list above because zvec does not use them, but
-have the same provisional terms:</p>
+<p>Additions, with the same provisional terms:</p>
 <ul>
 <li><code>split_batch_estdist(batch_data, query_wrapper, estimated_distances, lower_bounds,
   ip_x0_qr)</code> takes the dimension and the high-accuracy mode from the prepared query, so
