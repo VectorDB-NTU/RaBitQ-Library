@@ -695,6 +695,11 @@ even when no file format changes.
   ([record layouts](formats.md#record-layouts)), so a change to a stored layout, offset, factor
   order or code packing is also a file-format change: follow [Change persistence](#change-persistence),
   and keep the frozen fixtures in `tests/fixtures/persistence/` loading.
+- Downstream engines store these records and read the packed codes and the standard lookup table
+  with their own kernels. Describe a change to anything listed under
+  [data layouts and numerical semantics](docs/rabitq/advanced_api.md#data-layouts-and-numerical-semantics)
+  in the release notes even when no signature changes, with migration steps where stored data
+  or a caller's own kernels are affected.
 - FastScan batches contain 32 vectors, including physical storage for tail batches. Distinguish
   logical point count from batch capacity.
 - Retain explicit zero-residual sign-convention tests and factor-finiteness, reconstruction,
@@ -788,7 +793,8 @@ any truncated, corrupt, mismatched or unsupported content, including errors rais
 shared validators while loading; only a file that cannot be opened throws a plain
 `std::runtime_error`. Python maps it to `rabitqlib.FormatError`; rejection tests assert it.
 
-Do not silently reinterpret an old file. Every index writes index format 2
+A change to stored records or rotator bytes also belongs in the release notes for downstream
+engines ([layout invariants](#layout-invariants)). Do not silently reinterpret an old file. Every index writes index format 2
 ([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`); each
 index's format 2 reader and writer are in `src/index/{ivf,hnsw,qg}_format.cpp`, and its readers
 of earlier layouts in `src/index/{ivf,hnsw,qg}_legacy.cpp`. Change the format
