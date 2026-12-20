@@ -1249,6 +1249,9 @@ class QGEMeans:
         (40, 64)
         """
 
+    def __repr__(self) -> str:
+        """Return a one-line summary of the class name and its clustering parameters."""
+
     def train(self, x: npt.ArrayLike) -> float:
         """Train centroids and retain the final assignments.
 
@@ -1540,6 +1543,9 @@ class QGKMeans:
         kinds of objective are not directly comparable.
         """
 
+    def __repr__(self) -> str:
+        """Return a one-line summary of the class name and its clustering parameters."""
+
     def train(self, x: npt.ArrayLike) -> float:
         """Train centroids and retain the final assignments.
 
@@ -1826,6 +1832,9 @@ class RaBitQKMeans:
         while assignments, distances and final_obj cover all n vectors, so the two
         kinds of objective are not directly comparable.
         """
+
+    def __repr__(self) -> str:
+        """Return a one-line summary of the class name and its clustering parameters."""
 
     def train(self, x: npt.ArrayLike) -> float:
         """Train centroids and retain the final assignments.
