@@ -103,6 +103,7 @@ class _KMeans:
         self._impl = None
 
     def __repr__(self):
+        """Return a one-line summary of the class name and its clustering parameters."""
         parts = [f"d={self.d}", f"k={self.k}", f"niter={self.cp.niter}"]
         if hasattr(self.cp, "spherical"):  # QGEMeans has no spherical option
             parts.append(f"spherical={self.cp.spherical}")
