@@ -5,9 +5,10 @@ inside its IVF-RaBitQ and HNSW-RaBitQ implementations. Zvec manages storage, sea
 filtering, and result collection. This is a component integration: zvec links
 core/FastScan functionality while keeping its own index implementations.
 
-Checked on October 21, 2026 against the merged RaBitQ 0.7 migration at commit
-[`c5496863ee98`](https://github.com/alibaba/zvec/tree/c5496863ee98bca155abca1e9e4aadf46e9ebed1).
-This identifies the inspected source, not a released zvec package version.
+Checked on December 21, 2026 against zvec main at commit
+[`b74dea87b186`](https://github.com/alibaba/zvec/tree/b74dea87b18694a8c1a2037c444b99f9dedcac86),
+which uses RaBitQ-Library 0.10.1. This identifies the inspected source, not a released
+zvec package version: zvec 0.9.0 predates the upgrade.
 
 ## Where the components fit
 
@@ -23,10 +24,14 @@ contract; this source walkthrough is not a complete persistence audit.
 
 ## A maintained integration
 
-[PR #814](https://github.com/alibaba/zvec/pull/814), merged on October 19, 2026,
-upgraded zvec's bundled RaBitQ-Library from 0.3.8 to 0.7.0. It replaced custom
-SIMD source lists and a local lookup-table reuse patch with upstream component
-targets and `SplitBatchQuery::reset`.
+Zvec follows upstream releases instead of keeping its own copy of the algorithms:
+
+- [PR #814](https://github.com/alibaba/zvec/pull/814), merged on October 19, 2026, moved
+  from 0.3.8 to 0.7.0. It replaced custom SIMD source lists and a local lookup-table reuse
+  patch with upstream component targets and `SplitBatchQuery::reset`.
+- [PR #1018](https://github.com/alibaba/zvec/pull/1018), merged on December 21, 2026, moved
+  from 0.7.0 to 0.10.1. Outside the build files and tests it changed one source file, to
+  return an error for non-finite IVF-RaBitQ queries, which the library rejects since 0.8.0.
 
 When `RABITQ_SUPPORTED` is enabled, the [dependency configuration][dependency]
 links `rabitqlib::fastscan`, which also links core,
@@ -35,30 +40,32 @@ tuning. The [IVF-RaBitQ query preparation][ivf-reformer] passes lookup-table buf
 its query state to `SplitBatchQuery::reset`. This permits reuse when that state
 is reused; it does not imply that every search is allocation-free.
 
-This change illustrates a practical integration benefit of the component split:
-zvec can consume upstream quantization and scoring implementations while retaining
-control of its indexes and threading. The PR description reports compatibility checks and
-Linux x86-64 validation, along with untested platforms and incomplete full-database
-sanitizer checks. Those checks were not rerun for this walkthrough; it
-is not evidence of production deployment scale or a measured speedup.
+These upgrades illustrate a practical benefit of the component split: zvec can consume
+upstream quantization and scoring implementations while retaining control of its indexes
+and threading. For the 0.10.1 upgrade, the PR description reports that rotators and encoded
+records created by either version gave byte-identical results in the other, on one AVX-512
+machine, and that zvec's RaBitQ tests passed. It did not compare complete zvec index files
+or search speed. Those checks were not rerun for this walkthrough; it is not evidence of
+production deployment scale or a measured speedup.
 
 ## Platform and API boundaries
 
-At this snapshot, zvec's [build gate][platform] enables RaBitQ only for Linux
-x86-64 or Windows x86-64 with MSVC, and only if its compiler checks pass.
-Other platforms use stub implementations. RaBitQ-Library's own ARM64 support
-does not make these zvec integrations available on ARM64 or macOS.
+At this snapshot, zvec's [build gate][platform] enables RaBitQ for these 64-bit targets:
+
+| Architecture | Systems |
+| --- | --- |
+| x86-64 | Linux, macOS, and Windows with MSVC, if the compiler can build every AVX2 and AVX-512 variant |
+| ARM64 | Linux, macOS, Android and iOS |
+
+Other targets, such as Windows ARM64, use stub implementations. This is zvec's support; see
+[Installation](../installation.md#requirements) for the platforms of the Python wheels.
 
 The code uses the advanced encoder, query, estimator, and record-layout headers.
 It does not use the stable `rabitqlib::quant::v1` API. The interfaces zvec uses now
 are listed, with their compatibility terms, in the
-[provisional advanced API](../rabitq/advanced_api.md). In checks of zvec main
-(`02a48109`, December 14, 2026) with the 0.10.0 release candidate and of zvec main
-(`50d72fa2`, December 17, 2026) with the 0.10.1 release candidate, zvec's RaBitQ tests
-passed after three changes on zvec's side: its patch to `rotator_avx512.cpp` needs
-rebasing, and its tests call `simd::fht_rotate_avx2`, which no installed header declares
-since 0.10, and `kbxsumq()`, renamed `g_kbxsumq()` in 0.8.0 (see
-[changes in 0.10](../rabitq/advanced_api.md#changes-in-010)). The recommendation below is
+[provisional advanced API](../rabitq/advanced_api.md). Zvec also [patches][dependency] a
+build-tree copy of the private `rotator_avx512.cpp` to share its own AVX-512 rotation, so
+that patch may need rebasing on each upgrade. The recommendation below is
 an entry point for new integrations, not a description of zvec's API usage.
 
 ## Use this pattern in your own engine
@@ -73,10 +80,10 @@ record layouts like those used here, consult the advanced
 For a complete standalone index, see the [quick start](../quick_start.md) or
 the [txtai integration](txtai.md).
 
-[ivf-reformer]: https://github.com/alibaba/zvec/blob/c5496863ee98bca155abca1e9e4aadf46e9ebed1/src/core/algorithm/ivf_rabitq/ivf_rabitq_reformer.cc
-[ivf-entity]: https://github.com/alibaba/zvec/blob/c5496863ee98bca155abca1e9e4aadf46e9ebed1/src/core/algorithm/ivf_rabitq/ivf_rabitq_entity.cc
-[hnsw-reformer]: https://github.com/alibaba/zvec/blob/c5496863ee98bca155abca1e9e4aadf46e9ebed1/src/core/algorithm/hnsw_rabitq/rabitq_reformer.cc
-[hnsw-query]: https://github.com/alibaba/zvec/blob/c5496863ee98bca155abca1e9e4aadf46e9ebed1/src/core/algorithm/hnsw_rabitq/hnsw_rabitq_query_algorithm.cc
-[dependency]: https://github.com/alibaba/zvec/blob/c5496863ee98bca155abca1e9e4aadf46e9ebed1/thirdparty/RaBitQ-Library/CMakeLists.txt
+[ivf-reformer]: https://github.com/alibaba/zvec/blob/b74dea87b18694a8c1a2037c444b99f9dedcac86/src/core/algorithm/ivf_rabitq/ivf_rabitq_reformer.cc
+[ivf-entity]: https://github.com/alibaba/zvec/blob/b74dea87b18694a8c1a2037c444b99f9dedcac86/src/core/algorithm/ivf_rabitq/ivf_rabitq_entity.cc
+[hnsw-reformer]: https://github.com/alibaba/zvec/blob/b74dea87b18694a8c1a2037c444b99f9dedcac86/src/core/algorithm/hnsw_rabitq/rabitq_reformer.cc
+[hnsw-query]: https://github.com/alibaba/zvec/blob/b74dea87b18694a8c1a2037c444b99f9dedcac86/src/core/algorithm/hnsw_rabitq/hnsw_rabitq_query_algorithm.cc
+[dependency]: https://github.com/alibaba/zvec/blob/b74dea87b18694a8c1a2037c444b99f9dedcac86/thirdparty/RaBitQ-Library/CMakeLists.txt
 
-[platform]: https://github.com/alibaba/zvec/blob/c5496863ee98bca155abca1e9e4aadf46e9ebed1/CMakeLists.txt
+[platform]: https://github.com/alibaba/zvec/blob/b74dea87b18694a8c1a2037c444b99f9dedcac86/CMakeLists.txt

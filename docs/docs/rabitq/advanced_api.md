@@ -5,8 +5,8 @@ store their own record layouts or score 32-vector FastScan batches use advanced 
 FastScan interfaces instead. This page lists the advanced interfaces that real
 integrations use, so that they can see what a release changes. The list is taken from the
 symbols [zvec](../integrations/zvec.md) calls (zvec main
-[`02a48109`](https://github.com/alibaba/zvec/tree/02a48109e3fe1701ff865fdd8b0efb3833baa0a1),
-2026-12-14, which uses the same set as `037340f` of 2026-12-09), plus the two-factor
+[`b74dea87`](https://github.com/alibaba/zvec/tree/b74dea87b18694a8c1a2037c444b99f9dedcac86),
+2026-12-21, which uses RaBitQ-Library 0.10.1), plus the two-factor
 FastScan interfaces that [its maintainers asked for](https://github.com/alibaba/zvec/issues/1001)
 to build quantized graph search. Those are marked *(QG)* below.
 
@@ -42,7 +42,6 @@ tests.
 | `fastscan/pack_codes.hpp` | `fastscan::kBatchSize` |
 | `fastscan/fastscan.hpp` | `fastscan::accumulate` *(QG)* |
 | `utils/space.hpp` | `euclidean_sqr<float>`, `dot_product<float>`, `select_excode_ipfunc`, `ex_ipfunc` |
-| `utils/tools.hpp` | `floor_log2` *(tests)* |
 | `utils/cpu_features.hpp` | `cpu::has_avx2`, `cpu::has_avx512_core`, `cpu::has_neon` *(tests)* |
 
 ## Data layouts and numerical semantics
@@ -109,8 +108,8 @@ layout of the table does not depend on the instruction set.
 - The bytes of the high-accuracy lookup table, which `SplitBatchQuery<float>` builds by
   default and `fastscan::accumulate_hacc` reads. They depend on the instruction set chosen
   at run time, so only the library's own kernels may read them.
-- Per-ISA entry points such as `simd::fht_rotate_avx2`, which zvec's tests still call.
-  Since 0.10 no installed header declares them. `Rotator<float>::rotate` dispatches to the
+- Per-ISA entry points such as `simd::fht_rotate_avx2`. Since 0.10 no installed header
+  declares them. `Rotator<float>::rotate` dispatches to the
   best kernel for the CPU; there is no supported way to call a specific ISA.
 - `mask_ip_x0_q`, `warmup_ip_x0_q_512` and the other kernels behind the inline
   estimators. The inline bodies of `split_single_fulldist` and `split_single_estdist` call
