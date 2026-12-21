@@ -8,15 +8,13 @@ hide:
 
 ![RaBitQ Library logo](assets/logo.svg){ .hero-logo }
 
-<p class="eyebrow">RaBitQ Library · C++17 &amp; Python</p>
+<p class="eyebrow">Official library for C++ and Python</p>
 
-# Vector search with<br>compact RaBitQ codes. { #compact-vector-search-with-rabitq }
+# Vector search<br>with quantization. { #compact-vector-search-with-rabitq }
 
-<p class="hero-description">Compress vectors and search for nearest neighbors.
-RaBitQ estimates distances from 1–9-bit codes with a theoretical error bound,
-and its multi-bit extension is asymptotically optimal. Use ready-made indexes in
-Python or <span class="nowrap">C++</span>, or integrate quantization and distance
-estimation into your own <span class="nowrap">C++</span> search engine.</p>
+<p class="hero-description">Use IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG directly from
+Python or <span class="nowrap">C++</span>, or link the quantization components into
+your own <span class="nowrap">C++</span> search engine.</p>
 
 <div class="hero-actions" id="start-here" markdown>
 
@@ -88,8 +86,9 @@ For input shapes, distance conventions, memory estimates, and threading, see
 ## Build on the library
 
 - **Bring your own storage:** use the [stable C++ core API](rabitq/core_api.md)
-  to encode vectors and estimate distances in caller-owned buffers. Add
-  [FastScan](cpp_integration.md#fastscan-integration) for batch scoring.
+  to encode vectors and estimate distances in caller-owned buffers. RaBitQ encodes
+  vectors with 1–9 bits per dimension, and its distance estimates have a theoretical
+  error bound. Add [FastScan](cpp_integration.md#fastscan-integration) for batch scoring.
 - **Train clusters:** use [RaBitQKMeans, QGKMeans or QGEMeans](clustering.md) to prepare
   centroids and assignments for IVF-RaBitQ or HNSW-RaBitQ.
 

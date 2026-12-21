@@ -11,36 +11,20 @@
 
 </div>
 
-RaBitQ-Library is a research-backed library for vector quantization and
-approximate nearest-neighbor search. See the [research papers](https://vectordb-ntu.github.io/RaBitQ-Library/papers/).
+**Vector search with quantization. Official library for C++ and Python.**
+
+RaBitQ-Library provides vector indexes built on quantization: IVF-RaBitQ,
+HNSW-RaBitQ and SymphonyQG. Use them directly, or link the quantization
+components into your own search engine.
 
 ## Why RaBitQ-Library
 
-- **Reference implementation.** Developed with the RaBitQ authors: 1–9-bit codes
-  with a theoretical error bound, plus indexes and clustering from the same research.
-- **Fast to build and search.** Optimized SIMD kernels and batch scoring keep both
-  indexing and queries fast; see the
-  [benchmarks](https://vectordb-ntu.github.io/RaBitQ-Library/benchmarks/bench/).
-- **Use an index or the quantizer.** Build ready-made indexes in Python or C++,
-  or link only the core and FastScan components into your own engine, as
-  [zvec](https://vectordb-ntu.github.io/RaBitQ-Library/integrations/zvec/) does.
-
-## News
-
-- **v0.10.1:** makes multi-threaded SymphonyQG graph builds reproducible (the same seed
-  can give new graphs and `QGKMeans`/`QGEMeans` results that differ from 0.10.0), adds
-  `max_rebuild_gap` to `QGEMeans`, and saves index files with the longest names the file
-  system allows
-  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.1/)).
-- **v0.10.0:** makes FHT/block the default rotation for new indexes (0.9 cannot
-  read them), adds `QGEMeans` clustering, speeds up batched IVF search with Flat routing,
-  and compiles most C++ numerical code into the library
-  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.0/)).
-- **v0.9.0:** removes the Python forms 0.8 deprecated, saves index format 2, and adds
-  the cosine metric, `int64` IDs and C++ index classes that match the Python API
-  ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.9.0/)).
-
-Earlier versions: [all releases](https://github.com/VectorDB-NTU/RaBitQ-Library/releases).
+- **Ready-to-use indexes.** Build, search, save and load in Python or C++,
+  with L2, inner product and cosine.
+- **Reusable components.** Use the quantizers and FastScan kernels without
+  the indexes, as [zvec](https://vectordb-ntu.github.io/RaBitQ-Library/integrations/zvec/) does.
+- **Official implementations.** RaBitQ and SymphonyQG, maintained by authors
+  of the [papers](https://vectordb-ntu.github.io/RaBitQ-Library/papers/).
 
 ## Vector indexes
 
@@ -113,7 +97,8 @@ quantization components below in your own engine.
 ## Quantization components
 
 Integrate encoding and distance estimation into your own storage and search
-engine, independently of the included indexes.
+engine, independently of the included indexes. RaBitQ encodes vectors with 1–9 bits
+per dimension, and its distance estimates have a theoretical error bound.
 
 | Component | What it provides | Start here |
 | --- | --- | --- |
@@ -138,6 +123,14 @@ Two examples of direct library integration:
 
 The linked walkthroughs describe integration boundaries and provide versioned
 source references.
+
+### News
+
+- **v0.10.1:** reproducible multi-threaded SymphonyQG builds ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.1/)).
+- **v0.10.0:** `QGEMeans` clustering and a new default rotation; 0.9 cannot read the new indexes ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.0/)).
+- **v0.9.0:** cosine metric, `int64` IDs and C++ index classes that match the Python API ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.9.0/)).
+
+Earlier versions: [all releases](https://github.com/VectorDB-NTU/RaBitQ-Library/releases).
 
 ### RaBitQ across the vector-search ecosystem
 
