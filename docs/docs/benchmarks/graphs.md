@@ -1,13 +1,11 @@
 # Graph benchmark
 
-RaBitQ-Library results were measured with **0.8.2 on 2026-11-02 (Asia/Singapore)**.
-They predate the FHT/block rotation that 0.10 uses for new indexes and k-means, and
-the 0.10 fix to PiPNN pruning under cosine and inner product; new 0.10 indexes give
-different results (see the [0.10.0 notes](../releases/0.10.0.md#changes-to-results)).
-Each baseline retains its latest measurement and was not rerun.
-See the [source revisions, environments and comparison limits](bench.md#package-installation).
+Measured with **RaBitQ-Library 0.10.1 on 2026-12-21**; every baseline is the latest
+PyPI release on that date, on the same machine. See the
+[hardware and versions](bench.md#hardware-and-software) and
+[limitations](bench.md#scope-and-limitations).
 
-Settings and results for eight configurations. See the [overview](bench.md) for
+Settings and results for ten configurations. See the [overview](bench.md) for
 hardware, datasets, and measurement definitions.
 
 ## Reading the results
@@ -28,14 +26,16 @@ See [figure definitions](bench.md#reading-the-figures) and
 <!-- indexing:gist1m:start -->
 | Method | Train s | Construct s | Total s | Save s | Index GiB |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| SymphonyQG raw | 0.00 | 34.61 | 34.61 | 3.23 | 7.51 |
-| SymphonyQG 4-bit | 0.00 | 31.64 | 31.64 | 1.75 | 4.39 |
-| SymphonyQG 8-bit | 0.00 | 33.09 | 33.09 | 2.13 | 4.84 |
-| HNSW-RaBitQ 1+4 | 1.25 | 70.55 | 71.80 | 0.33 | 0.72 |
-| HNSW-RaBitQ 1+8 | 1.25 | 73.42 | 74.68 | 0.52 | 1.16 |
-| Faiss HNSW Flat | 0.00 | 78.94 | 78.94 | 1.61 | 3.71 |
-| Faiss HNSW SQ4 | 1.06 | 55.11 | 56.17 | 0.24 | 0.58 |
-| Faiss HNSW SQ8 | 1.08 | 47.12 | 48.20 | 0.42 | 1.03 |
+| SymphonyQG raw | 0.00 | 23.01 | 23.01 | 2.39 | 7.51 |
+| SymphonyQG 4-bit | 0.00 | 21.28 | 21.28 | 1.33 | 4.39 |
+| SymphonyQG 8-bit | 0.00 | 22.27 | 22.27 | 1.47 | 4.84 |
+| HNSW-RaBitQ 1+4 | 1.41 | 55.91 | 57.32 | 0.22 | 0.72 |
+| HNSW-RaBitQ 1+8 | 1.43 | 57.29 | 58.72 | 0.35 | 1.16 |
+| Faiss HNSW Flat | 0.00 | 58.96 | 58.97 | 1.11 | 3.71 |
+| Faiss HNSW SQ4 | 1.01 | 30.59 | 31.60 | 0.17 | 0.58 |
+| Faiss HNSW SQ8 | 1.00 | 30.55 | 31.55 | 0.31 | 1.03 |
+| hnswlib | 0.00 | 57.70 | 57.72 | 1.11 | 3.71 |
+| usearch | 0.00 | 72.29 | 72.31 | 1.87 | 3.71 |
 <!-- indexing:gist1m:end -->
 
 ## DBpedia
@@ -47,20 +47,22 @@ See [figure definitions](bench.md#reading-the-figures) and
 <!-- indexing:dbpedia:start -->
 | Method | Train s | Construct s | Total s | Save s | Index GiB |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| SymphonyQG raw | 0.00 | 55.98 | 55.98 | 5.41 | 11.79 |
-| SymphonyQG 4-bit | 0.00 | 52.85 | 52.85 | 2.90 | 6.80 |
-| SymphonyQG 8-bit | 0.00 | 53.23 | 53.23 | 3.13 | 7.51 |
-| HNSW-RaBitQ 1+4 | 1.87 | 111.76 | 113.63 | 0.54 | 1.05 |
-| HNSW-RaBitQ 1+8 | 1.55 | 123.92 | 125.48 | 0.81 | 1.76 |
-| Faiss HNSW Flat | 0.00 | 147.53 | 147.53 | 2.69 | 5.85 |
-| Faiss HNSW SQ4 | 1.74 | 101.82 | 103.57 | 0.36 | 0.85 |
-| Faiss HNSW SQ8 | 1.79 | 80.66 | 82.45 | 0.64 | 1.56 |
+| SymphonyQG raw | 0.00 | 32.63 | 32.63 | 3.76 | 11.79 |
+| SymphonyQG 4-bit | 0.00 | 32.21 | 32.21 | 2.01 | 6.80 |
+| SymphonyQG 8-bit | 0.00 | 32.67 | 32.67 | 5.07 | 7.51 |
+| HNSW-RaBitQ 1+4 | 1.63 | 97.06 | 98.69 | 0.32 | 1.05 |
+| HNSW-RaBitQ 1+8 | 1.61 | 98.64 | 100.26 | 0.53 | 1.76 |
+| Faiss HNSW Flat | 0.00 | 117.16 | 117.16 | 1.74 | 5.85 |
+| Faiss HNSW SQ4 | 1.45 | 57.36 | 58.82 | 0.25 | 0.85 |
+| Faiss HNSW SQ8 | 1.37 | 51.30 | 52.67 | 0.47 | 1.56 |
+| hnswlib | 0.00 | 99.04 | 99.06 | 1.74 | 5.85 |
+| usearch | 0.00 | 107.81 | 107.82 | 2.92 | 5.85 |
 <!-- indexing:dbpedia:end -->
 
 ## Index configurations
 
 SymphonyQG uses maximum degree 32, `ef_construction=200`, `init="pipnn"`, and one
-refinement iteration. Both HNSW implementations use `M=16` and
+refinement iteration. All HNSW implementations use `M=16` and
 `efConstruction=200`, giving a base-layer degree bound of 32.
 
 | Method | Stored representation | Additional construction settings |
@@ -73,6 +75,8 @@ refinement iteration. Both HNSW implementations use `M=16` and
 | Faiss HNSW Flat | `HNSW16` | Float32 vectors |
 | Faiss HNSW SQ4 | `HNSW16_SQ4` | Four-bit scalar quantization |
 | Faiss HNSW SQ8 | `HNSW16_SQ8` | Eight-bit scalar quantization |
+| hnswlib | Float32 vectors | `M=16`, seed 42 |
+| usearch | Float32 vectors (`dtype="f32"`) | `connectivity=16`, `expansion_add=200` |
 
 HNSW-RaBitQ trains 16 centroids with RaBitQKMeans (up to 10 iterations, seed 42,
 exact final assignment, spherical training for DBpedia's inner-product metric).
@@ -81,7 +85,11 @@ SymphonyQG 4/8-bit and HNSW-RaBitQ 1+4/1+8 use different encodings; serialized
 sizes include their full storage costs.
 
 All graph methods sweep `ef=16,32,64,128,256,512,1024` (Faiss calls this
-`efSearch`).
+`efSearch`, usearch `expansion_search`).
+
+The curves call each library with one query at a time. In one single-threaded batch
+of 1,000 queries, usearch is up to 10% faster at `ef=16` and less than 1% faster from
+`ef=256`.
 
 ## Download measurements
 

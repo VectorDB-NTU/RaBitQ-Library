@@ -48,7 +48,7 @@ of clusters probed to balance storage, recall, and query time.
 
 **Updates:** append and remove vectors.
 
-**GIST1M, 5-bit:** 976 QPS at 93.3% Recall@10; 0.60 GiB index.
+**GIST1M, 5-bit:** 984 QPS at 93.5% Recall@10; 0.60 GiB index.
 
 </div>
 
@@ -61,7 +61,7 @@ search window and graph degree alongside the code precision.
 
 **Updates:** append and remove vectors.
 
-**GIST1M, 5-bit:** 2,027 QPS at 92.7% Recall@10; 0.72 GiB index.
+**GIST1M, 9-bit:** 3,474 QPS at 91.1% Recall@10; 1.16 GiB index.
 
 </div>
 
@@ -74,7 +74,7 @@ Combine batched neighbor scoring with raw or 4/8-bit vector storage.
 
 **Updates:** rebuild to change the dataset.
 
-**GIST1M, 4-bit:** 3,070 QPS at 90.5% Recall@10; 4.39 GiB index.
+**GIST1M, 8-bit:** 5,115 QPS at 94.9% Recall@10; 4.84 GiB index.
 
 </div>
 
@@ -95,11 +95,9 @@ For input shapes, distance conventions, memory estimates, and threading, see
 ## Compare measured performance
 
 The GIST1M numbers above are the fastest measured setting with Recall@10 ≥ 90%,
-using one search thread and one query per call with RaBitQ-Library 0.8.2; index
-size is serialized storage. The measurements predate the FHT/block rotation that 0.10
-uses for new indexes and k-means, and the 0.10 fix to PiPNN pruning under cosine and
-inner product; new 0.10 indexes give different results (see the
-[0.10.0 notes](releases/0.10.0.md#changes-to-results)). See the
+using one search thread and one query per call with RaBitQ-Library 0.10.1 on an Intel
+Xeon Platinum 8488C; index size is serialized storage. On the same machine, hnswlib
+reaches 513 QPS at 92.4% with a 3.71 GiB float32 index. See the
 [benchmark results](benchmarks/bench.md#key-results) for datasets, baselines, settings,
 and limitations. Evaluate recall and query time
 on your own dataset when choosing an index.
