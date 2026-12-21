@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from build_indexes import CASES, DATASETS, ROOT
+from build_indexes import CASES, DATASETS, ROOT, supports
 
 SWEEPER = ROOT / "benchmarks" / "query_index.py"
 
@@ -24,12 +24,18 @@ def main():
     args = parser.parse_args()
     # One native search thread, including BLAS transforms.
     env = dict(
-        os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1"
+        os.environ,
+        OMP_NUM_THREADS="1",
+        MKL_NUM_THREADS="1",
+        OPENBLAS_NUM_THREADS="1",
+        RAYON_NUM_THREADS="1",
     )
     failed = []
     for dataset in args.datasets:
         for case in CASES:
             name = case.name
+            if not supports(case, dataset):
+                continue
             if args.methods is not None and name not in args.methods:
                 continue
             initial = args.output_dir / dataset / f"{name}.json"

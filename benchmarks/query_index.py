@@ -42,6 +42,8 @@ def query_set(dataset, k):
 def settings(cfg):
     method = cfg["method"]
     k = cfg["k"]
+    if method == "turbovec":
+        return [{}]
     if method in ("rabitq-ivf", "faiss-ivf-rabitq-fs", "faiss-ivf-pqfs"):
         probes = (1, 2, 4, 8, 16, 32, 64, 128, 256, 512)
         factors = (
@@ -70,6 +72,10 @@ def configure(index, cfg, setting):
             index.k_factor = selected["k_factor"]
     elif method.startswith("faiss-hnsw-"):
         index.hnsw.efSearch = selected["ef_search"]
+    elif method == "hnswlib":
+        index.set_ef(selected["ef_search"])
+    elif method == "usearch":
+        index.expansion_search = selected["ef_search"]
     return selected
 
 
@@ -117,6 +123,11 @@ def main():
                 "one_query_service_s": service_s,
             }
         )
+        if cfg["method"] in ("usearch", "turbovec"):
+            # One query per call understates them, so also time one single-thread batch.
+            started = time.perf_counter()
+            search(index, selected, queries, 1)
+            points[-1]["batch_one_thread_service_s"] = time.perf_counter() - started
         print(f"SWEEP {setting} recall={recall:.4f}", flush=True)
 
     result = {

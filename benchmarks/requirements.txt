@@ -1,0 +1,10 @@
+# Python 3.13 on Linux x86-64. hnswlib has no wheel: pip compiles it.
+rabitqlib==0.10.1
+faiss-cpu==1.16.1
+hnswlib==0.8.0
+usearch==2.26.6
+turbovec==1.1.2
+numpy==2.5.2
+matplotlib==3.11.2
+gdown==6.4.1
+h5py==3.16.0

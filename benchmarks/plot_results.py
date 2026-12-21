@@ -15,10 +15,10 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter, LogLocator, NullLocator
 
 if __package__:
-    from .build_indexes import CASES, DATASETS, validate_record
+    from .build_indexes import CASES, DATASETS, supports, validate_record
     from .query_index import settings
 else:
-    from build_indexes import CASES, DATASETS, validate_record
+    from build_indexes import CASES, DATASETS, supports, validate_record
     from query_index import settings
 
 
@@ -45,9 +45,10 @@ def observations(record):
 
 
 # Each panel compares methods with similar per-dimension storage. Colors follow
-# the index type within a figure (validated categorical slots; at most three per
-# figure); line style and marker separate methods that share a color.
+# the index type within a figure (validated categorical slots); line style and
+# marker separate methods that share a color.
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
+VIOLET, MAGENTA = "#4a3aa7", "#b8336a"
 INK, SECONDARY, MUTED = "#0b0b0b", "#52514e", "#898781"
 SURFACE, GRID, AXIS = "#fcfcfb", "#e1e0d9", "#c3c2b7"
 PANELS = {
@@ -60,7 +61,10 @@ PANELS = {
         ("1 + 8 bits", ("rabitq-ivf-1p8", "faiss-rabitqfs-1p8")),
     ),
     "graphs": (
-        ("Float32 vectors", ("rabitq-symqg-raw", "faiss-hnsw-flat")),
+        (
+            "Float32 vectors",
+            ("rabitq-symqg-raw", "faiss-hnsw-flat", "hnswlib", "usearch"),
+        ),
         ("4-5 bits", ("rabitq-symqg-4", "rabitq-hnsw-1p4", "faiss-hnsw-sq4")),
         ("8-9 bits", ("rabitq-symqg-8", "rabitq-hnsw-1p8", "faiss-hnsw-sq8")),
     ),
@@ -75,6 +79,8 @@ STYLES = {
     "faiss-hnsw-flat": (ORANGE, "s", "--"),
     "faiss-hnsw-sq4": (ORANGE, "s", "--"),
     "faiss-hnsw-sq8": (ORANGE, "s", "--"),
+    "hnswlib": (VIOLET, "^", "-."),
+    "usearch": (MAGENTA, "D", ":"),
 }
 for _family, _panels in PANELS.items():
     if {name for _, names in _panels for name in names} != {
@@ -224,7 +230,10 @@ def main():
                         float(row["qps"]),
                     )
                 )
+    cases = {case.name: case for case in CASES}
     for dataset, name in product(args.datasets, args.methods):
+        if not supports(cases[name], dataset):
+            continue
         initial = json.loads((args.input_dir / dataset / f"{name}.json").read_text())
         validate_record(initial, dataset, name)
         record = json.loads(

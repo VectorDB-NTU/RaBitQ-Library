@@ -37,7 +37,12 @@ def replace_block(text, name, body):
 
 def update(indexing_dir, docs_dir, datasets=None, methods=None):
     datasets = list(DATASETS) if datasets is None else datasets
-    cases = [case for case in CASES if methods is None or case.name in methods]
+    # turbovec, the flat family, chooses its own construction thread count.
+    cases = [
+        case
+        for case in CASES
+        if case.family != "flat" and (methods is None or case.name in methods)
+    ]
     rows = {}
     csv_path = docs_dir / "figures/indexing.csv"
     if csv_path.exists():

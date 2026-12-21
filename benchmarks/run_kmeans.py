@@ -1,4 +1,4 @@
-"""Compare flat float32 k-means with a 25-iteration limit and normal early stopping."""
+"""Compare flat float32 k-means with fixed iteration limits and normal early stopping."""
 
 import argparse
 import csv
@@ -41,8 +41,10 @@ ROOT = Path(__file__).resolve().parents[1]
 METHODS = {
     "qgkmeans": "QGKMeans",
     "faiss": "Faiss K-means",
-    "superkmeans": "SuperKMeans",
+    "qgemeans": "QGEMeans",
 }
+# QGEMeans keeps its library default of 8 passes; the others allow 25 iterations.
+ITERATION_LIMITS = dict.fromkeys(METHODS, 25) | {"qgemeans": 8}
 DATASETS = {
     # Base path, query path, base count, dimensions, clusters.
     name: (*paths[:2], *DATASET_SHAPES[name], 4096)
@@ -95,38 +97,31 @@ def train_python(method, x, k, threads, seed):
                 "timing_boundary": "train includes exact final assignment",
             },
         )
-    if method == "superkmeans":
-        from superkmeans import SuperKMeans
+    if method == "qgemeans":
+        from rabitqlib import QGEMeans
 
         start = time.perf_counter()
-        model = SuperKMeans(
-            k,
+        # Library defaults except exact final assignment, which the audit requires.
+        model = QGEMeans(
             x.shape[1],
-            hierarchical=False,
-            quantizer="f32",
-            iters=25,
-            sampling_fraction=1.0,
-            n_threads=threads,
+            k,
+            niter=ITERATION_LIMITS[method],
+            batch_size=0,
+            num_threads=threads,
             seed=seed,
-            use_blas_only=False,
-            early_termination=True,
-            tol=1e-4,
-            sample_queries=False,
-            angular=False,
+            final_assignment="exact",
         )
-        centroids = model.train(x)
-        trained = time.perf_counter()
-        labels = model.assign(x, centroids)
-        assigned = time.perf_counter()
+        model.train(x)
+        total = time.perf_counter() - start
         return (
-            centroids,
-            labels,
+            model.centroids,
+            model.assignments,
             {
-                "total_s": assigned - start,
-                "training_s": trained - start,
-                "assignment_s": assigned - trained,
+                "total_s": total,
+                "training_s": None,
+                "assignment_s": None,
                 "actual_iterations": len(model.iteration_stats),
-                "timing_boundary": "train plus exhaustive final assignment",
+                "timing_boundary": "train includes exact final assignment",
             },
         )
     if method != "faiss":
@@ -271,6 +266,7 @@ def publish(output, docs=ROOT / "docs/docs/benchmarks", datasets=None, methods=N
             record = json.loads(result.read_text())
             cfg = record["config"]
             n, d, clusters = DATASETS[dataset][2:]
+            limit = ITERATION_LIMITS[method]
             if (
                 cfg["dataset"] != dataset
                 or cfg["method"] != method
@@ -279,7 +275,7 @@ def publish(output, docs=ROOT / "docs/docs/benchmarks", datasets=None, methods=N
                 or cfg["socket"] != 0
                 or cfg["k"] != clusters
                 or cfg["threads"] != 48
-                or cfg["niter"] != 25
+                or cfg["niter"] != limit
                 or cfg["nq"] != 1000
                 or cfg["n"] != n
                 or cfg["d"] != d
@@ -288,7 +284,7 @@ def publish(output, docs=ROOT / "docs/docs/benchmarks", datasets=None, methods=N
                 raise ValueError(f"unexpected benchmark configuration: {result}")
             timing, quality = record["timing"], record["quality"]
             if (
-                not 1 <= timing["actual_iterations"] <= 25
+                not 1 <= timing["actual_iterations"] <= limit
                 or not math.isfinite(timing["total_s"])
                 or timing["total_s"] <= 0
                 or not math.isfinite(quality["wcss"])
@@ -301,7 +297,7 @@ def publish(output, docs=ROOT / "docs/docs/benchmarks", datasets=None, methods=N
                 "method": method,
                 "clusters": clusters,
                 "threads": 48,
-                "iteration_limit": 25,
+                "iteration_limit": limit,
                 **timing,
                 **quality,
             }
@@ -395,9 +391,9 @@ def main():
             Path(f"/sys/devices/system/cpu/cpu{c}/topology/core_id").read_text().strip()
             for c in placement["allowed_cpus"]
         }
-        if len(cores) != 24 or len(placement["allowed_cpus"]) != 48:
+        if len(cores) != 48 or len(placement["allowed_cpus"]) != 96:
             raise RuntimeError(
-                "benchmark requires 24 physical cores and 48 logical CPUs"
+                "benchmark requires 48 physical cores and 96 logical CPUs"
             )
     threads = 2 if args.smoke else 48
     env = {
@@ -416,7 +412,6 @@ def main():
     metadata = {
         "rabitqlib_version": importlib.metadata.version("rabitqlib"),
         "faiss_version": importlib.metadata.version("faiss-cpu"),
-        "superkmeans_version": importlib.metadata.version("superkmeans"),
         "cpu_placement": placement,
         "platform": platform.platform(),
     }
@@ -446,7 +441,6 @@ def main():
                 "d": base.shape[1],
                 "nq": len(queries),
                 "k": 288 if args.smoke else DATASETS[dataset][4],
-                "niter": 25,
                 "seed": 42,
                 "threads": threads,
                 "socket": None if args.smoke else 0,
@@ -477,14 +471,16 @@ def main():
             for method in pending:
                 work = staging / method
                 work.mkdir()
-                cfg.update(method=method, work_dir=str(work))
+                cfg.update(
+                    method=method, niter=ITERATION_LIMITS[method], work_dir=str(work)
+                )
                 write_json(work / "config.json", cfg)
                 result = output / dataset / f"{method}.json"
                 result.parent.mkdir(parents=True, exist_ok=True)
                 log = output / "logs" / dataset / f"{method}.log"
                 log.parent.mkdir(parents=True, exist_ok=True)
                 print(
-                    f"START {dataset}/{method}: k={cfg['k']}, niter=25, threads={threads}",
+                    f"START {dataset}/{method}: k={cfg['k']}, niter={cfg['niter']}, threads={threads}",
                     flush=True,
                 )
                 started = datetime.now(timezone.utc).isoformat()
@@ -500,7 +496,7 @@ def main():
                             command, env=env, stdout=stream, stderr=stream, check=True
                         )
                         timing = json.loads((work / "timing.json").read_text())
-                        if not 1 <= timing["actual_iterations"] <= 25:
+                        if not 1 <= timing["actual_iterations"] <= cfg["niter"]:
                             raise ValueError("unexpected training iteration count")
                         subprocess.run(
                             [

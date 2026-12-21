@@ -25,6 +25,9 @@ METHODS = (
     "faiss-hnsw-flat",
     "faiss-hnsw-sq4",
     "faiss-hnsw-sq8",
+    "hnswlib",
+    "turbovec",
+    "usearch",
 )
 
 
@@ -33,6 +36,8 @@ def import_search_library(method):
         importlib.import_module("faiss")
     elif method.startswith("rabitq-"):
         importlib.import_module("rabitqlib")
+    elif method in ("hnswlib", "turbovec", "usearch"):
+        importlib.import_module(method)
     else:
         raise ValueError(f"unsupported benchmark method: {method}")
 
@@ -193,11 +198,55 @@ def build_index(cfg, base, path):
         index.add(base, num_threads=cfg["threads"])
         indexing_s = time.perf_counter() - stage_start
         details = {"initialization": "pipnn", "refinement_iterations": 1}
+    elif method == "hnswlib":
+        import hnswlib
+
+        index = hnswlib.Index(space=cfg["metric"], dim=dim)
+        index.init_index(
+            max_elements=n,
+            M=cfg["m"],
+            ef_construction=cfg["ef_construction"],
+            random_seed=42,
+        )
+        stage_start = time.perf_counter()
+        index.add_items(base, num_threads=cfg["threads"])
+        indexing_s = time.perf_counter() - stage_start
+        details = {}
+    elif method == "usearch":
+        from usearch.index import Index
+
+        index = Index(
+            ndim=dim,
+            metric="l2sq" if cfg["metric"] == "l2" else "ip",
+            dtype="f32",
+            connectivity=cfg["m"],
+            expansion_add=cfg["ef_construction"],
+        )
+        stage_start = time.perf_counter()
+        index.add(np.arange(n, dtype=np.uint64), base, threads=cfg["threads"])
+        indexing_s = time.perf_counter() - stage_start
+        details = {"dtype": "f32", "hardware_acceleration": index.hardware_acceleration}
+    elif method == "turbovec":
+        from turbovec import TurboQuantIndex
+
+        if cfg["metric"] != "ip":
+            raise ValueError("turbovec only supports inner product")
+        index = TurboQuantIndex(dim=dim, bit_width=cfg["bits"])
+        stage_start = time.perf_counter()
+        index.add(np.ascontiguousarray(base))
+        indexing_s = time.perf_counter() - stage_start
+        details = {"calibration": "none (library default)"}
     else:
         raise ValueError(f"unsupported benchmark method: {method}")
     save_start = time.perf_counter()
     if method.startswith("faiss-"):
         faiss.write_index(index, str(path))
+    elif method == "hnswlib":
+        index.save_index(str(path))
+    elif method == "turbovec":
+        index.write(str(path))
+    elif method == "usearch":
+        index.save(str(path))
     else:
         index.save(str(path))
     finished = time.perf_counter()
@@ -236,6 +285,23 @@ def load_index(cfg, path):
         from rabitqlib import SymqgIndex
 
         return SymqgIndex.load(str(path))
+    if method == "hnswlib":
+        import hnswlib
+
+        index = hnswlib.Index(space=cfg["metric"], dim=cfg["dimension"])
+        index.load_index(str(path), max_elements=cfg["base_count"])
+        index.set_ef(cfg["ef_search"])
+        return index
+    if method == "usearch":
+        from usearch.index import Index
+
+        index = Index.restore(str(path), view=False)
+        index.expansion_search = cfg["ef_search"]
+        return index
+    if method == "turbovec":
+        from turbovec import TurboQuantIndex
+
+        return TurboQuantIndex.load(str(path))
     raise ValueError(f"unsupported benchmark method: {method}")
 
 
@@ -262,6 +328,14 @@ def search(index, cfg, queries, threads):
         return index.search(
             queries, k=k, ef_search=cfg["ef_search"], num_threads=threads
         )
+    if method == "hnswlib":
+        return index.knn_query(queries, k=k, num_threads=threads)
+    if method == "usearch":
+        matches = index.search(queries, k, threads=threads)
+        return np.atleast_2d(matches.keys), np.atleast_2d(matches.distances)
+    if method == "turbovec":
+        scores, ids = index.search(queries, k=k)
+        return ids, scores
     raise ValueError(f"unsupported benchmark method: {method}")
 
 
@@ -420,6 +494,8 @@ def main():
             "faiss-hnsw-flat",
             "faiss-hnsw-sq4",
             "faiss-hnsw-sq8",
+            "hnswlib",
+            "usearch",
         )
         and args.ef_search < args.k
     ):
@@ -471,6 +547,7 @@ def main():
     cfg["index_dir"] = str(args.index_dir.resolve()) if args.index_dir else None
     cfg["base_count"] = len(base)
     cfg["query_count"] = len(queries)
+    cfg["dimension"] = base.shape[1]
     with tempfile.TemporaryDirectory(prefix="rabitq-benchmark-") as tmp:
         directory = Path(tmp)
         index_directory = (
@@ -505,7 +582,8 @@ def main():
             p.stat().st_size for p in index_directory.rglob("*") if p.is_file()
         )
     packages = {
-        name: importlib.metadata.version(name) for name in ("rabitqlib", "faiss-cpu")
+        name: importlib.metadata.version(name)
+        for name in ("rabitqlib", "faiss-cpu", "hnswlib", "turbovec", "usearch")
     }
     cpuinfo = Path("/proc/cpuinfo")
     model_lines = (

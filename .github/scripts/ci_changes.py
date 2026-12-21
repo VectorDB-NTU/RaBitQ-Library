@@ -56,7 +56,6 @@ BENCHMARK_PYTHON_PATHS = frozenset(
     for name in (
         "build_indexes",
         "download_datasets",
-        "install_baselines",
         "plot_results",
         "query_index",
         "reproduce",

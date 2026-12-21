@@ -152,6 +152,22 @@ def test_partial_reproduction_selects_only_requested_work(monkeypatch, capsys, s
     assert ("plot_results.py" in commands) == (stage in ("all", "export"))
 
 
+@pytest.mark.parametrize("dataset", ["gist1m", "dbpedia"])
+def test_export_expects_turbovec_only_for_inner_product(
+    tmp_path, monkeypatch, capsys, dataset
+):
+    argv = ["reproduce.py", "--stage", "export", "--benchmarks", "flat"]
+    argv += ["--datasets", dataset, "--output-dir", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(reproduce.subprocess, "run", lambda *_, **__: None)
+    if dataset == "dbpedia":
+        with pytest.raises(SystemExit):
+            reproduce.main()
+        assert "dbpedia/turbovec-4.json" in capsys.readouterr().err
+    else:
+        reproduce.main()
+
+
 def test_recall_rejects_missing_query_results():
     from benchmarks.run import recall_at_k
 
@@ -188,6 +204,61 @@ def test_kmeans_export_rejects_wrong_metric_before_writing(tmp_path):
     with pytest.raises(ValueError, match="unexpected benchmark configuration"):
         publish(tmp_path / "results", docs, datasets=["gist1m"], methods=["faiss"])
     assert page.read_text() == "original content"
+
+
+def test_kmeans_export_uses_the_qgemeans_iteration_limit(tmp_path):
+    from benchmarks.run_kmeans import publish
+
+    docs = tmp_path / "docs"
+    (docs / "figures").mkdir(parents=True)
+    page = docs / "kmeans.md"
+    page.write_text(
+        "".join(
+            f"<!-- kmeans:{name}:start -->\n<!-- kmeans:{name}:end -->\n"
+            for name in ("gist1m", "dbpedia")
+        )
+    )
+    retained = "gist1m,faiss,4096,48,25,25,84.1,81.0,3.1,1034624.8,0.8157,40\n"
+    csv_path = docs / "figures/kmeans.csv"
+    csv_path.write_text(
+        "dataset,method,clusters,threads,iteration_limit,actual_iterations,"
+        "total_s,training_s,assignment_s,wcss,recall_at_10,nprobe\n" + retained
+    )
+    results = tmp_path / "results/gist1m"
+    results.mkdir(parents=True)
+    record = {
+        "config": {
+            "dataset": "gist1m",
+            "method": "qgemeans",
+            "metric": "l2",
+            "seed": 42,
+            "socket": 0,
+            "k": 4096,
+            "threads": 48,
+            "niter": 8,
+            "nq": 1000,
+            "n": 1000000,
+            "d": 960,
+        },
+        "timing": {
+            "total_s": 12.5,
+            "training_s": None,
+            "assignment_s": None,
+            "actual_iterations": 8,
+        },
+        "quality": {"nprobe": 40, "wcss": 1.0e6, "recall_at_10": 0.8},
+    }
+    (results / "qgemeans.json").write_text(json.dumps(record))
+    publish(tmp_path / "results", docs, datasets=["gist1m"], methods=["qgemeans"])
+    rows = csv_path.read_text().splitlines(keepends=True)
+    assert rows[1] == retained
+    assert rows[2] == "gist1m,qgemeans,4096,48,8,8,12.5,,,1000000.0,0.8,40\n"
+    assert "| QGEMeans | 12.50 | 1000000 | 0.800000 | 8 |" in page.read_text()
+
+    record["config"]["niter"] = 25
+    (results / "qgemeans.json").write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="unexpected benchmark configuration"):
+        publish(tmp_path / "results", docs, datasets=["gist1m"], methods=["qgemeans"])
 
 
 def _write_sweep(directory, name, cpu):

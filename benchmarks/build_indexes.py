@@ -103,6 +103,10 @@ CASES = (
     Case("faiss-hnsw-flat", "Faiss HNSW Flat", "faiss-hnsw-flat", "graphs", {}),
     Case("faiss-hnsw-sq4", "Faiss HNSW SQ4", "faiss-hnsw-sq4", "graphs", {}),
     Case("faiss-hnsw-sq8", "Faiss HNSW SQ8", "faiss-hnsw-sq8", "graphs", {}),
+    Case("hnswlib", "hnswlib", "hnswlib", "graphs", {}),
+    Case("usearch", "usearch", "usearch", "graphs", {}),
+    Case("turbovec-2", "turbovec 2-bit", "turbovec", "flat", {"bits": 2}),
+    Case("turbovec-4", "turbovec 4-bit", "turbovec", "flat", {"bits": 4}),
 )
 
 
@@ -148,6 +152,11 @@ def validate_record(record, dataset, name):
         raise ValueError(f"unexpected ANN configuration: {dataset}/{name}")
 
 
+def supports(case, dataset):
+    """turbovec has inner-product search only."""
+    return case.method != "turbovec" or DATASETS[dataset][3] == "ip"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -166,6 +175,8 @@ def main():
         for case in CASES:
             name, method = case.name, case.method
             if args.methods is not None and name not in args.methods:
+                continue
+            if not supports(case, dataset):
                 continue
             output = args.output_dir / dataset / f"{name}.json"
             index_dir = args.output_dir / "indexes" / dataset / name

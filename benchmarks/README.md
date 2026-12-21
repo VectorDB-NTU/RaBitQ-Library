@@ -13,15 +13,13 @@ Results: [IVF](../docs/docs/benchmarks/ivf.md),
 [graphs](../docs/docs/benchmarks/graphs.md), and
 [k-means](../docs/docs/benchmarks/kmeans.md).
 
-From the repository root, after installing the documented system prerequisites
-and activating a Python 3.13 environment, these commands measure the active checkout.
-Published library results use 0.8.2; each baseline retains its latest measurement.
-See the [recorded revisions and environments](../docs/docs/benchmarks/bench.md#package-installation).
+From the repository root, in a Python 3.13 environment, these commands install the
+measured releases and run the workflow. Published results use RaBitQ-Library 0.10.1;
+see the [recorded hardware and versions](../docs/docs/benchmarks/bench.md#hardware-and-software).
 Keep measurements of different revisions in separate output directories.
 
 ```bash
-python benchmarks/install_baselines.py --jobs 12
-source benchmarks/env.sh
+python -m pip install -r benchmarks/requirements.txt -r docs/requirements.txt
 python benchmarks/reproduce.py
 ```
 

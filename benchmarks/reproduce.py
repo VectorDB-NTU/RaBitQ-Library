@@ -8,15 +8,16 @@ import sys
 from pathlib import Path
 
 if __package__:
-    from .build_indexes import CASES, DATASETS, ROOT
+    from .build_indexes import CASES, DATASETS, ROOT, supports
     from .run_kmeans import METHODS as KMEANS_METHODS
 else:
-    from build_indexes import CASES, DATASETS, ROOT
+    from build_indexes import CASES, DATASETS, ROOT, supports
     from run_kmeans import METHODS as KMEANS_METHODS
 
 
 def main():
-    families = {case.name: case.family for case in CASES}
+    cases = {case.name: case for case in CASES}
+    families = {name: case.family for name, case in cases.items()}
     families.update(dict.fromkeys(KMEANS_METHODS, "kmeans"))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -29,8 +30,8 @@ def main():
     parser.add_argument(
         "--benchmarks",
         nargs="+",
-        choices=("ivf", "graphs", "kmeans"),
-        default=["ivf", "graphs", "kmeans"],
+        choices=("ivf", "graphs", "flat", "kmeans"),
+        default=["ivf", "graphs", "flat", "kmeans"],
     )
     parser.add_argument(
         "--methods",
@@ -175,6 +176,7 @@ def main():
             output / folder / dataset / f"{name}.json"
             for name in ann + kmeans
             for dataset in (kmeans_datasets if name in kmeans else ann_datasets)
+            if name in kmeans or supports(cases[name], dataset)
             for folder in (("kmeans",) if name in kmeans else ("ann", "ann/sweeps"))
         ]
         missing = [str(path) for path in required if not path.is_file()]
