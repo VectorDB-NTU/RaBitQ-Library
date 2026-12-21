@@ -2421,13 +2421,11 @@
 
 <div class="hero">
 <p><img alt="RaBitQ Library logo" class="hero-logo" src="assets/logo.svg" /></p>
-<p class="eyebrow">RaBitQ Library · C++17 &amp; Python</p>
-<h1 id="compact-vector-search-with-rabitq">Vector search with<br>compact RaBitQ codes.<a class="headerlink" href="#compact-vector-search-with-rabitq" title="Permanent link">&para;</a></h1>
-<p class="hero-description">Compress vectors and search for nearest neighbors.
-RaBitQ estimates distances from 1–9-bit codes with a theoretical error bound,
-and its multi-bit extension is asymptotically optimal. Use ready-made indexes in
-Python or <span class="nowrap">C++</span>, or integrate quantization and distance
-estimation into your own <span class="nowrap">C++</span> search engine.</p>
+<p class="eyebrow">Official library for C++ and Python</p>
+<h1 id="compact-vector-search-with-rabitq">Vector search<br>with quantization.<a class="headerlink" href="#compact-vector-search-with-rabitq" title="Permanent link">&para;</a></h1>
+<p class="hero-description">Use IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG directly from
+Python or <span class="nowrap">C++</span>, or link the quantization components into
+your own <span class="nowrap">C++</span> search engine.</p>
 <div class="hero-actions" id="start-here">
 <p><a class="md-button md-button--primary" href="quick_start/">Python quick start</a>
 <a class="md-button" href="cpp_integration/">C++ integration</a></p>
@@ -2468,8 +2466,9 @@ Combine batched neighbor scoring with raw or 4/8-bit vector storage.</p>
 <h2 id="build-on-the-library">Build on the library<a class="headerlink" href="#build-on-the-library" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Bring your own storage:</strong> use the <a href="rabitq/core_api/">stable C++ core API</a>
-  to encode vectors and estimate distances in caller-owned buffers. Add
-  <a href="cpp_integration/#fastscan-integration">FastScan</a> for batch scoring.</li>
+  to encode vectors and estimate distances in caller-owned buffers. RaBitQ encodes
+  vectors with 1–9 bits per dimension, and its distance estimates have a theoretical
+  error bound. Add <a href="cpp_integration/#fastscan-integration">FastScan</a> for batch scoring.</li>
 <li><strong>Train clusters:</strong> use <a href="clustering/">RaBitQKMeans, QGKMeans or QGEMeans</a> to prepare
   centroids and assignments for IVF-RaBitQ or HNSW-RaBitQ.</li>
 </ul>
