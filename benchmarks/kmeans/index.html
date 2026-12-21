@@ -2194,6 +2194,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#faiss-with-intel-mkl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Faiss with Intel MKL
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2308,6 +2319,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#faiss-with-intel-mkl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Faiss with Intel MKL
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2372,14 +2394,13 @@
 
 
 <h1 id="k-means-benchmark">K-means benchmark<a class="headerlink" href="#k-means-benchmark" title="Permanent link">&para;</a></h1>
-<p>RaBitQ-Library results were measured with <strong>0.8.2 on 2026-11-02 (Asia/Singapore)</strong>.
-They predate the FHT/block rotation that 0.10 uses for new indexes and k-means, and
-the 0.10 fix to PiPNN pruning under cosine and inner product; new 0.10 indexes give
-different results (see the <a href="../../releases/0.10.0/#changes-to-results">0.10.0 notes</a>).
-Each baseline retains its latest measurement and was not rerun.
-See the <a href="../bench/#package-installation">source revisions, environments and comparison limits</a>.</p>
-<p>Compare <strong>QGKMeans</strong>, <strong>Faiss K-means</strong>, and <strong>SuperKMeans</strong> using their Python APIs.
-Metrics are total time, WCSS, and recall@10 with 1% of clusters probed.</p>
+<p>Measured with <strong>RaBitQ-Library 0.10.1 on 2026-12-21</strong>; every baseline is the latest
+PyPI release on that date, on the same machine. See the
+<a href="../bench/#hardware-and-software">hardware and versions</a> and
+<a href="../bench/#scope-and-limitations">limitations</a>.</p>
+<p>Compare <strong>QGKMeans</strong> and <strong>QGEMeans</strong> with <strong>Faiss K-means</strong> using their Python APIs.
+Metrics are total time, WCSS, and recall@10 with 1% of clusters probed. Times are
+medians of three fits.</p>
 <h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
 <h3 id="gist1m">GIST1M<a class="headerlink" href="#gist1m" title="Permanent link">&para;</a></h3>
 <!-- kmeans:gist1m:start -->
@@ -2396,24 +2417,24 @@ Metrics are total time, WCSS, and recall@10 with 1% of clusters probed.</p>
 <tbody>
 <tr>
 <td>QGKMeans</td>
-<td style="text-align: right;">13.98</td>
-<td style="text-align: right;">1034709</td>
-<td style="text-align: right;">0.815900</td>
+<td style="text-align: right;">8.24</td>
+<td style="text-align: right;">1034833.76</td>
+<td style="text-align: right;">0.817300</td>
 <td style="text-align: right;">25</td>
 </tr>
 <tr>
 <td>Faiss K-means</td>
-<td style="text-align: right;">84.17</td>
-<td style="text-align: right;">1034624.88</td>
-<td style="text-align: right;">0.815700</td>
+<td style="text-align: right;">210.10</td>
+<td style="text-align: right;">1034631.03</td>
+<td style="text-align: right;">0.814300</td>
 <td style="text-align: right;">25</td>
 </tr>
 <tr>
-<td>SuperKMeans</td>
-<td style="text-align: right;">28.14</td>
-<td style="text-align: right;">1034648.39</td>
-<td style="text-align: right;">0.820700</td>
-<td style="text-align: right;">25</td>
+<td>QGEMeans</td>
+<td style="text-align: right;">7.01</td>
+<td style="text-align: right;">1027956.98</td>
+<td style="text-align: right;">0.826700</td>
+<td style="text-align: right;">8</td>
 </tr>
 </tbody>
 </table>
@@ -2434,30 +2455,62 @@ Metrics are total time, WCSS, and recall@10 with 1% of clusters probed.</p>
 <tbody>
 <tr>
 <td>QGKMeans</td>
-<td style="text-align: right;">22.05</td>
-<td style="text-align: right;">620213.444</td>
-<td style="text-align: right;">0.894400</td>
+<td style="text-align: right;">12.17</td>
+<td style="text-align: right;">620211.693</td>
+<td style="text-align: right;">0.893500</td>
 <td style="text-align: right;">25</td>
 </tr>
 <tr>
 <td>Faiss K-means</td>
-<td style="text-align: right;">171.03</td>
-<td style="text-align: right;">620737.534</td>
-<td style="text-align: right;">0.894700</td>
+<td style="text-align: right;">333.59</td>
+<td style="text-align: right;">620742.022</td>
+<td style="text-align: right;">0.894900</td>
 <td style="text-align: right;">25</td>
 </tr>
 <tr>
-<td>SuperKMeans</td>
-<td style="text-align: right;">35.23</td>
-<td style="text-align: right;">620268.628</td>
-<td style="text-align: right;">0.896800</td>
-<td style="text-align: right;">24</td>
+<td>QGEMeans</td>
+<td style="text-align: right;">10.73</td>
+<td style="text-align: right;">615884.072</td>
+<td style="text-align: right;">0.906900</td>
+<td style="text-align: right;">8</td>
 </tr>
 </tbody>
 </table>
 <!-- kmeans:dbpedia:end -->
 
 <p><a href="../figures/kmeans.csv">Download measurements (CSV)</a></p>
+<h3 id="faiss-with-intel-mkl">Faiss with Intel MKL<a class="headerlink" href="#faiss-with-intel-mkl" title="Permanent link">&para;</a></h3>
+<p>The Faiss rows above use the PyPI wheel. Its OpenBLAS 0.3.15 runs SSE kernels on this
+CPU (<a href="https://github.com/facebookresearch/faiss/issues/6136">faiss#6136</a>), which makes k-means
+several times slower. Faiss 1.16.1 built from source with Intel MKL 2020.4 (GCC 14.2,
+GNU OpenMP), with the same settings and threads:</p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th style="text-align: right;">Three fits (s)</th>
+<th style="text-align: right;">WCSS</th>
+<th style="text-align: right;">Recall@10 (40 probes)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GIST1M</td>
+<td style="text-align: right;">42.8, 55.3, 60.2</td>
+<td style="text-align: right;">1034624.88</td>
+<td style="text-align: right;">0.815700</td>
+</tr>
+<tr>
+<td>DBpedia</td>
+<td style="text-align: right;">91.7, 66.8, 86.3</td>
+<td style="text-align: right;">620737.534</td>
+<td style="text-align: right;">0.894700</td>
+</tr>
+</tbody>
+</table>
+<p>The cause of this spread is unknown; the three fits of every method in the tables
+above differ by at most 2.1%. Against the fastest MKL fit, QGEMeans takes about one
+sixth of the time and QGKMeans about one fifth.</p>
 <h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -2481,7 +2534,7 @@ Metrics are total time, WCSS, and recall@10 with 1% of clusters probed.</p>
 </tr>
 <tr>
 <td>Iterations</td>
-<td>At most 25; stopping thresholds below</td>
+<td>At most 25; 8 for QGEMeans, its default</td>
 </tr>
 <tr>
 <td>Final assignment</td>
@@ -2489,7 +2542,7 @@ Metrics are total time, WCSS, and recall@10 with 1% of clusters probed.</p>
 </tr>
 <tr>
 <td>Seed / fits</td>
-<td>42 / one fit per method and dataset</td>
+<td>42 / three fits per method and dataset</td>
 </tr>
 <tr>
 <td>Queries</td>
@@ -2510,15 +2563,15 @@ search. Centroids are not normalized.</p>
 <tbody>
 <tr>
 <td><code>rabitqlib.QGKMeans</code></td>
-<td>raw centroid storage (<code>nbits=32</code>; <code>quantization_bits=0</code> before 0.8.5), degree 32, <code>ef_construction=240</code> (<code>ef_build</code> before 0.8.5), <code>ef_search=16</code>, one graph refinement, <code>early_stop_threshold=0</code>, exact final assignment</td>
+<td>raw centroid storage (<code>nbits=32</code>), degree 32, <code>ef_construction=240</code>, <code>ef_search=16</code>, one graph refinement, <code>early_stop_threshold=0</code>, exact final assignment</td>
 </tr>
 <tr>
 <td><code>faiss.Kmeans</code></td>
 <td>CPU, <code>nredo=1</code>, <code>max_points_per_centroid=N</code>, <code>spherical=False</code>, <code>early_stop_threshold=0</code>; exact final <code>index.search(x, 1)</code></td>
 </tr>
 <tr>
-<td><code>superkmeans.SuperKMeans</code></td>
-<td>v0.2.0, <code>quantizer="f32"</code>, <code>hierarchical=False</code>, <code>sampling_fraction=1</code>, <code>angular=False</code>, <code>use_blas_only=False</code>, <code>early_termination=True</code>, <code>tol=1e-4</code>; exact final <code>assign(x, centroids)</code></td>
+<td><code>rabitqlib.QGEMeans</code></td>
+<td>library defaults, including the batch size, except exact final assignment</td>
 </tr>
 </tbody>
 </table>
@@ -2528,9 +2581,9 @@ and initializers; the same seed does not guarantee identical starting centroids.
 <h2 id="metrics">Metrics<a class="headerlink" href="#metrics" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Time:</strong> training plus exact final assignment, including initialization and
-  internal transformations. QGKMeans includes assignment inside <code>train()</code>;
-  Faiss and SuperKMeans report separate components in the CSV. Loading, evaluation,
-  and saving are excluded.</li>
+  internal transformations. QGKMeans and QGEMeans include assignment inside <code>train()</code>;
+  Faiss reports separate components in the CSV. Loading, evaluation, and saving are
+  excluded.</li>
 <li><strong>WCSS:</strong> sum of squared L2 distances to final assigned centroids, recomputed
   with float64 accumulation. Lower is better.</li>
 <li><strong>Recall@10:</strong> fraction of exact top-10 neighbors in the nearest

@@ -2408,13 +2408,11 @@
 
 
 <h1 id="graph-benchmark">Graph benchmark<a class="headerlink" href="#graph-benchmark" title="Permanent link">&para;</a></h1>
-<p>RaBitQ-Library results were measured with <strong>0.8.2 on 2026-11-02 (Asia/Singapore)</strong>.
-They predate the FHT/block rotation that 0.10 uses for new indexes and k-means, and
-the 0.10 fix to PiPNN pruning under cosine and inner product; new 0.10 indexes give
-different results (see the <a href="../../releases/0.10.0/#changes-to-results">0.10.0 notes</a>).
-Each baseline retains its latest measurement and was not rerun.
-See the <a href="../bench/#package-installation">source revisions, environments and comparison limits</a>.</p>
-<p>Settings and results for eight configurations. See the <a href="../bench/">overview</a> for
+<p>Measured with <strong>RaBitQ-Library 0.10.1 on 2026-12-21</strong>; every baseline is the latest
+PyPI release on that date, on the same machine. See the
+<a href="../bench/#hardware-and-software">hardware and versions</a> and
+<a href="../bench/#scope-and-limitations">limitations</a>.</p>
+<p>Settings and results for ten configurations. See the <a href="../bench/">overview</a> for
 hardware, datasets, and measurement definitions.</p>
 <h2 id="reading-the-results">Reading the results<a class="headerlink" href="#reading-the-results" title="Permanent link">&para;</a></h2>
 <p>Each figure groups methods with similar storage per dimension into panels;
@@ -2442,66 +2440,82 @@ See <a href="../bench/#reading-the-figures">figure definitions</a> and
 <tr>
 <td>SymphonyQG raw</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">34.61</td>
-<td style="text-align: right;">34.61</td>
-<td style="text-align: right;">3.23</td>
+<td style="text-align: right;">23.01</td>
+<td style="text-align: right;">23.01</td>
+<td style="text-align: right;">2.39</td>
 <td style="text-align: right;">7.51</td>
 </tr>
 <tr>
 <td>SymphonyQG 4-bit</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">31.64</td>
-<td style="text-align: right;">31.64</td>
-<td style="text-align: right;">1.75</td>
+<td style="text-align: right;">21.28</td>
+<td style="text-align: right;">21.28</td>
+<td style="text-align: right;">1.33</td>
 <td style="text-align: right;">4.39</td>
 </tr>
 <tr>
 <td>SymphonyQG 8-bit</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">33.09</td>
-<td style="text-align: right;">33.09</td>
-<td style="text-align: right;">2.13</td>
+<td style="text-align: right;">22.27</td>
+<td style="text-align: right;">22.27</td>
+<td style="text-align: right;">1.47</td>
 <td style="text-align: right;">4.84</td>
 </tr>
 <tr>
 <td>HNSW-RaBitQ 1+4</td>
-<td style="text-align: right;">1.25</td>
-<td style="text-align: right;">70.55</td>
-<td style="text-align: right;">71.80</td>
-<td style="text-align: right;">0.33</td>
+<td style="text-align: right;">1.41</td>
+<td style="text-align: right;">55.91</td>
+<td style="text-align: right;">57.32</td>
+<td style="text-align: right;">0.22</td>
 <td style="text-align: right;">0.72</td>
 </tr>
 <tr>
 <td>HNSW-RaBitQ 1+8</td>
-<td style="text-align: right;">1.25</td>
-<td style="text-align: right;">73.42</td>
-<td style="text-align: right;">74.68</td>
-<td style="text-align: right;">0.52</td>
+<td style="text-align: right;">1.43</td>
+<td style="text-align: right;">57.29</td>
+<td style="text-align: right;">58.72</td>
+<td style="text-align: right;">0.35</td>
 <td style="text-align: right;">1.16</td>
 </tr>
 <tr>
 <td>Faiss HNSW Flat</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">78.94</td>
-<td style="text-align: right;">78.94</td>
-<td style="text-align: right;">1.61</td>
+<td style="text-align: right;">58.96</td>
+<td style="text-align: right;">58.97</td>
+<td style="text-align: right;">1.11</td>
 <td style="text-align: right;">3.71</td>
 </tr>
 <tr>
 <td>Faiss HNSW SQ4</td>
-<td style="text-align: right;">1.06</td>
-<td style="text-align: right;">55.11</td>
-<td style="text-align: right;">56.17</td>
-<td style="text-align: right;">0.24</td>
+<td style="text-align: right;">1.01</td>
+<td style="text-align: right;">30.59</td>
+<td style="text-align: right;">31.60</td>
+<td style="text-align: right;">0.17</td>
 <td style="text-align: right;">0.58</td>
 </tr>
 <tr>
 <td>Faiss HNSW SQ8</td>
-<td style="text-align: right;">1.08</td>
-<td style="text-align: right;">47.12</td>
-<td style="text-align: right;">48.20</td>
-<td style="text-align: right;">0.42</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">30.55</td>
+<td style="text-align: right;">31.55</td>
+<td style="text-align: right;">0.31</td>
 <td style="text-align: right;">1.03</td>
+</tr>
+<tr>
+<td>hnswlib</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">57.70</td>
+<td style="text-align: right;">57.72</td>
+<td style="text-align: right;">1.11</td>
+<td style="text-align: right;">3.71</td>
+</tr>
+<tr>
+<td>usearch</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">72.29</td>
+<td style="text-align: right;">72.31</td>
+<td style="text-align: right;">1.87</td>
+<td style="text-align: right;">3.71</td>
 </tr>
 </tbody>
 </table>
@@ -2526,66 +2540,82 @@ See <a href="../bench/#reading-the-figures">figure definitions</a> and
 <tr>
 <td>SymphonyQG raw</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">55.98</td>
-<td style="text-align: right;">55.98</td>
-<td style="text-align: right;">5.41</td>
+<td style="text-align: right;">32.63</td>
+<td style="text-align: right;">32.63</td>
+<td style="text-align: right;">3.76</td>
 <td style="text-align: right;">11.79</td>
 </tr>
 <tr>
 <td>SymphonyQG 4-bit</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">52.85</td>
-<td style="text-align: right;">52.85</td>
-<td style="text-align: right;">2.90</td>
+<td style="text-align: right;">32.21</td>
+<td style="text-align: right;">32.21</td>
+<td style="text-align: right;">2.01</td>
 <td style="text-align: right;">6.80</td>
 </tr>
 <tr>
 <td>SymphonyQG 8-bit</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">53.23</td>
-<td style="text-align: right;">53.23</td>
-<td style="text-align: right;">3.13</td>
+<td style="text-align: right;">32.67</td>
+<td style="text-align: right;">32.67</td>
+<td style="text-align: right;">5.07</td>
 <td style="text-align: right;">7.51</td>
 </tr>
 <tr>
 <td>HNSW-RaBitQ 1+4</td>
-<td style="text-align: right;">1.87</td>
-<td style="text-align: right;">111.76</td>
-<td style="text-align: right;">113.63</td>
-<td style="text-align: right;">0.54</td>
+<td style="text-align: right;">1.63</td>
+<td style="text-align: right;">97.06</td>
+<td style="text-align: right;">98.69</td>
+<td style="text-align: right;">0.32</td>
 <td style="text-align: right;">1.05</td>
 </tr>
 <tr>
 <td>HNSW-RaBitQ 1+8</td>
-<td style="text-align: right;">1.55</td>
-<td style="text-align: right;">123.92</td>
-<td style="text-align: right;">125.48</td>
-<td style="text-align: right;">0.81</td>
+<td style="text-align: right;">1.61</td>
+<td style="text-align: right;">98.64</td>
+<td style="text-align: right;">100.26</td>
+<td style="text-align: right;">0.53</td>
 <td style="text-align: right;">1.76</td>
 </tr>
 <tr>
 <td>Faiss HNSW Flat</td>
 <td style="text-align: right;">0.00</td>
-<td style="text-align: right;">147.53</td>
-<td style="text-align: right;">147.53</td>
-<td style="text-align: right;">2.69</td>
+<td style="text-align: right;">117.16</td>
+<td style="text-align: right;">117.16</td>
+<td style="text-align: right;">1.74</td>
 <td style="text-align: right;">5.85</td>
 </tr>
 <tr>
 <td>Faiss HNSW SQ4</td>
-<td style="text-align: right;">1.74</td>
-<td style="text-align: right;">101.82</td>
-<td style="text-align: right;">103.57</td>
-<td style="text-align: right;">0.36</td>
+<td style="text-align: right;">1.45</td>
+<td style="text-align: right;">57.36</td>
+<td style="text-align: right;">58.82</td>
+<td style="text-align: right;">0.25</td>
 <td style="text-align: right;">0.85</td>
 </tr>
 <tr>
 <td>Faiss HNSW SQ8</td>
-<td style="text-align: right;">1.79</td>
-<td style="text-align: right;">80.66</td>
-<td style="text-align: right;">82.45</td>
-<td style="text-align: right;">0.64</td>
+<td style="text-align: right;">1.37</td>
+<td style="text-align: right;">51.30</td>
+<td style="text-align: right;">52.67</td>
+<td style="text-align: right;">0.47</td>
 <td style="text-align: right;">1.56</td>
+</tr>
+<tr>
+<td>hnswlib</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">99.04</td>
+<td style="text-align: right;">99.06</td>
+<td style="text-align: right;">1.74</td>
+<td style="text-align: right;">5.85</td>
+</tr>
+<tr>
+<td>usearch</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">107.81</td>
+<td style="text-align: right;">107.82</td>
+<td style="text-align: right;">2.92</td>
+<td style="text-align: right;">5.85</td>
 </tr>
 </tbody>
 </table>
@@ -2593,7 +2623,7 @@ See <a href="../bench/#reading-the-figures">figure definitions</a> and
 
 <h2 id="index-configurations">Index configurations<a class="headerlink" href="#index-configurations" title="Permanent link">&para;</a></h2>
 <p>SymphonyQG uses maximum degree 32, <code>ef_construction=200</code>, <code>init="pipnn"</code>, and one
-refinement iteration. Both HNSW implementations use <code>M=16</code> and
+refinement iteration. All HNSW implementations use <code>M=16</code> and
 <code>efConstruction=200</code>, giving a base-layer degree bound of 32.</p>
 <table>
 <thead>
@@ -2644,6 +2674,16 @@ refinement iteration. Both HNSW implementations use <code>M=16</code> and
 <td><code>HNSW16_SQ8</code></td>
 <td>Eight-bit scalar quantization</td>
 </tr>
+<tr>
+<td>hnswlib</td>
+<td>Float32 vectors</td>
+<td><code>M=16</code>, seed 42</td>
+</tr>
+<tr>
+<td>usearch</td>
+<td>Float32 vectors (<code>dtype="f32"</code>)</td>
+<td><code>connectivity=16</code>, <code>expansion_add=200</code></td>
+</tr>
 </tbody>
 </table>
 <p>HNSW-RaBitQ trains 16 centroids with RaBitQKMeans (up to 10 iterations, seed 42,
@@ -2652,7 +2692,10 @@ Training is reported separately and included in total construction time.
 SymphonyQG 4/8-bit and HNSW-RaBitQ 1+4/1+8 use different encodings; serialized
 sizes include their full storage costs.</p>
 <p>All graph methods sweep <code>ef=16,32,64,128,256,512,1024</code> (Faiss calls this
-<code>efSearch</code>).</p>
+<code>efSearch</code>, usearch <code>expansion_search</code>).</p>
+<p>The curves call each library with one query at a time. In one single-threaded batch
+of 1,000 queries, usearch is up to 10% faster at <code>ef=16</code> and less than 1% faster from
+<code>ef=256</code>.</p>
 <h2 id="download-measurements">Download measurements<a class="headerlink" href="#download-measurements" title="Permanent link">&para;</a></h2>
 <p><a href="../figures/qps-recall-points.csv">QPS–recall CSV</a> · <a href="../figures/indexing.csv">Indexing CSV</a></p>
 
