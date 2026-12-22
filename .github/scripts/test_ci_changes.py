@@ -1,7 +1,9 @@
 """Regression checks for CI selection and release gating."""
 
+import ast
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from ci_changes import GROUPS, classify, detect
@@ -49,7 +51,7 @@ class ChangeSelectionTest(unittest.TestCase):
                 [
                     "README.md",
                     ".github/CONTRIBUTING.md",
-                    "docs/docs/index/ivf.md",
+                    "docs/docs/index/usage.md",
                     "docs/mkdocs.yml",
                     "docs/requirements.txt",
                     "docs/docs/assets/img/plot.png",
@@ -58,12 +60,35 @@ class ChangeSelectionTest(unittest.TestCase):
             {"docs"},
         )
         self.assertEqual(classify(["README.md", "sample/python/README.md"]), set())
-        self.assertEqual(
-            classify(["docs/docs/quick_start.md"]), {"docs", "python_build"}
-        )
+        for page in (
+            "docs/docs/quick_start.md",
+            "docs/docs/index/hnsw.md",
+            "docs/docs/index/ivf.md",
+            "docs/docs/index/qg.md",
+            "docs/docs/clustering.md",
+        ):
+            with self.subTest(executed_page=page):
+                self.assertEqual(classify([page]), {"docs", "python_build"})
         self.assertEqual(
             classify([".github/workflows/docs.yml"]), {"docs", "python_quality"}
         )
+
+    def test_guide_example_pages_are_routed(self):
+        # A page added to the guide test must also select its Python smoke run.
+        source = Path(__file__).parents[2] / "tests/python/test_guide_examples.py"
+        for node in ast.parse(source.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "GUIDE_PAGES"
+                for target in node.targets
+            ):
+                pages = ast.literal_eval(node.value)
+                break
+        else:
+            self.fail("GUIDE_PAGES not found in test_guide_examples.py")
+        self.assertTrue(pages)
+        for page in pages:
+            with self.subTest(page=page):
+                self.assertIn("python_build", classify([f"docs/docs/{page}"]))
 
     def test_known_support_paths_do_not_select_unrelated_builds(self):
         cases = {

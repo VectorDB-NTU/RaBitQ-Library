@@ -66,6 +66,18 @@ BENCHMARK_PYTHON_PATHS = frozenset(
     )
 )
 
+# tests/python/test_quick_start.py and test_guide_examples.py execute the
+# Python blocks of these pages, so a page edit runs the Python smoke tests.
+EXECUTED_DOC_PAGES = frozenset(
+    (
+        "docs/docs/quick_start.md",
+        "docs/docs/index/hnsw.md",
+        "docs/docs/index/ivf.md",
+        "docs/docs/index/qg.md",
+        "docs/docs/clustering.md",
+    )
+)
+
 # Keep broad pull-request checks for routing edits, then avoid repeating
 # their builds after a CI-only merge into an already released main branch.
 CI_ROUTING_PATHS = frozenset(
@@ -83,8 +95,7 @@ def classify(paths):
     for path in paths:
         if path.startswith("docs/"):
             selected.add("docs")
-            if path == "docs/docs/quick_start.md":
-                # tests/python/test_quick_start.py executes this page's Python blocks.
+            if path in EXECUTED_DOC_PAGES:
                 selected.add("python_build")
             continue
         if path.endswith(".md"):
