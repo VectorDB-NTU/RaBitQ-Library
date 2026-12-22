@@ -400,6 +400,41 @@ inline void check_ef_search(std::optional<size_t> ef_search) {
     }
 }
 
+// NumPy infers the dtype of a sequence that is not array-like from its elements, and it
+// promotes booleans mixed with integers to integers, so [3, True] arrives as [3, 1]. Refuse
+// boolean elements of such a sequence: Python and NumPy booleans and 0-d NumPy arrays of
+// booleans. Array-likes keep their own dtype and are not iterated. The element loop uses
+// only type checks, which run no Python code, so a list cannot change while it is read.
+inline void reject_boolean_elements(py::handle value, const char* name) {
+    if (py::isinstance<py::array>(value) || PyObject_CheckBuffer(value.ptr()) ||
+        py::hasattr(value, "__array__") || py::hasattr(value, "__array_interface__") ||
+        py::hasattr(value, "__array_struct__") || !PySequence_Check(value.ptr())) {
+        return;
+    }
+    const auto items = py::reinterpret_steal<py::object>(
+        PySequence_Fast(value.ptr(), "expected a sequence")
+    );
+    if (!items) {
+        throw py::error_already_set();
+    }
+    const py::object numpy_bool = py::dtype::of<bool>().attr("type");
+    auto* const numpy_bool_type = reinterpret_cast<PyTypeObject*>(numpy_bool.ptr());
+    const py::ssize_t size = PySequence_Fast_GET_SIZE(items.ptr());
+    for (py::ssize_t position = 0; position < size; ++position) {
+        const py::handle item = PySequence_Fast_GET_ITEM(items.ptr(), position);
+        if (PyBool_Check(item.ptr()) || PyObject_TypeCheck(item.ptr(), numpy_bool_type) ||
+            (py::isinstance<py::array>(item) &&
+             py::reinterpret_borrow<py::array>(item).dtype().kind() == 'b')) {
+            // Formatting can run Python code; keep the element alive while it does.
+            const auto element = py::reinterpret_borrow<py::object>(item);
+            throw std::invalid_argument(
+                std::string(name) + " must contain integers; got " +
+                array_input_type(element) + " at position " + std::to_string(position)
+            );
+        }
+    }
+}
+
 // Like ensure_1d_array<int64_t>, but refuses input whose dtype is not an integer. forcecast
 // would otherwise truncate floats and turn booleans or numeric strings into ids, and
 // callers use these ids to remove points permanently. An empty sequence has no dtype to
@@ -413,12 +448,17 @@ ensure_1d_integer_array(py::handle value, const char* name) {
             array_input_type(value)
         );
     }
-    const char kind = typed.dtype().kind();
-    if (typed.size() > 0 && kind != 'i' && kind != 'u') {
-        throw std::invalid_argument(
-            std::string(name) + " must contain integers; got dtype " +
-            py::str(typed.dtype()).cast<std::string>()
-        );
+    if (typed.size() > 0) {
+        const char kind = typed.dtype().kind();
+        if (kind != 'i' && kind != 'u') {
+            throw std::invalid_argument(
+                std::string(name) + " must contain integers; got dtype " +
+                py::str(typed.dtype()).cast<std::string>()
+            );
+        }
+        if (typed.ndim() == 1) {
+            reject_boolean_elements(value, name);
+        }
     }
     return ensure_1d_array<int64_t>(value, name);
 }
