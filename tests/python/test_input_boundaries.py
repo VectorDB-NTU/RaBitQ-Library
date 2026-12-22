@@ -3,6 +3,7 @@
 import errno
 import os
 import stat
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -219,6 +220,97 @@ def test_integer_id_dtype_diagnostic(built_index):
     with pytest.raises(ValueError) as error:
         index.remove(np.array([1.5], dtype=np.float32))  # type: ignore[arg-type]
     assert str(error.value) == "ids must contain integers; got dtype float32"
+
+
+class IntegerArrayLike:
+    """Converts to integers through __array__ but iterates as booleans."""
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array([0, 1], dtype=np.int64)
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, position):
+        if position >= 2:
+            raise IndexError(position)
+        return True
+
+
+class ListClearingInt(int):
+    """An integer whose __class__ lookup empties the list that holds it."""
+
+    calls = 0
+    target: list = []
+
+    @property  # type: ignore[override]
+    def __class__(self):
+        ListClearingInt.calls += 1
+        ListClearingInt.target.clear()
+        return int
+
+
+def two_cluster_index(index_kind):
+    if index_kind == "ivf":
+        index = IvfIndex(64, 2, nbits=4)
+    else:
+        index = HnswIndex(64, num_clusters=2, M=2, ef_construction=10, nbits=4)
+    index.set_centroids(np.zeros((2, 64), np.float32))
+    return index
+
+
+@pytest.mark.parametrize("index_kind", ["ivf", "hnsw"])
+@pytest.mark.parametrize(
+    "ids,position,type_name",
+    [
+        ([3, True], 1, "bool"),
+        ((3, True), 1, "bool"),
+        (deque([3, True]), 1, "bool"),
+        ([np.int64(3), False], 1, "bool"),
+        ([3, np.True_], 1, type(np.True_).__name__),
+        ([True, 2], 0, "bool"),
+        ([3, np.array(True)], 1, "ndarray with dtype bool"),
+        ([np.array(3), np.array(False)], 1, "ndarray with dtype bool"),
+    ],
+)
+def test_integer_ids_reject_booleans_mixed_into_sequences(
+    index_kind, ids, position, type_name
+):
+    index = two_cluster_index(index_kind)
+    index.add(np.ones((4, 64), np.float32), cluster_ids=[0] * 4, num_threads=1)
+    message = f"ids must contain integers; got {type_name} at position {position}"
+    with pytest.raises(ValueError) as error:
+        index.remove(ids)
+    assert str(error.value) == message
+    assert len(index) == 4
+    with pytest.raises(ValueError) as error:
+        index.add(np.ones((2, 64), np.float32), cluster_ids=ids, num_threads=1)
+    assert str(error.value) == message.replace("ids", "cluster_ids", 1)
+    assert len(index) == 4
+    assert index.remove([0, np.int64(1)]) == 2
+    assert index.remove(IntegerArrayLike()) == 0
+    assert len(index) == 2
+
+
+@pytest.mark.parametrize("built_index", ["ivf_hnsw"], indirect=True)
+def test_integer_id_rank_is_reported_before_boolean_elements(built_index):
+    index, _ = built_index
+    with pytest.raises(ValueError) as error:
+        index.remove([np.array([1]), np.array([True])])
+    assert str(error.value) == "ids must be a 1D NumPy array; got shape (2, 1)"
+
+
+@pytest.mark.parametrize("index_kind", ["ivf", "hnsw"])
+def test_integer_id_boolean_scan_runs_no_element_code(index_kind):
+    index = two_cluster_index(index_kind)
+    index.add(np.ones((4, 64), np.float32), cluster_ids=[0] * 4, num_threads=1)
+    ids = [ListClearingInt(0), 2, 3]
+    ListClearingInt.calls = 0
+    ListClearingInt.target = ids
+    assert index.remove(ids) == 3
+    assert ListClearingInt.calls == 0
+    assert len(ids) == 3
+    assert len(index) == 1
 
 
 @pytest.mark.parametrize("built_index", ["ivf_hnsw"], indirect=True)

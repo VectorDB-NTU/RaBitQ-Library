@@ -156,6 +156,7 @@ def test_indices_read_rows_in_place():
     for bad, message in (
         (np.array([True, False]), "indices must contain integers"),
         (np.array([1.0, 2.0]), "indices must contain integers"),
+        ([3, True], "indices must contain integers; got bool at position 1"),
         ([40], r"indices must be in \[0, 40\); got 40 at position 0"),
         ([0, -1], r"indices must be in \[0, 40\); got -1 at position 1"),
     ):
