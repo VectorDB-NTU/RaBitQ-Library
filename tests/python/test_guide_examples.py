@@ -8,12 +8,13 @@ import pytest
 from rabitqlib import IvfIndex
 
 DOCS_ROOT = Path(__file__).resolve().parents[2] / "docs" / "docs"
-GUIDE_PAGES = (
-    "index/hnsw.md",
-    "index/ivf.md",
-    "index/qg.md",
-    "clustering.md",
-)
+# Expected Python block counts: a block whose fence stops matching fails the count.
+GUIDE_PAGES = {
+    "index/hnsw.md": 4,
+    "index/ivf.md": 3,
+    "index/qg.md": 1,
+    "clustering.md": 2,
+}
 _BLOCK_RE = re.compile(r"```python\n(.*?)```", re.DOTALL)
 
 
@@ -41,13 +42,14 @@ def _guide_namespace(page: str) -> dict[str, object]:
         )
     elif page == "index/ivf.md":
         sample = _unit_rows(rng.normal(size=(1024, dim)).astype(np.float32))
-        index = IvfIndex(dim, 16, nbits=4, seed=7)
+        num_clusters = 16
+        index = IvfIndex(dim, num_clusters, nbits=4, seed=7)
         index.train(sample)
         index.add(vectors)
         namespace.update(
             cluster_id=0,
             index=index,
-            num_clusters=16,
+            num_clusters=num_clusters,
             num_points=len(vectors),
             sample=sample,
             vectors=vectors,
@@ -59,15 +61,16 @@ def _guide_namespace(page: str) -> dict[str, object]:
             d=dim,
             x=rng.normal(size=(128, dim)).astype(np.float32),
         )
-    else:  # pragma: no cover - a new parameter must also define its inputs
-        raise ValueError(f"no inputs defined for guide page: {page}")
     return namespace
 
 
 @pytest.mark.parametrize("page", GUIDE_PAGES)
 def test_guide_python_blocks_run_in_order(page, monkeypatch, tmp_path):
     blocks = _extract_blocks(DOCS_ROOT / page)
-    assert blocks, f"Expected Python code blocks in {page}, found none"
+    assert len(blocks) == GUIDE_PAGES[page], (
+        f"Expected {GUIDE_PAGES[page]} Python blocks in {page}, found {len(blocks)}. "
+        "Update GUIDE_PAGES if the page gains or loses blocks."
+    )
 
     # Saved indexes use relative paths; keep them out of the checkout.
     monkeypatch.chdir(tmp_path)
