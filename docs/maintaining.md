@@ -12,7 +12,7 @@ only the affected job groups:
 | --- | --- |
 | Files under `docs/` only | Documentation build; no C++ or Python builds; the documentation summary is always emitted |
 | Markdown outside `docs/` (`README.md`, `AGENTS.md`, `tests/README.md`, `.github/*.md`) | No checks |
-| `docs/docs/quick_start.md` | Documentation build plus the Python source-install jobs; the Linux job runs the page's Python blocks |
+| `docs/docs/quick_start.md`, `clustering.md` and `index/{hnsw,ivf,qg}.md` | Documentation build plus the Python source-install jobs; the Linux job runs the pages' Python blocks |
 | Issue forms/configuration and CODEOWNERS | No C++/Python builds |
 | `benchmarks/core/`, `benchmarks/hotpaths/` code/build files | Ubuntu benchmark build and bounded smoke tests; C++ formatting or Python lint as applicable, without the wheel/platform matrix for benchmark-only edits |
 | `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), benchmark smoke, and the consumer ISA probe |
