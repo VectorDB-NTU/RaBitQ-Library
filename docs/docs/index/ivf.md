@@ -169,6 +169,8 @@ rabitqlib::IvfIndex ivf(dim, num_clusters, options);
 `dim` and `num_clusters` are the vector dimension and the number of clusters:
 
 ```python
+from rabitqlib import IvfIndex
+
 routed = IvfIndex(dim, num_clusters, nbits=4, routing="flat_rabitq")
 print(routed.routing)  # resolved routing type
 ```
