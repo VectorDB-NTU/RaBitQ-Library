@@ -130,6 +130,7 @@ See [file compatibility](index/usage.md#index-file-compatibility) before downgra
 
 ## Next steps
 
+- [Search text embeddings](text_embeddings.md): from texts to a saved index, and how to choose the index and `nbits`.
 - [IVF-RaBitQ](index/ivf.md): raw-vector reranking, precision, centroid routing and updates.
 - [HNSW-RaBitQ](index/hnsw.md) and [SymphonyQG](index/qg.md): graph-index workflows and parameters.
 - [Index usage contracts](index/usage.md): counts, threading, input lifetimes and file paths.

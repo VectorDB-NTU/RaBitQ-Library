@@ -89,6 +89,8 @@ For other indexes, see the [HNSW-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-L
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/VectorDB-NTU/RaBitQ-Library/blob/main/sample/python/semantic_search.ipynb)
 Search text embeddings in a notebook: embed sentences, build an HNSW-RaBitQ index and measure recall.
+The [text embeddings guide](https://vectordb-ntu.github.io/RaBitQ-Library/text_embeddings/) helps you
+choose the index, `nbits` and search settings.
 
 ### C++
 
