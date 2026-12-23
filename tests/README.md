@@ -146,8 +146,8 @@ combinations remain in the native Release and sanitizer suites. The job prints
 the runner CPU information before applying SDE's emulated CPU models.
 These are correctness checks, not hardware performance measurements.
 
-Source-install Python jobs check imports, index persistence, and the three clustering
-classes (`RaBitQKMeans`, `QGKMeans` and `QGEMeans`). Repaired-wheel jobs run the full core Python suite. Large-dimension Python
+Source-install Python jobs (Linux and Windows, Python 3.11) and repaired-wheel jobs run
+the full core Python suite. Large-dimension Python
 cases check representative binding/persistence paths; C++ covers each clustering
 dimension and storage layout.
 
@@ -418,7 +418,7 @@ python -m pytest tests/python/test_editor_support.py tests/python/test_quant_edi
 
 The suite checks installed declarations, signatures, documentation, examples, and
 runtime metadata on every wheel. Strict mypy valid/invalid-call checks live in
-`tests/test_mypy.py`, run for source installs on pushes and for each Linux x86-64
+`tests/test_mypy.py`, run for every Linux source install and for each Linux x86-64
 wheel ABI that CI builds (3.11 and 3.14 on pull requests into main). Other wheel platforms
 do not repeat static analysis. CI requires mypy for these selected checks; missing mypy fails the test. Keep its pins in the
 `test` extra and Linux x86-64 wheel override synchronized.

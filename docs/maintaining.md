@@ -12,7 +12,7 @@ only the affected job groups:
 | --- | --- |
 | Files under `docs/` only | Documentation build; no C++ or Python builds; the documentation summary is always emitted |
 | Markdown outside `docs/` (`README.md`, `AGENTS.md`, `tests/README.md`, `.github/*.md`) | No checks |
-| `docs/docs/quick_start.md`, `clustering.md` and `index/{hnsw,ivf,qg}.md` | Documentation build plus the Python source-install jobs; the Linux job runs the pages' Python blocks |
+| `docs/docs/quick_start.md`, `clustering.md` and `index/{hnsw,ivf,qg}.md` | Documentation build plus the Python source-install jobs; both jobs run the pages' Python blocks |
 | Issue forms/configuration and CODEOWNERS | No C++/Python builds |
 | `benchmarks/core/`, `benchmarks/hotpaths/` code/build files | Ubuntu benchmark build and bounded smoke tests; C++ formatting or Python lint as applicable, without the wheel/platform matrix for benchmark-only edits |
 | `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), benchmark smoke, and the consumer ISA probe |
@@ -33,11 +33,12 @@ only the affected job groups:
 | C++ tests or examples | C++ formatting and platform tests; no clang-tidy. Index/clustering-only sources, tests and examples skip the core/FastScan consumer matrix |
 | `tests/allocation/`, `tests/failures/` | C++ formatting and platform tests, including sanitizer and allocation-failure coverage; no Python builds or wheels |
 | Compiled Python bindings | C++ formatting and clang-tidy, plus Python builds and wheel tests |
-| Python tests | Python lint, source-install smoke tests, and wheel tests |
-| `tests/test_pyright.py` | Python lint and source-install jobs; no wheels |
+| Python tests | Python lint and the source-install jobs, which run the full Python suite; no wheels |
+| `tests/python/test_wheel_*.py`, `tests/python/test_package_licenses.py` | Python lint, source-install jobs, and wheel tests |
+| `tests/test_mypy.py`, `tests/test_pyright.py` | Python lint and source-install jobs; no wheels |
 | `tests/python/test_cpp_clustering_examples.py` | Python lint and C++ checks; examples run in the Ubuntu job |
 | `tests/python/conftest.py` | Python lint, C++ checks, and Python builds/wheels |
-| `sample/python/` | Python lint, source-install smoke tests, comparison tests, and wheels |
+| `sample/python/` | Python lint and source-install jobs, including the example, notebook and comparison tests; no wheels |
 | Python automation under `.github/scripts/` | Python lint (CI routing scripts trigger broader checks) |
 | Root `CMakeLists.txt` or `cmake/` | C++ tests and clang-tidy, the C++ benchmark build, Python builds/wheels, and the consumer ISA probe (build flags and the installed header set feed it) |
 | `scripts/check-consumer-isa.sh`, `scripts/consumer_isa/` | The consumer ISA probe; ShellCheck for the script, Python lint for the checker, probe list and unit tests |
@@ -54,7 +55,7 @@ headers still trigger broad regression suites; CI does not infer
 individual test dependencies from C++ function changes. Unknown paths run all
 checks. Retired example paths are recognized when deleted: `example.sh` and
 `example_py.sh` select ShellCheck; `python/ivf.py` and `python/utils/io.py` select
-Python example checks and wheels. Other unrecognized paths keep the full fallback.
+the source-install jobs. Other unrecognized paths keep the full fallback.
 Pushes compare the complete pushed range; pull requests compare against
 their base. Renames and deletions are included. Relevant jobs also run if
 change detection fails, so a detection error cannot silently waive a check.
@@ -106,6 +107,11 @@ database in one job.
 Windows wheels build one CPython ABI per runner, because one job for all ABIs
 would be the longest check in a pull request; the other platforms build their ABIs
 sequentially in one job. Every platform has a summary check.
+
+Changes to Python tests or examples build no wheels, so they need no macOS runner. The
+source-install jobs run the same Python suite as the wheel jobs, on Linux and Windows
+with Python 3.11. macOS, Linux ARM64 and Python 3.14 test such a change with the next
+pull request that selects wheels, and before a release is published.
 
 Release tags and manual wheel builds always run the full wheel build. CI
 routing edits run the full relevant matrix on pull requests. After an already
