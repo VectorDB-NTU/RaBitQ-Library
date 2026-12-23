@@ -72,10 +72,12 @@ foreach(component IN LISTS components)
     run("${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}" -B "${work}/producer"
         ${configure_options} -DRABITQ_BUILD_INDEX=OFF
         "-DRABITQ_BUILD_FASTSCAN=${scan}" "-DRABITQ_BUILD_TESTS=${reference_tests}")
-    run("${CMAKE_COMMAND}" --build "${work}/producer" --config Release --parallel 2)
+    run("${CMAKE_COMMAND}" --build "${work}/producer" --config Release --parallel 4)
     if(reference_tests)
+        # One full build per compiler owns the compile-failure tests.
         run("${CMAKE_CTEST_COMMAND}" --test-dir "${work}/producer" -C Release
-            --output-on-failure --no-tests=error --timeout 120)
+            --output-on-failure --no-tests=error --timeout 120 --parallel 4
+            -LE compile-failure)
     endif()
     # Relocate the initial install; subsequent runs update that same test prefix.
     if(EXISTS "${work}/relocated")
@@ -98,7 +100,7 @@ foreach(component IN LISTS components)
             "-DRABITQ_COMPONENT=${component}"
             "-DRABITQ_SOURCE_DIR=${consumer_source}"
             "-DCMAKE_PREFIX_PATH=${work}/relocated")
-        run("${CMAKE_COMMAND}" --build "${build}" --config Release --parallel 2)
+        run("${CMAKE_COMMAND}" --build "${build}" --config Release --parallel 4)
         run("${CMAKE_CTEST_COMMAND}" --test-dir "${build}" -C Release --output-on-failure
             --no-tests=error)
     endforeach()
@@ -174,7 +176,7 @@ endif()
 run("${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}/benchmarks/core"
     -B "${WORK_DIR}/benchmark" ${configure_options}
     "-DCMAKE_PREFIX_PATH=${WORK_DIR}/core/relocated")
-run("${CMAKE_COMMAND}" --build "${WORK_DIR}/benchmark" --config Release --parallel 2)
+run("${CMAKE_COMMAND}" --build "${WORK_DIR}/benchmark" --config Release --parallel 4)
 run("${CMAKE_CTEST_COMMAND}" --test-dir "${WORK_DIR}/benchmark" -C Release
     --output-on-failure --no-tests=error)
 message(STATUS "External consumers and core benchmark passed for: ${components}")

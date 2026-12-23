@@ -223,7 +223,7 @@ jobs:
           -DPython_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
           -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
       - name: Compile benchmarks and dependencies
-        run: cmake --build build-benchmarks --parallel 2
+        run: cmake --build build-benchmarks --parallel 4
       - name: Run bounded benchmark smoke tests
         run: ctest --test-dir build-benchmarks --output-on-failure --no-tests=error --timeout 60
       - uses: ./.github/actions/save-ccache
@@ -253,7 +253,7 @@ jobs:
       # The installed-consumer job runs the full portable Release suite.
       - name: Test native build smoke coverage
         run: >-
-          ctest --test-dir build --output-on-failure --no-tests=error
+          ctest --test-dir build --output-on-failure --no-tests=error -LE compile-failure
           -R 'MatrixDispatchTest|FloatDistance|FastScan|QGKMeansTest.TrainsAndReturnsAssignmentsForFinalCentroids|RaBitQKMeansTest.FinalModesKeepFlatLloydAssignmentsAcrossClusterCounts'
       - name: Install example test dependencies
         run: python -m pip install numpy pytest
@@ -291,6 +291,7 @@ jobs:
       CC: clang-23
       CXX: clang++-23
       OMP_NUM_THREADS: "2"
+      OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-clang
@@ -312,15 +313,15 @@ jobs:
       - name: Build and test
         if: matrix.openmp == 'ON'
         run: |
-          cmake --build build-clang --parallel 2
-          ctest --test-dir build-clang --output-on-failure --no-tests=error
+          cmake --build build-clang --parallel 4
+          ctest --test-dir build-clang --output-on-failure --no-tests=error --parallel 4
       - name: Test installed index consumer
         if: matrix.openmp == 'ON'
         run: |
           cmake --install build-clang --prefix "$RUNNER_TEMP/rabitq-clang-install"
           cmake -S tests/consumer -B build-clang-consumer -G Ninja \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/rabitq-clang-install"
-          cmake --build build-clang-consumer --parallel 2
+          cmake --build build-clang-consumer --parallel 4
           ctest --test-dir build-clang-consumer --output-on-failure --no-tests=error
       - name: Test core and FastScan integrations
         run: >-
@@ -360,7 +361,8 @@ jobs:
     timeout-minutes: 45
     env:
       # MSBuild's project parallelism alone does not parallelize source files.
-      CL: /MP2
+      CL: /MP4
+      OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v7
       - name: Configure
@@ -371,7 +373,7 @@ jobs:
       - name: Build
         run: cmake --build build-windows --config Release --parallel 2
       - name: Test
-        run: ctest --test-dir build-windows -C Release --output-on-failure --no-tests=error
+        run: ctest --test-dir build-windows -C Release --output-on-failure --no-tests=error --parallel 4
       - name: Test installed CMake package and header requirements
         run: |
           cmake --install build-windows --config Release --prefix "$PWD/rabitqlib-install"
@@ -386,6 +388,8 @@ jobs:
     name: ASan and UBSan
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-ccache
@@ -411,8 +415,11 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        # Each case is a separate process; bound concurrent sanitizer memory use.
-        run: ctest --test-dir build-sanitizers --output-on-failure --no-tests=error --parallel 2
+        # Each case is a separate process; four at a time peak below 3 GB. Compile-failure
+        # tests run no sanitized code.
+        run: >-
+          ctest --test-dir build-sanitizers --output-on-failure --no-tests=error --parallel 4
+          -LE compile-failure
       - name: Test installed sanitizer usage requirements
         env:
           ASAN_OPTIONS: detect_leaks=1
@@ -433,6 +440,8 @@ jobs:
     name: Installed CMake consumer
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-ccache
@@ -453,7 +462,7 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$PWD/rabitqlib-install"
           cmake --build build-install
       - name: Test portable Release build
-        run: ctest --test-dir build-install --output-on-failure --no-tests=error
+        run: ctest --test-dir build-install --output-on-failure --no-tests=error --parallel 4
       - name: Check ISA-specific symbols with GCC
         run: ./scripts/check-isa-symbols.sh build-install
       - name: Download pinned Intel SDE
@@ -552,7 +561,7 @@ jobs:
         env:
           CMAKE_GENERATOR: Visual Studio 18 2026
           CMAKE_GENERATOR_PLATFORM: x64
-          CL: /MP2
+          CL: /MP4
         run: >-
           cmake "-DRABITQ_SOURCE_DIR=$PWD"
           "-DWORK_DIR=$env:RUNNER_TEMP/rabitq-core"
@@ -591,6 +600,7 @@ jobs:
     timeout-minutes: 45
     env:
       OMP_NUM_THREADS: "2"
+      OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v7
       - name: Install build tools
@@ -607,14 +617,15 @@ jobs:
           ! grep -E -- '-mavx|_avx[25].*\.cpp' build/compile_commands.json
       - name: Build and run C++ tests
         run: |
-          cmake --build build --parallel 2
-          ctest --test-dir build --output-on-failure --no-tests=error
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure --no-tests=error --parallel 4 \
+            -LE compile-failure
       - name: Test installed CMake package
         run: |
           cmake --install build --prefix "$RUNNER_TEMP/rabitq-install"
           cmake -S tests/consumer -B build-consumer -G Ninja \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/rabitq-install"
-          cmake --build build-consumer --parallel 2
+          cmake --build build-consumer --parallel 4
           ctest --test-dir build-consumer --output-on-failure --no-tests=error
       - uses: ./.github/actions/save-ccache
         if: ${{ !cancelled() }}
@@ -629,6 +640,7 @@ jobs:
     timeout-minutes: 45
     env:
       OMP_NUM_THREADS: "2"
+      OMP_WAIT_POLICY: passive
     steps:
       - uses: actions/checkout@v7
       - name: Install build tools and existing OpenMP dependency
@@ -647,7 +659,7 @@ jobs:
       - name: Build and run C++ reference and index tests
         run: |
           cmake --build build --parallel 3
-          ctest --test-dir build --output-on-failure --no-tests=error
+          ctest --test-dir build --output-on-failure --no-tests=error --parallel 3
       - name: Test installed CMake package
         run: |
           cmake --install build --prefix "$RUNNER_TEMP/rabitq-install"

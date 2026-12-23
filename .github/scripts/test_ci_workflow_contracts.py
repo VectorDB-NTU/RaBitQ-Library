@@ -42,6 +42,73 @@ class WorkflowContractsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("No tests were found", result.stdout + result.stderr)
 
+    def test_one_full_build_per_compiler_owns_the_compile_failures(self):
+        workflow = load_workflow("test.yaml")
+        owners = set()
+        for name, job_data in workflow["jobs"].items():
+            for run in runs(job_data):
+                # Test trees of the library itself; consumers have no such tests.
+                for command in re.findall(
+                    r"ctest --test-dir build(?:-clang|-windows|-sanitizers|-install)? "
+                    r"[^\n]*(?:\n +-[^\n]*)*",
+                    run.replace("\\\n", "\n"),
+                ):
+                    if "-LE compile-failure" not in command:
+                        owners.add(name)
+        # GCC, Clang, MSVC and AppleClang.
+        self.assertEqual(
+            owners, {"downstream-consumer", "clang", "windows", "macos-arm64"}
+        )
+        consumers = (ROOT / "tests/core_consumer/run.cmake").read_text()
+        self.assertIn("-LE compile-failure", consumers)
+
+    def test_compile_failure_output_is_attributed_to_its_target(self):
+        ninja = (
+            "[1/2] Building CXX object tests/CMakeFiles/reject_a.dir/x.cpp.o\n"
+            "FAILED: [code=1] tests/CMakeFiles/reject_a.dir/x.cpp.o\n"
+            "g++ -o tests/CMakeFiles/reject_a.dir/x.cpp.o\n"
+            "x.hpp:1:2: error: static assertion failed: message a; with [T = int]\n"
+            "[2/2] Building CXX object tests/CMakeFiles/reject_ab.dir/x.cpp.o\n"
+            "x.hpp:1:2: error: static assertion failed: message b\n"
+            "ninja: build stopped: cannot make progress due to previous errors.\n"
+        )
+        msbuild = (
+            "  x.cpp\n"
+            r"C:\x.hpp(1,2): error C2338: static_assert failed: 'message b' "
+            "[C:\\b\\tests\\reject_ab.vcxproj]\n"
+            r"C:\x.hpp(1,2): error C2338: static_assert failed: 'message a' "
+            "[C:\\b\\tests\\reject_a.vcxproj]\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "log"
+            for text in (ninja, msbuild):
+                log.write_text(text)
+                for target, own, other in (
+                    ("reject_a", "message a", "message b"),
+                    ("reject_ab", "message b", "message a"),
+                    ("reject", None, "message a"),
+                ):
+                    with self.subTest(target=target, msbuild=text is msbuild):
+                        result = subprocess.run(
+                            [
+                                "cmake",
+                                f"-DLOG={log}",
+                                f"-DTARGET={target}",
+                                "-P",
+                                str(
+                                    ROOT / "tests/core_consumer/compile_failures.cmake"
+                                ),
+                            ],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        output = result.stdout + result.stderr
+                        self.assertEqual(result.returncode == 0, own is not None)
+                        self.assertNotIn(other, output)
+                        if own:
+                            self.assertIn(own, output)
+
     def test_wheels_preserve_abi_coverage_and_release_gates(self):
         workflow = load_workflow("release.yml")
         config = tomllib.loads((ROOT / "pyproject.toml").read_text())
