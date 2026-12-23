@@ -116,6 +116,7 @@ def classify(paths):
             continue
         if path in (
             ".github/workflows/pr-labels.yml",
+            ".github/workflows/prune-ccache.yml",
             ".github/workflows/rerun-unassigned.yml",
             ".github/workflows/weekly.yml",
         ):

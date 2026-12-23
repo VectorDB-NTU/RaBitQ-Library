@@ -20,6 +20,7 @@ only the affected job groups:
 | `tests/python/test_benchmark_protocol.py` | Python lint and benchmark protocol tests; no index or wheel builds |
 | `.github/workflows/docs.yml` | Documentation build and Python quality checks for workflow regression tests |
 | `.github/workflows/pr-labels.yml` | Python quality, including metadata-classification regression tests |
+| `.github/workflows/prune-ccache.yml` | Python quality, including the cache selection tests |
 | `.github/workflows/rerun-unassigned.yml` | Python quality, including the re-run decision tests |
 | `.github/workflows/weekly.yml` | Python quality; run the workflow by hand to test it |
 | `.github/release.yml` | Python quality, including release-category compatibility tests |
@@ -68,7 +69,8 @@ jobs and the wheel builds do not use it.
 Every run restores the newest cache saved from `main` for its per-configuration key,
 so unchanged translation units are not recompiled. Only pushes to `main` save, in the
 job's final `.github/actions/save-ccache` step, so pull requests add no compiler cache
-to the repository's cache quota. Identical compilations within one job also
+to the repository's cache quota. After each `Test` run of a push to `main`,
+`Prune compiler caches` deletes all but the newest cache of each configuration. Identical compilations within one job also
 reuse each other's output.
 The native-tuned `Ubuntu` job has no compiler cache: ccache keys `-march=native`
 literally, so objects built for one runner's CPU could otherwise be restored on a
