@@ -41,7 +41,8 @@ only the affected job groups:
 | `tests/python/test_cpp_clustering_examples.py` | Python lint and C++ checks; examples run in the Ubuntu job |
 | `tests/python/conftest.py` | Python lint, C++ checks, and Python builds/wheels |
 | `sample/python/` | Python lint and source-install jobs, including the example, notebook and comparison tests; no wheels |
-| Python automation under `.github/scripts/` | Python lint (CI routing scripts trigger broader checks) |
+| Python automation under `.github/scripts/` | Python lint and the automation tests |
+| CI routing: `.github/scripts/ci_changes.py`, `test_ci_changes.py`, `.github/workflows/changes.yml` | Python lint and the automation tests, plus the checks of other changed workflow or lint files; everything if the same change contains code, tests or build files |
 | Root `CMakeLists.txt` or `cmake/` | C++ tests and clang-tidy, the C++ benchmark build, Python builds/wheels, and the consumer ISA probe (build flags and the installed header set feed it) |
 | `scripts/check-consumer-isa.sh`, `scripts/consumer_isa/` | The consumer ISA probe; ShellCheck for the script, Python lint for the checker, probe list and unit tests |
 | `tests/CMakeLists.txt` | C++ platform tests and the core/FastScan consumer matrix; no formatting, clang-tidy or Python builds |
@@ -126,15 +127,18 @@ required check, on pull requests that build wheels: the Windows wheel jobs then 
 the same sources and run the same suite. macOS, Linux ARM64 and Python 3.14 test such a change with the next
 pull request that selects wheels, and before a release is published.
 
-Release tags and manual wheel builds always run the full wheel build. CI
-routing edits run the full relevant matrix on pull requests. After an already
+Release tags and manual wheel builds always run the full wheel build. A routing edit
+chooses the checks of its own pull request, so a routing error could hide a check that
+code in the same change needs; such a mixed change therefore runs everything. A routing
+edit alone runs the automation tests, which check the path rules and that every group
+reaches the jobs that use it: running every job would show neither. After an already
 released version reaches `main`, a push containing routing edits avoids repeated
 platform builds only when all accompanying files select at most Python quality,
 ShellCheck, and documentation checks under the normal path rules. Python lint and
 selector tests always run in this case, and any accompanying shell checks are retained. For
 example, routing plus `scripts/check-python.sh` runs Python quality and ShellCheck;
 routing plus library code, build configuration, wheel-related inputs or unknown
-paths keeps the full selection. PR routing checks remain broad. An untagged version on `main` still forces full C++ and Python CI,
+paths keeps the full selection. An untagged version on `main` still forces full C++ and Python CI,
 even for a subsequent docs-only commit, before automatic publishing can proceed.
 
 ## Benchmark smoke coverage

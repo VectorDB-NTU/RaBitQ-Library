@@ -42,6 +42,40 @@ class WorkflowContractsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("No tests were found", result.stdout + result.stderr)
 
+    def test_every_selected_group_reaches_the_jobs(self):
+        # A missing output is an empty string: a job that tests for 'true' would be
+        # skipped, and a skipped required check passes.
+        changes = load_workflow("changes.yml")
+        detect = job(changes, "detect")
+        self.assertEqual(
+            detect["outputs"],
+            {group: f"${{{{ steps.paths.outputs.{group} }}}}" for group in GROUPS},
+        )
+        self.assertEqual(
+            changes["on"]["workflow_call"]["outputs"],
+            {
+                group: {"value": f"${{{{ jobs.detect.outputs.{group} }}}}"}
+                for group in GROUPS
+            },
+        )
+        (select,) = [entry for entry in steps(detect) if entry.get("id") == "paths"]
+        self.assertEqual(select["run"], "python3 .github/scripts/ci_changes.py")
+        used = set()
+        for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+            for name, job_data in load_workflow(path.name).get("jobs", {}).items():
+                groups = set(
+                    re.findall(
+                        r"needs\.changes\.outputs\.(\w+)",
+                        json.dumps(job_data, ensure_ascii=False),
+                    )
+                )
+                if groups:
+                    with self.subTest(workflow=path.name, job=name):
+                        self.assertLessEqual(groups, set(GROUPS))
+                        self.assertIn("changes", needs(job_data))
+                used |= groups
+        self.assertEqual(used, set(GROUPS))
+
     def test_one_full_build_per_compiler_owns_the_compile_failures(self):
         workflow = load_workflow("test.yaml")
         owners = set()
