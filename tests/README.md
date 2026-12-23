@@ -151,9 +151,10 @@ the full core Python suite. Large-dimension Python
 cases check representative binding/persistence paths; C++ covers each clustering
 dimension and storage layout.
 
-## ThreadSanitizer (local)
+## ThreadSanitizer
 
-CI does not run ThreadSanitizer. To check that concurrent const searches of one
+The [weekly checks](../docs/maintaining.md#weekly-checks) run ThreadSanitizer; pull
+requests do not. To check that concurrent const searches of one
 HNSW index or SymphonyQG graph do not race, build the tests with
 `RABITQ_ENABLE_TSAN=ON` and run only the `ConcurrentSearchTest` cases:
 

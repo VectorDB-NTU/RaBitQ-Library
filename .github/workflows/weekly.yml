@@ -1,0 +1,72 @@
+name: Weekly checks
+
+# Checks too slow or too rare to need for every pull request. The weekly wheels of every
+# supported Python version are a scheduled run of release.yml.
+on:
+  schedule:
+    - cron: "17 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clang-sanitizers:
+    name: Clang ASan and UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OMP_WAIT_POLICY: passive
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-clang
+      # Vendored Eigen offsets a null pointer in its AVX-512 matrix product without
+      # reading it. Only this check, and only in Eigen's own functions, is off.
+      - name: Ignore pointer offsets in vendored Eigen
+        run: printf '[pointer-overflow]\nsrc:*/rabitqlib/third/Eigen/*\n' > "$RUNNER_TEMP/ubsan-ignore.txt"
+      - name: Configure
+        run: >-
+          cmake -S . -B build-sanitizers -G Ninja
+          -DCMAKE_CXX_COMPILER=clang++-23
+          -DRABITQ_BUILD_SAMPLES=OFF
+          -DRABITQ_BUILD_TESTS=ON
+          -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
+          -DRABITQ_ENABLE_SANITIZERS=ON
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS_DEBUG="-O1 -g1 -fno-optimize-sibling-calls -fsanitize-ignorelist=$RUNNER_TEMP/ubsan-ignore.txt"
+      - name: Build
+        run: cmake --build build-sanitizers --parallel 4
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: >-
+          ctest --test-dir build-sanitizers --output-on-failure --no-tests=error --parallel 4
+          -LE compile-failure
+
+  thread-sanitizer:
+    name: ThreadSanitizer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-clang
+      # See tests/README.md#threadsanitizer for the scope and the options.
+      - name: Configure
+        run: >-
+          cmake -S . -B build-tsan -G Ninja
+          -DCMAKE_CXX_COMPILER=clang++-23
+          -DCMAKE_BUILD_TYPE=Debug
+          "-DCMAKE_CXX_FLAGS_DEBUG=-O1 -g"
+          -DRABITQ_ENABLE_TSAN=ON
+          -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
+          -DRABITQ_BUILD_TESTS=ON
+          -DRABITQ_BUILD_SAMPLES=OFF
+      - name: Build
+        run: cmake --build build-tsan --parallel 4 --target rabitq_tests
+      - name: Test concurrent searches
+        env:
+          TSAN_OPTIONS: detect_deadlocks=0
+        run: >-
+          ctest --test-dir build-tsan --output-on-failure --no-tests=error
+          -R '^ConcurrentSearchTest\.'

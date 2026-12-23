@@ -18,10 +18,10 @@ from workflow_data import ROOT, job, load_workflow, needs, runs, step, steps, us
 
 class WorkflowContractsTest(unittest.TestCase):
     def test_ctest_invocations_reject_empty_selections(self):
-        workflow = load_workflow("test.yaml")
         commands = [
             command
-            for job_data in workflow["jobs"].values()
+            for filename in ("test.yaml", "weekly.yml")
+            for job_data in load_workflow(filename)["jobs"].values()
             for run in runs(job_data)
             for command in re.findall(r"\bctest\s+[^\n]+", run)
         ]
@@ -190,6 +190,7 @@ class WorkflowContractsTest(unittest.TestCase):
                 for event, abis in (
                     ("pull_request", pr_abis),
                     ("push", (311, 312, 313, 314)),
+                    ("schedule", (311, 312, 313, 314)),
                 ):
                     selected = set()
                     for patterns_text, artifact in selections(build, event):
@@ -271,6 +272,20 @@ class WorkflowContractsTest(unittest.TestCase):
                                 )
                                 self.assertEqual(verdict.returncode == 0, expected)
 
+    def test_weekly_wheels_build_everything_and_never_publish(self):
+        workflow = load_workflow("release.yml")
+        self.assertEqual(len(workflow["on"]["schedule"]), 1)
+        self.assertIn(
+            "(github.event_name == 'schedule' || "
+            "github.event_name == 'workflow_dispatch') && "
+            "format('{0}-{1}', github.event_name, github.sha) ||",
+            workflow["concurrency"]["group"],
+        )
+        from test_prepare_release import ReleaseTest
+
+        release = ReleaseTest().run_prepare(event_name="schedule")
+        self.assertEqual((release["build"], release["publish"]), ("true", "false"))
+
     def test_published_macos_wheels_never_use_a_cached_openmp(self):
         workflow = load_workflow("release.yml")
         build = job(workflow, "macos-wheel-build")
@@ -280,6 +295,11 @@ class WorkflowContractsTest(unittest.TestCase):
         self.assertEqual(restore["if"], "github.event_name == 'pull_request'")
         self.assertEqual(restore["with"], save["with"])
         self.assertNotIn("restore-keys", restore["with"])
+        # The weekly run saves the copy that every pull request can restore.
+        self.assertEqual(
+            step(build, "Identify the OpenMP build")["if"],
+            "github.event_name == 'pull_request' || github.event_name == 'schedule'",
+        )
         for name in ("release-tag", "pypi-publish", "github-release"):
             self.assertIn(
                 "(github.event_name == 'push' || "

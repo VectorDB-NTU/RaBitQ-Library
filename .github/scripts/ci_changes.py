@@ -117,6 +117,7 @@ def classify(paths):
         if path in (
             ".github/workflows/pr-labels.yml",
             ".github/workflows/rerun-unassigned.yml",
+            ".github/workflows/weekly.yml",
         ):
             selected.add("python_quality")
             continue
