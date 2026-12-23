@@ -303,13 +303,6 @@ class WorkflowContractsTest(unittest.TestCase):
         build = job(load_workflow("python.yml"), "python-build")
         commands = runs(build)
         self.assertTrue(any('pip install ".[test,typing]"' in run for run in commands))
-        self.assertTrue(
-            any(
-                "python -m pytest tests/python/test_editor_support.py"
-                "::test_installed_public_declarations" in run
-                for run in commands
-            )
-        )
         self.assertNotIn("continue-on-error", build)
         self.assertIn(
             "pytest {project}/tests/python",
@@ -319,46 +312,35 @@ class WorkflowContractsTest(unittest.TestCase):
             "--ignore={project}/tests/python/test_editor_support.py",
             config["tool"]["cibuildwheel"]["test-command"],
         )
-        for path in (
-            "python_bindings/__init__.pyi",
-            "tests/python/typing/public_api.py",
-        ):
-            with self.subTest(path=path):
-                self.assertLessEqual(
-                    {"python_build", "python_quality", "wheels"}, classify([path])
-                )
-        self.assertEqual(
-            {"python_quality", "python_build", "wheels"},
-            classify(["tests/test_mypy.py"]),
+        self.assertLessEqual(
+            {"python_build", "python_quality", "wheels"},
+            classify(["python_bindings/__init__.pyi"]),
         )
+        for path in ("tests/python/typing/public_api.py", "tests/test_mypy.py"):
+            with self.subTest(path=path):
+                self.assertEqual({"python_build", "python_quality"}, classify([path]))
 
-    def test_nonrelease_push_keeps_typing_checks_when_wheels_skip(self):
+    def test_source_installs_run_the_wheel_suite_and_typing_checks(self):
+        # Python-only changes and nonrelease pushes build no wheels, so the source
+        # installs must run the same suite, on every event.
         from test_prepare_release import ReleaseTest
 
         release = ReleaseTest().run_prepare(tags="v0.3.3", tag_sha="b" * 40)
         self.assertEqual(release["build"], "false")
-        build = job(load_workflow("python.yml"), "python-build")
-        typing_steps = [
-            entry
-            for entry in steps(build)
-            if "tests/test_mypy.py" in entry.get("run", "")
-        ]
-        self.assertEqual(len(typing_steps), 1)
-        self.assertEqual(typing_steps[0]["if"], "github.event_name == 'push'")
-        self.assertTrue(
-            typing_steps[0]["run"].startswith(
-                "python -m pytest tests/python/test_editor_support.py tests/test_mypy.py"
-            )
-        )
-        declaration_steps = [
-            entry
-            for entry in steps(build)
-            if "::test_installed_public_declarations" in entry.get("run", "")
-        ]
-        self.assertEqual(len(declaration_steps), 1)
-        self.assertEqual(
-            declaration_steps[0]["if"], "github.event_name == 'pull_request'"
-        )
+        config = tomllib.loads((ROOT / "pyproject.toml").read_text())
+        wheel_suite = config["tool"]["cibuildwheel"]["test-command"]
+        expected = sorted(wheel_suite.replace("{project}/", "").split())
+        workflow = load_workflow("python.yml")
+        for name in ("python-build", "python-windows"):
+            with self.subTest(job=name):
+                suite = step(job(workflow, name), "Test source installation")
+                self.assertNotIn("if", suite)
+                self.assertEqual(suite["env"], {"OMP_NUM_THREADS": "2"})
+                command = suite["run"].removeprefix("python -m ").strip()
+                self.assertEqual(sorted(command.split()), expected)
+        typing = step(job(workflow, "python-build"), "Check installed Python types")
+        self.assertNotIn("if", typing)
+        self.assertIn("pytest tests/test_mypy.py", typing["run"])
         for path in (
             "tests/test_mypy.py",
             "tests/python/test_editor_support.py",

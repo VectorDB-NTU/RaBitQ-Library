@@ -67,7 +67,7 @@ BENCHMARK_PYTHON_PATHS = frozenset(
 )
 
 # tests/python/test_quick_start.py and test_guide_examples.py execute the
-# Python blocks of these pages, so a page edit runs the Python smoke tests.
+# Python blocks of these pages, so a page edit runs the Python source installs.
 EXECUTED_DOC_PAGES = frozenset(
     (
         "docs/docs/quick_start.md",
@@ -75,6 +75,17 @@ EXECUTED_DOC_PAGES = frozenset(
         "docs/docs/index/ivf.md",
         "docs/docs/index/qg.md",
         "docs/docs/clustering.md",
+    )
+)
+
+# These check a repaired wheel, or configure every Python test. Other Python tests and
+# examples run in the source-install jobs, which need no macOS runner.
+WHEEL_TESTS = frozenset(
+    (
+        "tests/python/conftest.py",
+        "tests/python/test_package_licenses.py",
+        "tests/python/test_wheel_linux_arm64.py",
+        "tests/python/test_wheel_macos.py",
     )
 )
 
@@ -150,7 +161,7 @@ def classify(paths):
             selected.add("shell")
         elif path in ("python/ivf.py", "python/utils/io.py"):
             # Retired example locations; deletions still need example coverage.
-            selected.update(("python_quality", "python_build", "wheels"))
+            selected.update(("python_quality", "python_build"))
         elif path.startswith("tests/fixtures/core_api_v1/"):
             # Frozen compatibility fixture; excluded from clang-format by design.
             selected.update(("cpp", "cpp_core"))
@@ -214,18 +225,18 @@ def classify(paths):
             selected.update(("cpp", "python_quality"))
         elif path == "tests/python/test_benchmark_protocol.py":
             selected.add("python_quality")
-        elif path == "tests/test_pyright.py":
+        elif path in ("tests/test_mypy.py", "tests/test_pyright.py"):
             selected.update(("python_quality", "python_build"))
-        elif path == "tests/test_mypy.py":
-            selected.update(("python_quality", "python_build", "wheels"))
         elif path.startswith("tests/python/"):
-            selected.update(("python_build", "wheels"))
+            selected.add("python_build")
+            if path in WHEEL_TESTS:
+                selected.add("wheels")
             if path == "tests/python/conftest.py":
                 selected.add("cpp")
             if path.endswith(".py"):
                 selected.add("python_quality")
         elif path.startswith("sample/python/"):
-            selected.update(("python_quality", "python_build", "wheels"))
+            selected.update(("python_quality", "python_build"))
         elif path in (
             ".github/scripts/repair_windows_wheel.py",
             ".github/scripts/test_repair_windows_wheel.py",

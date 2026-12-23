@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ci_changes import GROUPS, classify, detect
+from ci_changes import GROUPS, WHEEL_TESTS, classify, detect
 
 
 class ChangeSelectionTest(unittest.TestCase):
@@ -74,7 +74,7 @@ class ChangeSelectionTest(unittest.TestCase):
         )
 
     def test_guide_example_pages_are_routed(self):
-        # A page added to the guide test must also select its Python smoke run.
+        # A page added to the guide test must also select the Python source installs.
         source = Path(__file__).parents[2] / "tests/python/test_guide_examples.py"
         for node in ast.parse(source.read_text(encoding="utf-8")).body:
             if isinstance(node, ast.Assign) and any(
@@ -90,6 +90,20 @@ class ChangeSelectionTest(unittest.TestCase):
             with self.subTest(page=page):
                 self.assertIn("python_build", classify([f"docs/docs/{page}"]))
 
+    def test_python_tests_that_need_a_wheel_select_wheels(self):
+        tests = Path(__file__).parents[2] / "tests/python"
+        gated = {
+            f"tests/python/{path.name}"
+            for path in tests.glob("*.py")
+            if "RABITQ_TEST_WHEEL" in path.read_text(encoding="utf-8")
+        }
+        self.assertTrue(gated)
+        self.assertLessEqual(gated, WHEEL_TESTS)
+        for path in WHEEL_TESTS:
+            with self.subTest(path=path):
+                self.assertTrue((tests.parents[1] / path).is_file())
+                self.assertIn("wheels", classify([path]))
+
     def test_known_support_paths_do_not_select_unrelated_builds(self):
         cases = {
             ".github/ISSUE_TEMPLATE/config.yml": set(),
@@ -103,8 +117,8 @@ class ChangeSelectionTest(unittest.TestCase):
             "sample/run_python.sh": {"shell"},
             "example.sh": {"shell"},  # Deleted paths still occur in a push diff.
             "example_py.sh": {"shell"},
-            "python/ivf.py": {"python_quality", "python_build", "wheels"},
-            "python/utils/io.py": {"python_quality", "python_build", "wheels"},
+            "python/ivf.py": {"python_quality", "python_build"},
+            "python/utils/io.py": {"python_quality", "python_build"},
             "tests/core_consumer/run.cmake": {"cpp", "cpp_core", "python_quality"},
             "tests/fixtures/core_api_v1/consumer.cpp": {"cpp", "cpp_core"},
             ".github/scripts/repair_windows_wheel.py": {"python_quality", "wheels"},
@@ -230,25 +244,25 @@ class ChangeSelectionTest(unittest.TestCase):
                 "python_build",
                 "wheels",
             },
-            "tests/python/test_ivf.py": {"python_quality", "python_build", "wheels"},
-            "tests/python/fixtures/ivf_legacy_4bit.index": {
-                "python_build",
-                "wheels",
-            },
-            "sample/python/ivf_rabitq_indexing.py": {
+            "tests/python/test_ivf.py": {"python_quality", "python_build"},
+            "tests/python/fixtures/ivf_legacy_4bit.index": {"python_build"},
+            "tests/python/test_wheel_macos.py": {
                 "python_quality",
                 "python_build",
                 "wheels",
+            },
+            "tests/test_mypy.py": {"python_quality", "python_build"},
+            "sample/python/ivf_rabitq_indexing.py": {
+                "python_quality",
+                "python_build",
             },
             "sample/python/clustering_cli/ivf.py": {
                 "python_quality",
                 "python_build",
-                "wheels",
             },
             "sample/python/clustering_cli/utils/io.py": {
                 "python_quality",
                 "python_build",
-                "wheels",
             },
             ".github/scripts/prepare_release.py": {"python_quality"},
             "scripts/check-python.sh": {"shell", "python_quality"},
@@ -310,7 +324,6 @@ class ChangeSelectionTest(unittest.TestCase):
                 "cpp_format",
                 "python_quality",
                 "python_build",
-                "wheels",
             },
         )
 
