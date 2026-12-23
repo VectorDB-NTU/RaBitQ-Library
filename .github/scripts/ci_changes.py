@@ -89,21 +89,37 @@ WHEEL_TESTS = frozenset(
     )
 )
 
-# Keep broad pull-request checks for routing edits, then avoid repeating
-# their builds after a CI-only merge into an already released main branch.
-CI_ROUTING_PATHS = frozenset(
+# These choose the checks of their own change. Alone they need only the routing and
+# workflow contract tests; with code in the same change, everything runs, so that a
+# routing error cannot hide the checks that the code needs.
+SELECTION_PATHS = frozenset(
     (
         ".github/scripts/ci_changes.py",
         ".github/scripts/test_ci_changes.py",
         ".github/workflows/changes.yml",
-        ".github/workflows/test.yaml",
     )
 )
+# Avoid repeating the builds of a CI-only change after it reaches an already released
+# main branch: its pull request ran them.
+CI_ROUTING_PATHS = SELECTION_PATHS | {".github/workflows/test.yaml"}
+LIGHTWEIGHT_GROUPS = frozenset(("python_quality", "shell", "docs"))
 
 
 def classify(paths):
     selected = set()
+    if any(path in SELECTION_PATHS for path in paths):
+        # Workflow files hold no code to check, so their own rules below are enough.
+        code = [
+            path
+            for path in paths
+            if path not in SELECTION_PATHS and not path.startswith(".github/workflows/")
+        ]
+        if not classify(code) <= LIGHTWEIGHT_GROUPS:
+            return set(GROUPS)
+        selected.add("python_quality")
     for path in paths:
+        if path in SELECTION_PATHS:
+            continue
         if path.startswith("docs/"):
             selected.add("docs")
             if path in EXECUTED_DOC_PAGES:
@@ -137,12 +153,7 @@ def classify(paths):
             "LICENSE",
         ):
             continue
-        if path in (
-            ".github/workflows/changes.yml",
-            ".github/scripts/ci_changes.py",
-            ".github/scripts/test_ci_changes.py",
-            ".editorconfig",
-        ):
+        if path == ".editorconfig":
             return set(GROUPS)
         if path.startswith(("benchmarks/core/", "benchmarks/hotpaths/")):
             selected.add("benchmarks")
@@ -329,7 +340,7 @@ def detect(event_name, event, ref_name):
             )
             # Reuse normal path rules: accompanying lint/support edits must keep
             # their checks, while build-related or unknown inputs remain broad.
-            if companions <= {"python_quality", "shell", "docs"}:
+            if companions <= LIGHTWEIGHT_GROUPS:
                 return companions | {"python_quality"}
     return selected
 

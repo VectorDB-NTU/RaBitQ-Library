@@ -6,7 +6,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ci_changes import GROUPS, WHEEL_TESTS, classify, detect
+from ci_changes import (
+    CI_ROUTING_PATHS,
+    GROUPS,
+    SELECTION_PATHS,
+    WHEEL_TESTS,
+    classify,
+    detect,
+)
 
 
 class ChangeSelectionTest(unittest.TestCase):
@@ -329,14 +336,34 @@ class ChangeSelectionTest(unittest.TestCase):
             },
         )
 
-    def test_unknown_inputs_and_filter_edits_run_everything(self):
-        for path in (
-            "new-build.config",
-            ".github/scripts/ci_changes.py",
-            ".github/workflows/changes.yml",
-            ".github/scripts/test_ci_changes.py",
-        ):
+    def test_unknown_inputs_run_everything(self):
+        for path in ("new-build.config", ".editorconfig"):
             self.assertEqual(classify([path]), set(GROUPS))
+
+    def test_routing_edits_run_everything_only_with_code(self):
+        self.assertLessEqual(SELECTION_PATHS, CI_ROUTING_PATHS)
+        for path in SELECTION_PATHS:
+            for companions, expected in (
+                ([], {"python_quality"}),
+                (["docs/maintaining.md"], {"python_quality", "docs"}),
+                (["scripts/check-python.sh"], {"python_quality", "shell"}),
+                # Other workflows keep their own selection.
+                (
+                    [".github/workflows/python.yml"],
+                    {"python_quality", "python_build"},
+                ),
+                (
+                    [".github/workflows/test.yaml"],
+                    classify([".github/workflows/test.yaml"]),
+                ),
+                (["src/core/api.cpp"], set(GROUPS)),
+                (["tests/python/test_ivf.py"], set(GROUPS)),
+                ([".github/workflows/python.yml", "CMakeLists.txt"], set(GROUPS)),
+                (["unknown-build-input"], set(GROUPS)),
+            ):
+                for order in ([path, *companions], [*companions, path]):
+                    with self.subTest(order=order):
+                        self.assertEqual(classify(order), expected)
 
     def test_pr_uses_complete_base_diff(self):
         with patch(
@@ -371,7 +398,7 @@ class ChangeSelectionTest(unittest.TestCase):
             ):
                 self.assertEqual(detect("push", {"before": "base"}, "main"), expected)
 
-    def test_ci_routing_changes_run_full_pr_ci_but_not_repeat_on_tagged_main(self):
+    def test_ci_routing_changes_run_workflow_checks_on_prs_but_not_on_tagged_main(self):
         paths = [
             ".github/scripts/ci_changes.py",
             ".github/scripts/test_ci_changes.py",
@@ -387,7 +414,7 @@ class ChangeSelectionTest(unittest.TestCase):
                     {"pull_request": {"base": {"sha": "base"}}},
                     "42/merge",
                 ),
-                set(GROUPS),
+                classify([".github/workflows/test.yaml"]) | {"docs"},
             )
         for changed_paths, tags, expected in (
             (paths, "v0.3.3", {"python_quality", "docs"}),
@@ -435,11 +462,12 @@ class ChangeSelectionTest(unittest.TestCase):
             (["python/ivf.py", "sample/python/clustering_cli/ivf.py"], set(GROUPS)),
         ):
             changed = "\0".join(routing + companions) + "\0"
+            workflow = classify([".github/workflows/test.yaml"]) | {"docs"}
             for event, ref, tags, result in (
                 ("push", "main", "v0.7.0", expected | {"docs"}),
                 ("push", "main", "", set(GROUPS)),
-                ("push", "master", None, set(GROUPS)),
-                ("pull_request", "148/merge", None, set(GROUPS)),
+                ("push", "master", None, expected | workflow),
+                ("pull_request", "148/merge", None, expected | workflow),
             ):
                 replies = (
                     ["merge-base", changed] if event == "pull_request" else [changed]
