@@ -71,6 +71,7 @@ BENCHMARK_PYTHON_PATHS = frozenset(
 EXECUTED_DOC_PAGES = frozenset(
     (
         "docs/docs/quick_start.md",
+        "docs/docs/text_embeddings.md",
         "docs/docs/index/hnsw.md",
         "docs/docs/index/ivf.md",
         "docs/docs/index/qg.md",

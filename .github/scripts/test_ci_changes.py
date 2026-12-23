@@ -69,6 +69,7 @@ class ChangeSelectionTest(unittest.TestCase):
         self.assertEqual(classify(["README.md", "sample/python/README.md"]), set())
         for page in (
             "docs/docs/quick_start.md",
+            "docs/docs/text_embeddings.md",
             "docs/docs/index/hnsw.md",
             "docs/docs/index/ivf.md",
             "docs/docs/index/qg.md",

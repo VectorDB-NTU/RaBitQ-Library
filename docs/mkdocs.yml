@@ -9,6 +9,7 @@ copyright: Copyright &copy; VectorDB Group, Nanyang Technological University
 nav:
   - Home: index.md
   - Quick start: quick_start.md
+  - Search text embeddings: text_embeddings.md
   - Python migration guide: python_migration.md
   - Installation: installation.md
   - C++ Integration: cpp_integration.md

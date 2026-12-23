@@ -1,7 +1,9 @@
-"""Run Python examples in the index and clustering guides in document order."""
+"""Run Python examples in the guides in document order."""
 
 import re
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -14,6 +16,7 @@ GUIDE_PAGES = {
     "index/ivf.md": 3,
     "index/qg.md": 1,
     "clustering.md": 2,
+    "text_embeddings.md": 5,
 }
 _BLOCK_RE = re.compile(r"```python\n(.*?)```", re.DOTALL)
 
@@ -61,7 +64,24 @@ def _guide_namespace(page: str) -> dict[str, object]:
             d=dim,
             x=rng.normal(size=(128, dim)).astype(np.float32),
         )
+    elif page == "text_embeddings.md":
+        namespace.update(
+            texts=[f"text {i}" for i in range(256)],
+            test_queries=[f"query {i}" for i in range(4)],
+        )
     return namespace
+
+
+class _FakeSentenceTransformer:
+    """Stand in for the embedding model, which CI neither installs nor downloads."""
+
+    def __init__(self, name: str):
+        self._rng = np.random.default_rng(7)
+
+    def encode_document(self, texts: list[str]) -> np.ndarray:
+        return self._rng.normal(size=(len(texts), 64)).astype(np.float32)
+
+    encode_query = encode_document
 
 
 @pytest.mark.parametrize("page", GUIDE_PAGES)
@@ -74,6 +94,11 @@ def test_guide_python_blocks_run_in_order(page, monkeypatch, tmp_path):
 
     # Saved indexes use relative paths; keep them out of the checkout.
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(
+        sys.modules,
+        "sentence_transformers",
+        SimpleNamespace(SentenceTransformer=_FakeSentenceTransformer),
+    )
     namespace = _guide_namespace(page)
     for number, code in enumerate(blocks, start=1):
         exec(compile(code, f"{page} block {number}", "exec"), namespace)

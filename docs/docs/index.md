@@ -31,7 +31,8 @@ python -m pip install "rabitqlib>=0.10.1"
 [How RaBitQ works](rabitq/rabitq.md)
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/VectorDB-NTU/RaBitQ-Library/blob/main/sample/python/semantic_search.ipynb)
-Search text embeddings in a notebook, from sentences to results.
+Search text embeddings in a notebook, from sentences to results, or read the
+[text embeddings guide](text_embeddings.md).
 
 </div>
 
