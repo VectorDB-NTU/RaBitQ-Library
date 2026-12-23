@@ -6,6 +6,10 @@ with `rabitqlib>=0.10` and NumPy installed. When working from source,
 so the examples and native extension use matching APIs. Clustering and indexing
 both use RaBitQ Library; FAISS is needed only for `compare_with_faiss.py`.
 
+To start from text instead of vector files, run
+[`semantic_search.ipynb`](semantic_search.ipynb) in Colab. It also needs `sentence-transformers`.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/VectorDB-NTU/RaBitQ-Library/blob/main/sample/python/semantic_search.ipynb)
+
 ## IVF-RaBitQ
 
 The indexing script trains the centroids itself unless you pass a clustering
