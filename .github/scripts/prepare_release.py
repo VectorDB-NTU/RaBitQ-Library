@@ -20,7 +20,7 @@ def stable_version(value):
     return tuple(map(int, value.split(".")))
 
 
-def prepare(event_name, event, repository, ref_name):
+def prepare(event_name, event, repository):
     sha = command("git", "rev-parse", "HEAD")
     version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
     tag = f"v{version}"
@@ -29,13 +29,8 @@ def prepare(event_name, event, repository, ref_name):
     if not re.search(rf"project\(RaBitQLib VERSION {re.escape(version)}\s", cmake):
         raise ValueError("CMake and Python package versions must match")
 
-    if event_name == "push":
-        if ref_name != tag:
-            raise ValueError(f"Release tag {ref_name!r} must match {tag!r}")
-        result["publish"] = "true"
-        return result
     if event_name != "workflow_run":
-        return result  # PRs and manual dispatch only build wheels.
+        return result  # Every other event only builds wheels.
 
     result["build"] = "false"
     run = event["workflow_run"]
@@ -97,7 +92,6 @@ if __name__ == "__main__":
         os.environ["GITHUB_EVENT_NAME"],
         json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
         os.environ["GITHUB_REPOSITORY"],
-        os.environ["GITHUB_REF_NAME"],
     )
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         for key, value in outputs.items():

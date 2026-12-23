@@ -13,7 +13,17 @@ from pathlib import Path
 
 import yaml
 from ci_changes import GROUPS, classify
-from workflow_data import ROOT, job, load_workflow, needs, runs, step, steps, uses
+from workflow_data import (
+    ROOT,
+    WORKFLOWS,
+    job,
+    load_workflow,
+    needs,
+    runs,
+    step,
+    steps,
+    uses,
+)
 
 
 class WorkflowContractsTest(unittest.TestCase):
@@ -320,12 +330,71 @@ class WorkflowContractsTest(unittest.TestCase):
         release = ReleaseTest().run_prepare(event_name="schedule")
         self.assertEqual((release["build"], release["publish"]), ("true", "false"))
 
+    def test_tag_pushes_start_no_workflow(self):
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
+            triggers = load_workflow(path.name)["on"]
+            with self.subTest(workflow=path.name):
+                self.assertNotIn("create", triggers)
+                self.assertNotIn("release", triggers)
+                if "push" in triggers:
+                    # Without a branch filter, a push trigger also matches tags.
+                    self.assertEqual(list(triggers["push"]), ["branches"])
+
+    def test_publishing_requires_the_eligibility_check(self):
+        self.assertEqual(
+            set(load_workflow("release.yml")["on"]),
+            {"pull_request", "workflow_dispatch", "schedule", "workflow_run"},
+        )
+        writers = set()
+        for path in sorted(WORKFLOWS.glob("*.y*ml")):
+            workflow = load_workflow(path.name)
+            # Jobs without their own permissions inherit these.
+            defaults = workflow.get("permissions", "write-all")
+            for name, data in workflow["jobs"].items():
+                granted = data.get("permissions", defaults)
+                if (
+                    granted == "write-all"
+                    or "environment" in data
+                    or "write" in (granted.get("contents"), granted.get("id-token"))
+                ):
+                    writers.add((path.name, name))
+        release_jobs = {"release-tag", "pypi-publish", "github-release"}
+        self.assertEqual(
+            writers,
+            {("release.yml", name) for name in release_jobs} | {("docs.yml", "deploy")},
+        )
+        workflow = load_workflow("release.yml")
+        for name in sorted(release_jobs):
+            with self.subTest(job=name):
+                data = job(workflow, name)
+                self.assertIn("prepare", needs(data))
+                self.assertEqual(
+                    " ".join(data["if"].split()),
+                    "github.event_name == 'workflow_run' && "
+                    "needs.prepare.outputs.publish == 'true'",
+                )
+        prepare = job(workflow, "prepare")
+        self.assertEqual(
+            prepare["outputs"]["publish"], "${{ steps.release.outputs.publish }}"
+        )
+        check = step(prepare, "Determine release version and check CI")
+        self.assertEqual(check["id"], "release")
+        self.assertEqual(check["run"], "python .github/scripts/prepare_release.py")
+        # Runs for one commit share a group; runs for different commits do not.
+        self.assertTrue(
+            workflow["concurrency"]["group"].endswith(
+                "|| github.event.pull_request.number "
+                "|| github.event.workflow_run.head_sha }}"
+            )
+        )
+
     def test_published_macos_wheels_never_use_a_cached_openmp(self):
         workflow = load_workflow("release.yml")
         build = job(workflow, "macos-wheel-build")
         (restore,) = uses(build, "actions/cache/restore")
         (save,) = uses(build, "actions/cache/save")
-        # Only pull requests restore, and pull requests cannot publish.
+        # Only pull requests restore, and pull requests cannot publish: see
+        # test_publishing_requires_the_eligibility_check.
         self.assertEqual(restore["if"], "github.event_name == 'pull_request'")
         self.assertEqual(restore["with"], save["with"])
         self.assertNotIn("restore-keys", restore["with"])
@@ -334,12 +403,6 @@ class WorkflowContractsTest(unittest.TestCase):
             step(build, "Identify the OpenMP build")["if"],
             "github.event_name == 'pull_request' || github.event_name == 'schedule'",
         )
-        for name in ("release-tag", "pypi-publish", "github-release"):
-            self.assertIn(
-                "(github.event_name == 'push' || "
-                "github.event_name == 'workflow_run') &&",
-                " ".join(job(workflow, name)["if"].split()),
-            )
         config = tomllib.loads((ROOT / "pyproject.toml").read_text())
         prefix = config["tool"]["cibuildwheel"]["macos"]["environment"][
             "RABITQ_OPENMP_PREFIX"

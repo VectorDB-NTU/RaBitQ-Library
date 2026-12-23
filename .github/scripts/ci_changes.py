@@ -309,10 +309,8 @@ def git(*args):
 
 
 def detect(event_name, event, ref_name):
-    if event_name not in ("push", "pull_request") or event.get("ref", "").startswith(
-        "refs/tags/"
-    ):
-        return set(GROUPS)  # Always validate manual/tag releases.
+    if event_name not in ("push", "pull_request"):
+        return set(GROUPS)  # Always validate releases and manual runs.
     if event_name == "pull_request":
         base = git("merge-base", event["pull_request"]["base"]["sha"], "HEAD")
     else:
