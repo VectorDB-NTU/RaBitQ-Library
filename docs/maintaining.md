@@ -94,11 +94,13 @@ Numerical reference suites have one owner per compiler/platform and OpenMP mode.
 The full C++ jobs own OpenMP ON references; component consumer jobs retain their
 build/install/header/symbol checks without rebuilding those suites. OpenMP OFF
 runs the combined core/FastScan reference suite in the FastScan producer only.
-Compile-failure tests run in one full C++ job per compiler (see
+One Linux x86-64 and one Linux ARM64 job check both OpenMP modes; Windows uses one job per
+mode. Each job checks its partitions in separate steps, which run even if an earlier one
+failed. Compile-failure tests run in one full C++ job per compiler (see
 [CI coverage](../tests/README.md#ci-coverage)).
 The `add_subdirectory` and FetchContent source integrations run
 for both OpenMP modes on the GCC Ubuntu partition and on the MSVC core OpenMP ON
-partition; the other partitions pass `-DRABITQ_INTEGRATIONS=PACKAGE` and check only
+partition, in the OpenMP ON Windows job; the other partitions pass `-DRABITQ_INTEGRATIONS=PACKAGE` and check only
 the relocated installed package, so every compiler/platform and OpenMP mode still
 consumes the installed package.
 `C++ static analysis` runs the complete configured library/binding compilation
@@ -115,7 +117,9 @@ and tag pushes never restore it: they build the runtime from source.
 
 Changes to Python tests or examples build no wheels, so they need no macOS runner. The
 source-install jobs run the same Python suite as the wheel jobs, on Linux and Windows
-with Python 3.11. macOS, Linux ARM64 and Python 3.14 test such a change with the next
+with Python 3.11. `Python Windows x86-64 (VS 2026)` is skipped, which satisfies its
+required check, on pull requests that build wheels: the Windows wheel jobs then compile
+the same sources and run the same suite. macOS, Linux ARM64 and Python 3.14 test such a change with the next
 pull request that selects wheels, and before a release is published.
 
 Release tags and manual wheel builds always run the full wheel build. CI
