@@ -93,6 +93,8 @@ Numerical reference suites have one owner per compiler/platform and OpenMP mode.
 The full C++ jobs own OpenMP ON references; component consumer jobs retain their
 build/install/header/symbol checks without rebuilding those suites. OpenMP OFF
 runs the combined core/FastScan reference suite in the FastScan producer only.
+Compile-failure tests run in one full C++ job per compiler (see
+[CI coverage](../tests/README.md#ci-coverage)).
 The `add_subdirectory` and FetchContent source integrations run
 for both OpenMP modes on the GCC Ubuntu partition and on the MSVC core OpenMP ON
 partition; the other partitions pass `-DRABITQ_INTEGRATIONS=PACKAGE` and check only

@@ -96,10 +96,32 @@ add_test(NAME NativeOptimizationDefault COMMAND "${CMAKE_COMMAND}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/check_native_default.cmake")
 set_tests_properties(NativeOptimizationDefault PROPERTIES TIMEOUT 300)
 
+# Registers <test> for an object target that must fail to compile with a message matching
+# <expected>. One test builds all of these targets in parallel (the build tree allows one
+# build at a time) and each <test> checks the output of its own target. They depend on the
+# compiler only: CI runs them in one job per compiler and skips the label elsewhere.
+set(rabitq_compile_failure_log "${CMAKE_CURRENT_BINARY_DIR}/compile_failures.log")
+function(rabitq_add_compile_failure test target source expected)
+    add_library(${target} OBJECT EXCLUDE_FROM_ALL ${source})
+    # These units fail to compile by design; keep them out of compile_commands.json,
+    # which clang-tidy and editors read. A compiler cache cannot store failures and only
+    # slows them down.
+    set_target_properties(${target} PROPERTIES
+        EXPORT_COMPILE_COMMANDS OFF CXX_COMPILER_LAUNCHER "")
+    set_property(GLOBAL APPEND PROPERTY rabitq_compile_failure_targets ${target})
+    add_test(NAME ${test} COMMAND "${CMAKE_COMMAND}"
+        "-DLOG=${rabitq_compile_failure_log}" -DTARGET=${target}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/compile_failures.cmake")
+    # A successful build cannot print the message, so matching it implies the failure.
+    set_tests_properties(${test} PROPERTIES
+        PASS_REGULAR_EXPRESSION "${expected}"
+        FIXTURES_REQUIRED rabitq_compile_failures
+        LABELS compile-failure)
+endfunction()
+
 # The utils, rabitq_impl, encoder, SplitSingleQuery and rotator templates compiled for fixed
 # types: the accepted types compile and link with the tests; each rejected case is
-# built on its own and must fail with its message. The builds go through CMake so that every generator supplies
-# its compiler environment.
+# built on its own and must fail with its message.
 add_library(rabitq_template_types OBJECT core_consumer/template_types.cpp)
 target_link_libraries(rabitq_template_types PRIVATE rabitqlib::core)
 target_link_libraries(rabitq_tests PRIVATE rabitq_template_types)
@@ -164,18 +186,10 @@ foreach(type_case IN LISTS rabitq_template_type_cases)
     math(EXPR message_start "${separator} + 1")
     string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
     set(case_target rabitq_template_type_${case_name})
-    add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/template_types.cpp)
-    # These units fail to compile by design; keep them out of compile_commands.json,
-    # which clang-tidy and editors read.
-    set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    rabitq_add_compile_failure(CoreTemplateTypeSets.${case_name} ${case_target}
+        core_consumer/template_types.cpp "${case_message}")
     target_link_libraries(${case_target} PRIVATE rabitqlib::core)
     target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
-    add_test(NAME CoreTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
-        --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
-    # A successful build cannot print the message, so matching it implies the failure.
-    set_tests_properties(CoreTemplateTypeSets.${case_name} PROPERTIES
-        PASS_REGULAR_EXPRESSION "${case_message}"
-        RESOURCE_LOCK rabitq_build_tree)
 endforeach()
 # An unsupported type of the compact one-bit encoders is reported once, for the function
 # the caller named, not again for one_bit_compact_code_to_bytes.
@@ -208,15 +222,10 @@ if(RABITQ_BUILD_FASTSCAN)
         math(EXPR message_start "${separator} + 1")
         string(SUBSTRING "${type_case}" ${message_start} -1 case_message)
         set(case_target rabitq_fastscan_template_type_${case_name})
-        add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/fastscan_template_types.cpp)
-        set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+        rabitq_add_compile_failure(FastScanTemplateTypeSets.${case_name} ${case_target}
+            core_consumer/fastscan_template_types.cpp "${case_message}")
         target_link_libraries(${case_target} PRIVATE rabitqlib::fastscan)
         target_compile_definitions(${case_target} PRIVATE RABITQ_TYPE_CASE_${case_name})
-        add_test(NAME FastScanTemplateTypeSets.${case_name} COMMAND "${CMAKE_COMMAND}"
-            --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
-        set_tests_properties(FastScanTemplateTypeSets.${case_name} PROPERTIES
-            PASS_REGULAR_EXPRESSION "${case_message}"
-            RESOURCE_LOCK rabitq_build_tree)
     endforeach()
 endif()
 
@@ -240,16 +249,25 @@ foreach(subclass_case IN LISTS rabitq_rotator_subclass_cases)
     math(EXPR message_start "${separator} + 1")
     string(SUBSTRING "${subclass_case}" ${message_start} -1 case_message)
     set(case_target rabitq_rotator_subclass_${case_name})
-    add_library(${case_target} OBJECT EXCLUDE_FROM_ALL core_consumer/rotator_subclass.cpp)
-    set_target_properties(${case_target} PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+    rabitq_add_compile_failure(CoreRotatorSubclass.${case_name} ${case_target}
+        core_consumer/rotator_subclass.cpp "${case_message}")
     target_link_libraries(${case_target} PRIVATE rabitqlib::core)
     target_compile_definitions(${case_target} PRIVATE RABITQ_ROTATOR_CASE_${case_name})
-    add_test(NAME CoreRotatorSubclass.${case_name} COMMAND "${CMAKE_COMMAND}"
-        --build "${CMAKE_BINARY_DIR}" --target ${case_target} --config $<CONFIG>)
-    set_tests_properties(CoreRotatorSubclass.${case_name} PROPERTIES
-        PASS_REGULAR_EXPRESSION "${case_message}"
-        RESOURCE_LOCK rabitq_build_tree)
 endforeach()
+
+get_property(rabitq_compile_failure_targets GLOBAL PROPERTY rabitq_compile_failure_targets)
+add_custom_target(rabitq_compile_failures)
+add_dependencies(rabitq_compile_failures ${rabitq_compile_failure_targets})
+# The build goes through CMake so that every generator supplies its compiler environment.
+add_test(NAME CompileFailureBuild COMMAND "${CMAKE_COMMAND}"
+    "-DLOG=${rabitq_compile_failure_log}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+    -DCONFIG=$<CONFIG> "-DGENERATOR=${CMAKE_GENERATOR}" -DJOBS=4
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/core_consumer/compile_failures.cmake")
+set_tests_properties(CompileFailureBuild PROPERTIES
+    FIXTURES_SETUP rabitq_compile_failures
+    PROCESSORS 4
+    TIMEOUT 600
+    LABELS compile-failure)
 
 add_test(NAME CoreOpenMPFlagCheck COMMAND "${CMAKE_COMMAND}"
     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/openmp-flag-check"

@@ -127,6 +127,13 @@ jobs retain their full C++ suites. The sanitizer job uses Debug with
 frame pointers, leak checking, and both ASan/UBSan. Minimal debug information
 reduces compilation work while omitting full variable/type information.
 
+The full suites run up to four tests at a time (three on macOS) with
+`OMP_WAIT_POLICY=passive`, so idle OpenMP threads do not take CPU time from other tests.
+Tests that expect a compile error depend on the compiler only and run in one job per
+compiler: `Installed CMake consumer` (GCC), `Clang 23 (OpenMP ON)`,
+`Windows x86-64 (VS 2026)` and `Native Apple Silicon C++`. The other jobs skip them with
+`ctest -LE compile-failure`.
+
 The portable Linux job also reuses its test binary under pinned
 [Intel SDE](https://www.intel.com/content/www/us/en/download/684897/intel-software-development-emulator.html)
 CPU models: Haswell (`-hsw`, AVX2 only) and Ice Lake (`-icl`, AVX-512 including
@@ -271,7 +278,7 @@ include core; `-DRABITQ_COMPONENT=fastscan` skips them.
 
 On macOS, also pass `-DOpenMP_ROOT=<OpenMP-prefix>`. On Windows, set
 `CMAKE_GENERATOR=Visual Studio 18 2026` and `CMAKE_GENERATOR_PLATFORM=x64` in the
-environment. The runner builds Release with two jobs and disables native tuning.
+environment. The runner builds Release with four jobs and disables native tuning.
 It compiles module headers with higher-module headers deliberately made unavailable,
 checks that retired targets and disabled component headers are absent, and compiles every
 installed first-party header independently. It checks actual compilation
@@ -313,6 +320,10 @@ and `quant::quantize_qg_batch`.
 `core_consumer/rotator_subclass.cpp` builds the same way: each
 `CoreRotatorSubclass.<case>` test derives a class from `Rotator` and constructs it, or
 derives from a library rotator, and expects the compiler to reject it.
+These tests carry the CTest label `compile-failure`. `CompileFailureBuild` compiles all
+of their targets once and each test then checks the output of its own target
+(`core_consumer/compile_failures.cmake`); selecting one of them with `ctest -R` runs the
+build too. The core/FastScan consumer script leaves them to the main test suite.
 Frozen persistence fixture tooling
 still targets its pinned historical release and is not migrated to current targets.
 
