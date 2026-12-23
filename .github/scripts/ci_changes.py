@@ -103,7 +103,10 @@ def classify(paths):
         if path == ".github/workflows/docs.yml":
             selected.update(("docs", "python_quality"))
             continue
-        if path == ".github/workflows/pr-labels.yml":
+        if path in (
+            ".github/workflows/pr-labels.yml",
+            ".github/workflows/rerun-unassigned.yml",
+        ):
             selected.add("python_quality")
             continue
         if path in (
