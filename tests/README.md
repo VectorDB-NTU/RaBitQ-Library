@@ -99,7 +99,7 @@ NEON kernels; explicit AVX backend tests are guarded or skipped.
 
 For Python source builds, pass `-Ccmake.define.OpenMP_ROOT=<libomp-prefix>` as well
 as the native-optimization setting below. Release CI uses native `macos-15` runners,
-builds CPython 3.11–3.14 ARM64 wheels (3.11 and 3.14 on pull requests into main), bundles
+builds CPython 3.11–3.14 ARM64 wheels (only 3.14 on pull requests into main), bundles
 OpenMP with delocate, then installs and
 runs the core Python suite for each wheel (excluding the separately tested FAISS
 comparison, C++ clustering examples and benchmark-protocol tests). The minimum wheel OS target is macOS 14.

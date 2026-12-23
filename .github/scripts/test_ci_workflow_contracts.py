@@ -168,15 +168,17 @@ class WorkflowContractsTest(unittest.TestCase):
 
         artifacts = set()
         verdicts = set()
-        for prefix, tag, check_name in (
-            ("linux", "manylinux_x86_64", "Linux x86-64 wheels"),
+        for prefix, tag, check_name, pr_abis in (
+            ("linux", "manylinux_x86_64", "Linux x86-64 wheels", (311, 314)),
             (
                 "linux-arm64",
                 "manylinux_aarch64",
                 "Linux ARM64 wheels (CPython 3.11–3.14)",
+                (311, 314),
             ),
-            ("windows", "win_amd64", "Windows x86-64 wheels"),
-            ("macos", "macosx_arm64", "macOS arm64 wheels (CPython 3.11–3.14)"),
+            ("windows", "win_amd64", "Windows x86-64 wheels", (311, 314)),
+            # macOS runners are scarce, so pull requests build one ABI there.
+            ("macos", "macosx_arm64", "macOS arm64 wheels (CPython 3.11–3.14)", (314,)),
         ):
             with self.subTest(platform=prefix):
                 build = job(workflow, f"{prefix}-wheel-build")
@@ -186,7 +188,7 @@ class WorkflowContractsTest(unittest.TestCase):
                     if identifier.endswith(f"-{tag}")
                 }
                 for event, abis in (
-                    ("pull_request", (311, 314)),
+                    ("pull_request", pr_abis),
                     ("push", (311, 312, 313, 314)),
                 ):
                     selected = set()
@@ -268,6 +270,39 @@ class WorkflowContractsTest(unittest.TestCase):
                                     check=False,
                                 )
                                 self.assertEqual(verdict.returncode == 0, expected)
+
+    def test_published_macos_wheels_never_use_a_cached_openmp(self):
+        workflow = load_workflow("release.yml")
+        build = job(workflow, "macos-wheel-build")
+        (restore,) = uses(build, "actions/cache/restore")
+        (save,) = uses(build, "actions/cache/save")
+        # Only pull requests restore, and pull requests cannot publish.
+        self.assertEqual(restore["if"], "github.event_name == 'pull_request'")
+        self.assertEqual(restore["with"], save["with"])
+        self.assertNotIn("restore-keys", restore["with"])
+        for name in ("release-tag", "pypi-publish", "github-release"):
+            self.assertIn(
+                "(github.event_name == 'push' || "
+                "github.event_name == 'workflow_run') &&",
+                " ".join(job(workflow, name)["if"].split()),
+            )
+        config = tomllib.loads((ROOT / "pyproject.toml").read_text())
+        prefix = config["tool"]["cibuildwheel"]["macos"]["environment"][
+            "RABITQ_OPENMP_PREFIX"
+        ]
+        self.assertEqual(prefix, f"$(pwd)/{restore['with']['path']}")
+        with tempfile.TemporaryDirectory() as directory:
+            library = Path(directory) / "lib/libomp.dylib"
+            library.parent.mkdir()
+            library.touch()
+            subprocess.run(
+                ["bash", str(ROOT / "scripts/build-macos-openmp.sh"), directory],
+                env=dict(
+                    os.environ, MACOSX_DEPLOYMENT_TARGET="14.0", PATH="/usr/bin:/bin"
+                ),
+                check=True,
+                capture_output=True,
+            )
 
     def test_installed_typing_checks_are_required(self):
         config = tomllib.loads((ROOT / "pyproject.toml").read_text())

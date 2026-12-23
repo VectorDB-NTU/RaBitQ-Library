@@ -4,6 +4,13 @@ set -euo pipefail
 
 readonly install_prefix="${1:?OpenMP install prefix is required}"
 readonly deployment_target="${MACOSX_DEPLOYMENT_TARGET:?macOS deployment target is required}"
+
+# CI restores a finished build here on pull requests.
+if [[ -f "$install_prefix/lib/libomp.dylib" ]]; then
+    echo "Using the OpenMP runtime in $install_prefix"
+    exit 0
+fi
+
 source_dir="$(mktemp -d)"
 readonly source_dir
 trap 'rm -rf "$source_dir"' EXIT

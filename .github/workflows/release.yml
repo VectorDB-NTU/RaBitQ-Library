@@ -269,7 +269,8 @@ jobs:
       (needs.changes.result != 'success' || needs.changes.outputs.wheels == 'true')
     runs-on: macos-15
     timeout-minutes: 90
-    # Share one runner and one before-all OpenMP build across the selected ABIs.
+    # Share one runner and one before-all OpenMP build across the selected ABIs. Pull
+    # requests build only the newest: the other platforms cover the oldest.
     steps:
       - uses: actions/checkout@v7
         with:
@@ -279,10 +280,24 @@ jobs:
           python-version: "3.14"
       - name: Verify native Apple Silicon runner
         run: test "$(uname -m)" = arm64
+      # Pull requests reuse the OpenMP runtime; every other event, and so every published
+      # wheel, builds it from source.
+      - name: Identify the OpenMP build
+        if: github.event_name == 'pull_request'
+        run: |
+          version="$(brew info --json=v2 libomp | jq -er '.formulae[0] | "\(.versions.stable)_\(.revision)"')"
+          echo "OPENMP_CACHE_KEY=macos-openmp-$version-${{ hashFiles('scripts/build-macos-openmp.sh', 'pyproject.toml') }}" >> "$GITHUB_ENV"
+      - name: Restore the OpenMP build
+        if: github.event_name == 'pull_request'
+        id: openmp
+        uses: actions/cache/restore@v6
+        with:
+          path: build/wheel-openmp
+          key: ${{ env.OPENMP_CACHE_KEY }}
       - name: Build and test wheels with bundled OpenMP
         uses: pypa/cibuildwheel@v4.2.0
         env:
-          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp311-macosx_arm64 cp314-macosx_arm64' || 'cp311-macosx_arm64 cp312-macosx_arm64 cp313-macosx_arm64 cp314-macosx_arm64' }}
+          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp314-macosx_arm64' || 'cp311-macosx_arm64 cp312-macosx_arm64 cp313-macosx_arm64 cp314-macosx_arm64' }}
         with:
           output-dir: wheelhouse
       - name: Store wheel artifact
@@ -291,9 +306,15 @@ jobs:
           name: macos-wheels
           path: wheelhouse/*.whl
           if-no-files-found: error
+      - name: Save the OpenMP build
+        if: github.event_name == 'pull_request' && steps.openmp.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/wheel-openmp
+          key: ${{ env.OPENMP_CACHE_KEY }}
 
   macos-wheels:
-    # Preserve the protected check name; PRs test the oldest and newest ABI.
+    # Preserve the protected check name; PRs test the newest ABI.
     name: macOS arm64 wheels (CPython 3.11–3.14)
     needs: [prepare, changes, macos-wheel-build]
     if: ${{ always() }}

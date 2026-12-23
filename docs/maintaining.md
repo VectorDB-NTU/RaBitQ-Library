@@ -106,7 +106,12 @@ database in one job.
 
 Windows wheels build one CPython ABI per runner, because one job for all ABIs
 would be the longest check in a pull request; the other platforms build their ABIs
-sequentially in one job. Every platform has a summary check.
+sequentially in one job. Every platform has a summary check. Pull requests build the
+oldest and newest supported ABIs, except on macOS, where they build only the newest.
+
+Pull requests also cache the OpenMP runtime that macOS wheels bundle, keyed by the
+Homebrew formula version, the build script and `pyproject.toml`. Releases, manual runs
+and tag pushes never restore it: they build the runtime from source.
 
 Changes to Python tests or examples build no wheels, so they need no macOS runner. The
 source-install jobs run the same Python suite as the wheel jobs, on Linux and Windows
@@ -168,7 +173,7 @@ commit-specific groups, and release serialization is unchanged.
 `Consumer ISA probe` covers the per-compiler jobs `Consumer ISA probe (gcc)` and
 `Consumer ISA probe (clang)`. `Python validation`
 covers the Linux Python 3.11 source-install job; the release wheel jobs build and fully
-test both the oldest and newest ABIs on pull requests. Windows Python and wheel
+test the oldest and newest ABIs on pull requests, macOS only the newest. Windows Python and wheel
 checks retain their separate gates. They run even when a dependency fails or is
 skipped. A successful matrix passes. A skipped matrix passes only when change
 detection succeeded and explicitly selected no checks for that matrix
