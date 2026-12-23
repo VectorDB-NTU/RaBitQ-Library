@@ -637,54 +637,74 @@ class WorkflowContractsTest(unittest.TestCase):
                     group(template, 0, "b", filename),
                 )
 
-    def test_windows_consumers_cover_each_component_and_openmp_mode(self):
-        consumers = job(load_workflow("test.yaml"), "core-consumer")
-        variants = [
-            (entry["openmp"], entry["component"])
-            for entry in consumers["strategy"]["matrix"]["include"]
-            if entry["os"] == "windows-2025-vs2026"
-        ]
-        self.assertCountEqual(
-            variants,
-            [
-                (mode, component)
-                for mode in ("ON", "OFF")
-                for component in ("core", "fastscan")
-            ],
-        )
-        windows = step(consumers, "Test external core-only integrations (Windows)")
-        self.assertIn("-DRABITQ_COMPONENT=${{ matrix.component }}", windows["run"])
-        self.assertIn(
-            "-DRABITQ_RUN_REFERENCE_TESTS=${{ matrix.openmp == 'OFF' && "
-            "matrix.component != 'core' && 'ON' || 'OFF' }}",
-            windows["run"],
-        )
-
-    def test_source_integrations_keep_one_gcc_and_one_msvc_owner(self):
+    def test_consumers_cover_each_platform_component_and_openmp_mode(self):
         workflow = load_workflow("test.yaml")
         consumers = job(workflow, "core-consumer")
-        selection = (
-            "-DRABITQ_INTEGRATIONS=${{ (matrix.os == 'ubuntu-latest' || "
-            "matrix.integrations == 'ALL') && 'ALL' || 'PACKAGE' }}"
-        )
-        for platform in ("Linux", "Windows"):
-            with self.subTest(platform=platform):
-                entry = step(
-                    consumers, f"Test external core-only integrations ({platform})"
-                )
-                self.assertIn(selection, entry["run"])
-        matrix = consumers["strategy"]["matrix"]
-        owners = [
-            entry for entry in matrix["include"] if entry.get("integrations") == "ALL"
-        ]
+        legs = consumers["strategy"]["matrix"]["include"]
+        self.assertEqual(set(consumers["strategy"]["matrix"]), {"include"})
+        # One GCC and one MSVC partition own the source integrations.
         self.assertEqual(
-            [(e["os"], e["openmp"], e["component"]) for e in owners],
-            [("windows-2025-vs2026", "ON", "core")],
+            [(leg["os"], leg.get("openmp"), leg["integrations"]) for leg in legs],
+            [
+                ("ubuntu-latest", None, "ALL"),
+                ("ubuntu-24.04-arm", None, "PACKAGE"),
+                ("windows-2025-vs2026", "ON", "ALL"),
+                ("windows-2025-vs2026", "OFF", "PACKAGE"),
+            ],
         )
-        self.assertIn("ubuntu-latest", matrix["os"])
-        self.assertEqual(matrix["openmp"], ["ON", "OFF"])
+
+        def options(name, platform):
+            entry = step(consumers, f"Test external core-only integrations ({name})")
+            # A failed step must not hide the result of the next one.
+            self.assertEqual(
+                entry["if"], f"${{{{ !cancelled() && runner.os == '{platform}' }}}}"
+            )
+            self.assertIn("-P tests/core_consumer/run.cmake", entry["run"])
+            return dict(re.findall(r"-D(\w+)=(\$\{\{.*?\}\}|\S+)", entry["run"]))
+
+        for openmp, reference in (("ON", "OFF"), ("OFF", "ON")):
+            with self.subTest(platform="Linux", openmp=openmp):
+                linux = options(f"Linux, OpenMP {openmp}", "Linux")
+                self.assertNotIn("RABITQ_COMPONENT", linux)
+                self.assertEqual(linux["RABITQ_USE_OPENMP"], openmp)
+                self.assertEqual(linux["RABITQ_RUN_REFERENCE_TESTS"], reference)
+                self.assertEqual(
+                    linux["RABITQ_INTEGRATIONS"], "${{ matrix.integrations }}"
+                )
+        for component, reference, integrations in (
+            ("core", "OFF", "${{ matrix.integrations }}"),
+            (
+                "fastscan",
+                "${{ matrix.openmp == 'OFF' && 'ON' || 'OFF' }}",
+                "PACKAGE",
+            ),
+        ):
+            with self.subTest(platform="Windows", component=component):
+                windows = options(f"Windows, {component}", "Windows")
+                self.assertEqual(windows["RABITQ_COMPONENT"], component)
+                self.assertEqual(windows["RABITQ_USE_OPENMP"], "${{ matrix.openmp }}")
+                self.assertEqual(windows["RABITQ_RUN_REFERENCE_TESTS"], reference)
+                self.assertEqual(windows["RABITQ_INTEGRATIONS"], integrations)
         clang = step(job(workflow, "clang"), "Test core and FastScan integrations")
         self.assertIn("-DRABITQ_INTEGRATIONS=PACKAGE", clang["run"])
+
+    def test_windows_source_install_runs_unless_wheel_jobs_do(self):
+        source = " ".join(
+            job(load_workflow("python.yml"), "python-windows")["if"].split()
+        )
+        self.assertEqual(
+            source,
+            "!cancelled() && (needs.changes.result != 'success' || "
+            "(needs.changes.outputs.python_build == 'true' && "
+            "(github.event_name != 'pull_request' || "
+            "needs.changes.outputs.wheels != 'true')))",
+        )
+        # A pull request that skips it must start the wheel workflow.
+        triggers = {
+            filename: load_workflow(filename)["on"]["pull_request"]
+            for filename in ("python.yml", "release.yml")
+        }
+        self.assertEqual(triggers["python.yml"], triggers["release.yml"])
 
     def test_one_macos_job_owns_every_cpp_check(self):
         workflow = load_workflow("test.yaml")

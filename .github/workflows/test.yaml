@@ -514,50 +514,56 @@ jobs:
         if: ${{ !cancelled() }}
 
   core-consumer:
-    name: Core and FastScan consumers (${{ matrix.os }}, OpenMP ${{ matrix.openmp }}${{ matrix.component && format(', {0}', matrix.component) || '' }})
+    name: Core and FastScan consumers (${{ matrix.os }}${{ matrix.openmp && format(', OpenMP {0}', matrix.openmp) || '' }})
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cpp_core == 'true') }}
     strategy:
       fail-fast: false
       matrix:
-        # The macOS C++ job runs the macOS consumers.
-        os: [ubuntu-latest, ubuntu-24.04-arm]
-        openmp: ["ON", "OFF"]
+        # One Linux runner checks both OpenMP modes; Windows, which is slower, uses one
+        # per mode. The macOS C++ job runs the macOS consumers.
+        # add_subdirectory and FetchContent run on GCC and on one MSVC partition;
+        # other partitions check the installed package and the reference suites.
         include:
-          # add_subdirectory and FetchContent run on GCC and on one MSVC partition;
-          # other partitions check the installed package and the reference suites.
+          - os: ubuntu-latest
+            integrations: ALL
+          - os: ubuntu-24.04-arm
+            integrations: PACKAGE
           - os: windows-2025-vs2026
             openmp: "ON"
-            component: core
             integrations: ALL
           - os: windows-2025-vs2026
             openmp: "OFF"
-            component: core
-          - os: windows-2025-vs2026
-            openmp: "ON"
-            component: fastscan
-          - os: windows-2025-vs2026
-            openmp: "OFF"
-            component: fastscan
+            integrations: PACKAGE
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # Each step reports by itself, so it also runs after an earlier one failed.
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-ccache
         if: runner.os != 'Windows'
         with:
-          key: core-consumer-openmp-${{ matrix.openmp }}
-      - name: Test external core-only integrations (Linux)
-        if: runner.os == 'Linux'
+          key: core-consumer
+      - name: Test external core-only integrations (Linux, OpenMP ON)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: >-
           cmake -DRABITQ_SOURCE_DIR="$PWD"
-          -DWORK_DIR="$RUNNER_TEMP/rabitq-core"
-          -DRABITQ_USE_OPENMP=${{ matrix.openmp }}
-          -DRABITQ_RUN_REFERENCE_TESTS=${{ matrix.openmp == 'OFF' && matrix.component != 'core' && 'ON' || 'OFF' }}
-          -DRABITQ_INTEGRATIONS=${{ (matrix.os == 'ubuntu-latest' || matrix.integrations == 'ALL') && 'ALL' || 'PACKAGE' }}
+          -DWORK_DIR="$RUNNER_TEMP/rabitq-core-ON"
+          -DRABITQ_USE_OPENMP=ON
+          -DRABITQ_RUN_REFERENCE_TESTS=OFF
+          -DRABITQ_INTEGRATIONS=${{ matrix.integrations }}
           -P tests/core_consumer/run.cmake
-      - name: Test external core-only integrations (Windows)
-        if: runner.os == 'Windows'
+      - name: Test external core-only integrations (Linux, OpenMP OFF)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: >-
+          cmake -DRABITQ_SOURCE_DIR="$PWD"
+          -DWORK_DIR="$RUNNER_TEMP/rabitq-core-OFF"
+          -DRABITQ_USE_OPENMP=OFF
+          -DRABITQ_RUN_REFERENCE_TESTS=ON
+          -DRABITQ_INTEGRATIONS=${{ matrix.integrations }}
+          -P tests/core_consumer/run.cmake
+      - name: Test external core-only integrations (Windows, core)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         env:
           CMAKE_GENERATOR: Visual Studio 18 2026
           CMAKE_GENERATOR_PLATFORM: x64
@@ -565,10 +571,24 @@ jobs:
         run: >-
           cmake "-DRABITQ_SOURCE_DIR=$PWD"
           "-DWORK_DIR=$env:RUNNER_TEMP/rabitq-core"
-          -DRABITQ_COMPONENT=${{ matrix.component }}
+          -DRABITQ_COMPONENT=core
           -DRABITQ_USE_OPENMP=${{ matrix.openmp }}
-          -DRABITQ_RUN_REFERENCE_TESTS=${{ matrix.openmp == 'OFF' && matrix.component != 'core' && 'ON' || 'OFF' }}
-          -DRABITQ_INTEGRATIONS=${{ (matrix.os == 'ubuntu-latest' || matrix.integrations == 'ALL') && 'ALL' || 'PACKAGE' }}
+          -DRABITQ_RUN_REFERENCE_TESTS=OFF
+          -DRABITQ_INTEGRATIONS=${{ matrix.integrations }}
+          -P tests/core_consumer/run.cmake
+      - name: Test external core-only integrations (Windows, fastscan)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        env:
+          CMAKE_GENERATOR: Visual Studio 18 2026
+          CMAKE_GENERATOR_PLATFORM: x64
+          CL: /MP4
+        run: >-
+          cmake "-DRABITQ_SOURCE_DIR=$PWD"
+          "-DWORK_DIR=$env:RUNNER_TEMP/rabitq-fastscan"
+          -DRABITQ_COMPONENT=fastscan
+          -DRABITQ_USE_OPENMP=${{ matrix.openmp }}
+          -DRABITQ_RUN_REFERENCE_TESTS=${{ matrix.openmp == 'OFF' && 'ON' || 'OFF' }}
+          -DRABITQ_INTEGRATIONS=PACKAGE
           -P tests/core_consumer/run.cmake
       - uses: ./.github/actions/save-ccache
         if: ${{ !cancelled() && runner.os != 'Windows' }}

@@ -43,7 +43,7 @@ endif()
 if(DEFINED OpenMP_ROOT)
     list(APPEND configure_options "-DOpenMP_ROOT=${OpenMP_ROOT}")
 endif()
-# Windows CI runs the two independent component checks on separate runners.
+# Windows CI runs the two independent component checks in separate steps.
 set(components core fastscan)
 if(DEFINED RABITQ_COMPONENT)
     if(NOT RABITQ_COMPONENT IN_LIST components)

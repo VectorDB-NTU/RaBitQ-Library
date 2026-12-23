@@ -119,7 +119,12 @@ jobs:
 
   python-windows:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.python_build == 'true') }}
+    # The Windows wheel jobs of a pull request build the same sources and run the same
+    # suite, so this job runs only where they do not: Python-only changes and pushes.
+    if: >-
+      !cancelled() && (needs.changes.result != 'success' ||
+      (needs.changes.outputs.python_build == 'true' &&
+       (github.event_name != 'pull_request' || needs.changes.outputs.wheels != 'true')))
     name: Python Windows x86-64 (VS 2026)
     runs-on: windows-2025-vs2026
     timeout-minutes: 45
