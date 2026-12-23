@@ -1,9 +1,6 @@
 name: Release wheels
 
 on:
-  push:
-    tags:
-      - "v*"
   pull_request:
     branches: ["main", "master"]
   workflow_dispatch:
@@ -18,7 +15,7 @@ on:
 concurrency:
   # Weekly and manual runs never publish; a release run of the same commit must not
   # queue behind them or be replaced by one.
-  group: release-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('{0}-{1}', github.event_name, github.sha) || github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
+  group: release-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('{0}-{1}', github.event_name, github.sha) || github.event.pull_request.number || github.event.workflow_run.head_sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -359,7 +356,7 @@ jobs:
     name: Create version tag
     needs: [prepare, linux-wheels, linux-arm64-wheels, windows-wheels, macos-wheels]
     if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_run') &&
+      github.event_name == 'workflow_run' &&
       needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -384,7 +381,7 @@ jobs:
   pypi-publish:
     name: Publish wheels to PyPI
     if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_run') &&
+      github.event_name == 'workflow_run' &&
       needs.prepare.outputs.publish == 'true'
     needs: [prepare, linux-wheels, linux-arm64-wheels, windows-wheels, macos-wheels, release-tag]
     runs-on: ubuntu-latest
@@ -411,7 +408,7 @@ jobs:
   github-release:
     name: Create GitHub release
     if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_run') &&
+      github.event_name == 'workflow_run' &&
       needs.prepare.outputs.publish == 'true'
     needs: [prepare, linux-wheels, linux-arm64-wheels, windows-wheels, macos-wheels, pypi-publish]
     runs-on: ubuntu-latest

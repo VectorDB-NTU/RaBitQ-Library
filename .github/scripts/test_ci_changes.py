@@ -496,7 +496,6 @@ class ChangeSelectionTest(unittest.TestCase):
             ("workflow_dispatch", {}, "main"),
             ("schedule", {}, "main"),
             ("workflow_run", {}, "main"),
-            ("push", {"ref": "refs/tags/v0.3.3"}, "v0.3.3"),
             ("push", {"before": "0" * 40}, "main"),
         ):
             self.assertEqual(detect(event, payload, ref), set(GROUPS))

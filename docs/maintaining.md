@@ -117,8 +117,8 @@ oldest and newest supported ABIs, except on macOS, where they build only the new
 
 Pull requests also cache the OpenMP runtime that macOS wheels bundle, keyed by the
 Homebrew formula version, the build script and `pyproject.toml`. The weekly run saves
-the copy on `main` that all pull requests share. Only pull requests restore it: releases,
-manual runs and tag pushes build the runtime from source.
+the copy on `main` that all pull requests share. Only pull requests restore it: releases
+and manual runs build the runtime from source.
 
 Changes to Python tests or examples build no wheels, so they need no macOS runner. The
 source-install jobs run the same Python suite as the wheel jobs, on Linux and Windows
@@ -127,7 +127,7 @@ required check, on pull requests that build wheels: the Windows wheel jobs then 
 the same sources and run the same suite. macOS, Linux ARM64 and Python 3.14 test such a change with the next
 pull request that selects wheels, and before a release is published.
 
-Release tags and manual wheel builds always run the full wheel build. A routing edit
+Releases and manual wheel builds always run the full wheel build. A routing edit
 chooses the checks of its own pull request, so a routing error could hide a check that
 code in the same change needs; such a mixed change therefore runs everything. A routing
 edit alone runs the automation tests, which check the path rules and that every group
@@ -268,10 +268,16 @@ environment with Trusted Publishing for PyPI. Repository tag rules apply, and th
 workflow as tag creation; it does not depend on a bot-created tag triggering
 another workflow.
 
-Manual `vX.Y.Z` tag pushes still build and publish, with a package-version
-check. Pull requests, the weekly run and **Run workflow** only build wheels. To recover a
-partial release, rerun the failed release jobs: existing tags must still point
-to the tested commit, and already uploaded PyPI files are skipped.
+This automatic path is the only way to publish, so every release is a tested commit on `main`. Pull
+requests, the weekly run and **Run workflow** only build wheels. To recover a
+partial release, rerun the failed release jobs within 30 days: existing tags must still
+point to the tested commit, and already uploaded PyPI files are skipped.
+
+Do not create `v*` tags or GitHub Releases by hand. Pushing a tag publishes nothing, and
+the tag cannot be moved or deleted. A tag on another commit, or a tag that already has a
+GitHub Release, makes the workflow skip that version, and a tag with a higher version also
+blocks every lower one. A tag on a commit from before this rule still starts that commit's old release
+workflow; do not approve its `pypi` deployment.
 
 From the repository root, using your activated project Python environment,
 validate automation changes locally with the commands below. The workflow contract

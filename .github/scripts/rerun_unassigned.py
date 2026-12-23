@@ -42,7 +42,7 @@ def skip_reason(run, repository):
         return "run is active or did not fail"
     if run["run_attempt"] > MAX_RERUNS:
         return "attempt limit reached"
-    # Release wheels started by a tag, by hand or by a tested main commit can publish.
+    # Release wheels started by a tested main commit can publish.
     if run["event"] in ("pull_request", "schedule"):
         return None
     if (

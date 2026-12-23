@@ -30,7 +30,6 @@ class ReleaseTest(unittest.TestCase):
         ci="success",
         tag_sha=SHA,
         releases=None,
-        ref="main",
         version="0.3.3",
     ):
         def fake_command(*args):
@@ -84,7 +83,7 @@ class ReleaseTest(unittest.TestCase):
                 ],
             ),
         ):
-            return prepare(event_name, event or EVENT, REPO, ref)
+            return prepare(event_name, event or EVENT, REPO)
 
     def test_new_version_after_ci(self):
         result = self.run_prepare()
@@ -129,18 +128,13 @@ class ReleaseTest(unittest.TestCase):
     def test_partial_release_can_resume(self):
         self.assertEqual(self.run_prepare(tags="v0.3.3")["publish"], "true")
 
-    def test_manual_tag_release(self):
-        self.assertEqual(
-            self.run_prepare(event_name="push", ref="v0.3.3")["publish"], "true"
-        )
-        with self.assertRaisesRegex(ValueError, "must match"):
-            self.run_prepare(event_name="push", ref="v0.3.2")
-
-    def test_pr_and_dispatch_build_without_publishing(self):
-        for event in ("pull_request", "workflow_dispatch"):
-            result = self.run_prepare(event_name=event)
-            self.assertEqual(result["build"], "true")
-            self.assertEqual(result["publish"], "false")
+    def test_only_completed_ci_can_publish(self):
+        # A push, such as a manual version tag, has not been checked by CI.
+        for event in ("push", "pull_request", "workflow_dispatch", "schedule"):
+            with self.subTest(event=event):
+                result = self.run_prepare(event_name=event)
+                self.assertEqual(result["build"], "true")
+                self.assertEqual(result["publish"], "false")
 
     def test_version_ordering(self):
         self.assertGreater(stable_version("0.3.10"), stable_version("0.3.9"))
@@ -159,7 +153,7 @@ class ReleaseTest(unittest.TestCase):
             ),
         ):
             with self.assertRaisesRegex(ValueError, "versions must match"):
-                prepare("workflow_dispatch", {}, REPO, "main")
+                prepare("workflow_dispatch", {}, REPO)
 
 
 if __name__ == "__main__":
