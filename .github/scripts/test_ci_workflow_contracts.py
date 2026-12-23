@@ -583,7 +583,7 @@ class WorkflowContractsTest(unittest.TestCase):
             "-DRABITQ_INTEGRATIONS=${{ (matrix.os == 'ubuntu-latest' || "
             "matrix.integrations == 'ALL') && 'ALL' || 'PACKAGE' }}"
         )
-        for platform in ("Linux", "macOS", "Windows"):
+        for platform in ("Linux", "Windows"):
             with self.subTest(platform=platform):
                 entry = step(
                     consumers, f"Test external core-only integrations ({platform})"
@@ -601,6 +601,45 @@ class WorkflowContractsTest(unittest.TestCase):
         self.assertEqual(matrix["openmp"], ["ON", "OFF"])
         clang = step(job(workflow, "clang"), "Test core and FastScan integrations")
         self.assertIn("-DRABITQ_INTEGRATIONS=PACKAGE", clang["run"])
+
+    def test_one_macos_job_owns_every_cpp_check(self):
+        workflow = load_workflow("test.yaml")
+        self.assertEqual(
+            [
+                name
+                for name, data in workflow["jobs"].items()
+                if "macos" in json.dumps([data.get("runs-on"), data.get("strategy")])
+            ],
+            ["macos-arm64"],
+        )
+        macos = job(workflow, "macos-arm64")
+        self.assertEqual(macos["name"], "Native Apple Silicon C++")
+        # The consumers follow the core/FastScan selection and report on their own.
+        for openmp, reference in (("ON", "OFF"), ("OFF", "ON")):
+            with self.subTest(openmp=openmp):
+                entry = step(
+                    macos, f"Test core and FastScan consumers (OpenMP {openmp})"
+                )
+                self.assertEqual(
+                    entry["if"],
+                    "${{ !cancelled() && (needs.changes.result != 'success' || "
+                    "needs.changes.outputs.cpp_core == 'true') }}",
+                )
+                for option in (
+                    f'-DWORK_DIR="$RUNNER_TEMP/rabitq-core-{openmp}"',
+                    f"-DRABITQ_USE_OPENMP={openmp}",
+                    f"-DRABITQ_RUN_REFERENCE_TESTS={reference}",
+                    "-DRABITQ_INTEGRATIONS=PACKAGE",
+                    "-P tests/core_consumer/run.cmake",
+                ):
+                    self.assertIn(option, entry["run"])
+        # The job runs on `cpp`, so no path may select the consumers without it.
+        tracked = subprocess.check_output(
+            ["git", "-C", str(ROOT), "ls-files"], text=True
+        ).splitlines()
+        for path in tracked:
+            selected = classify([path])
+            self.assertTrue("cpp_core" not in selected or "cpp" in selected, path)
 
     def test_compiling_unix_jobs_restore_a_compiler_cache(self):
         workflow = load_workflow("test.yaml")

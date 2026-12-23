@@ -511,7 +511,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15]
+        # The macOS C++ job runs the macOS consumers.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
         openmp: ["ON", "OFF"]
         include:
           # add_subdirectory and FetchContent run on GCC and on one MSVC partition;
@@ -537,9 +538,6 @@ jobs:
         if: runner.os != 'Windows'
         with:
           key: core-consumer-openmp-${{ matrix.openmp }}
-      - name: Install optional Apple OpenMP
-        if: runner.os == 'macOS' && matrix.openmp == 'ON'
-        run: brew install libomp
       - name: Test external core-only integrations (Linux)
         if: runner.os == 'Linux'
         run: >-
@@ -548,16 +546,6 @@ jobs:
           -DRABITQ_USE_OPENMP=${{ matrix.openmp }}
           -DRABITQ_RUN_REFERENCE_TESTS=${{ matrix.openmp == 'OFF' && matrix.component != 'core' && 'ON' || 'OFF' }}
           -DRABITQ_INTEGRATIONS=${{ (matrix.os == 'ubuntu-latest' || matrix.integrations == 'ALL') && 'ALL' || 'PACKAGE' }}
-          -P tests/core_consumer/run.cmake
-      - name: Test external core-only integrations (macOS)
-        if: runner.os == 'macOS'
-        run: >-
-          cmake -DRABITQ_SOURCE_DIR="$PWD"
-          -DWORK_DIR="$RUNNER_TEMP/rabitq-core"
-          -DRABITQ_USE_OPENMP=${{ matrix.openmp }}
-          -DRABITQ_RUN_REFERENCE_TESTS=${{ matrix.openmp == 'OFF' && matrix.component != 'core' && 'ON' || 'OFF' }}
-          -DRABITQ_INTEGRATIONS=${{ (matrix.os == 'ubuntu-latest' || matrix.integrations == 'ALL') && 'ALL' || 'PACKAGE' }}
-          -DOpenMP_ROOT="$(brew --prefix)/opt/libomp"
           -P tests/core_consumer/run.cmake
       - name: Test external core-only integrations (Windows)
         if: runner.os == 'Windows'
@@ -635,6 +623,8 @@ jobs:
     name: Native Apple Silicon C++
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cpp == 'true') }}
+    # One job for all macOS C++ checks: macOS runners are scarce, and a job that gets
+    # none blocks the pull request. The consumer steps run even if an earlier one failed.
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -666,5 +656,25 @@ jobs:
             -DOpenMP_ROOT="$(brew --prefix libomp)"
           cmake --build build-consumer --parallel 3
           ctest --test-dir build-consumer --output-on-failure --no-tests=error
+      - name: Test core and FastScan consumers (OpenMP OFF)
+        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cpp_core == 'true') }}
+        run: >-
+          cmake -DRABITQ_SOURCE_DIR="$PWD"
+          -DWORK_DIR="$RUNNER_TEMP/rabitq-core-OFF"
+          -DRABITQ_USE_OPENMP=OFF
+          -DRABITQ_RUN_REFERENCE_TESTS=ON
+          -DRABITQ_INTEGRATIONS=PACKAGE
+          -DOpenMP_ROOT="$(brew --prefix libomp)"
+          -P tests/core_consumer/run.cmake
+      - name: Test core and FastScan consumers (OpenMP ON)
+        if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.cpp_core == 'true') }}
+        run: >-
+          cmake -DRABITQ_SOURCE_DIR="$PWD"
+          -DWORK_DIR="$RUNNER_TEMP/rabitq-core-ON"
+          -DRABITQ_USE_OPENMP=ON
+          -DRABITQ_RUN_REFERENCE_TESTS=OFF
+          -DRABITQ_INTEGRATIONS=PACKAGE
+          -DOpenMP_ROOT="$(brew --prefix libomp)"
+          -P tests/core_consumer/run.cmake
       - uses: ./.github/actions/save-ccache
         if: ${{ !cancelled() }}

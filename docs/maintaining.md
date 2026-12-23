@@ -84,6 +84,11 @@ consumer matrix. Paths that only affect ANN indexes or clustering, such as
 `src/index/`, index/clustering headers and tests, the installed index consumer and
 the index examples, select the other C++ checks but not that matrix.
 
+`Native Apple Silicon C++` is the only macOS job of the `Test` workflow, because macOS
+runners are scarce. It also runs the macOS core/FastScan consumers for both OpenMP modes,
+in steps that follow `cpp_core`, so `Core and FastScan validation` covers the Linux and
+Windows consumers only.
+
 Numerical reference suites have one owner per compiler/platform and OpenMP mode.
 The full C++ jobs own OpenMP ON references; component consumer jobs retain their
 build/install/header/symbol checks without rebuilding those suites. OpenMP OFF
