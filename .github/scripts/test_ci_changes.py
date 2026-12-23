@@ -111,6 +111,7 @@ class ChangeSelectionTest(unittest.TestCase):
             ".github/CODEOWNERS": set(),
             ".github/release.yml": {"python_quality"},
             ".github/workflows/pr-labels.yml": {"python_quality"},
+            ".github/workflows/prune-ccache.yml": {"python_quality"},
             ".github/workflows/rerun-unassigned.yml": {"python_quality"},
             ".github/workflows/weekly.yml": {"python_quality"},
             "benchmarks/plot_results.py": {"python_quality"},
