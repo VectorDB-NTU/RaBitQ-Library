@@ -21,6 +21,7 @@ only the affected job groups:
 | `.github/workflows/docs.yml` | Documentation build and Python quality checks for workflow regression tests |
 | `.github/workflows/pr-labels.yml` | Python quality, including metadata-classification regression tests |
 | `.github/workflows/rerun-unassigned.yml` | Python quality, including the re-run decision tests |
+| `.github/workflows/weekly.yml` | Python quality; run the workflow by hand to test it |
 | `.github/release.yml` | Python quality, including release-category compatibility tests |
 | `.github/workflows/release.yml` | Python quality and wheels |
 | `.github/workflows/python.yml` | Python quality and Python source-install jobs |
@@ -112,8 +113,9 @@ sequentially in one job. Every platform has a summary check. Pull requests build
 oldest and newest supported ABIs, except on macOS, where they build only the newest.
 
 Pull requests also cache the OpenMP runtime that macOS wheels bundle, keyed by the
-Homebrew formula version, the build script and `pyproject.toml`. Releases, manual runs
-and tag pushes never restore it: they build the runtime from source.
+Homebrew formula version, the build script and `pyproject.toml`. The weekly run saves
+the copy on `main` that all pull requests share. Only pull requests restore it: releases,
+manual runs and tag pushes build the runtime from source.
 
 Changes to Python tests or examples build no wheels, so they need no macOS runner. The
 source-install jobs run the same Python suite as the wheel jobs, on Linux and Windows
@@ -195,6 +197,19 @@ the `main-2` repository ruleset: when a required job is added or renamed, update
 required checks to match, keeping the other contexts and their integration IDs.
 `gh api repos/VectorDB-NTU/RaBitQ-Library/rules/branches/main` lists them.
 
+## Weekly checks
+
+Two scheduled runs on `main` cover what pull requests leave out. Neither can publish:
+
+| Workflow | Time (UTC) | Checks |
+| --- | --- | --- |
+| `Release wheels` | Sunday 03:17 | Builds and tests the wheels of every supported Python version on all four platforms, on current runner images and dependencies, and saves the macOS OpenMP build that pull requests reuse |
+| `Weekly checks` | Sunday 02:17 | The full C++ suite with Clang's ASan/UBSan, and the [ThreadSanitizer](../tests/README.md#threadsanitizer) search tests |
+
+They do not gate merges or releases; GitHub notifies the person who last edited the
+schedule when one fails. Start either from the Actions page with **Run workflow** to
+repeat it. GitHub disables schedules after 60 days without repository activity.
+
 ## Jobs that never get a runner
 
 GitHub cancels a job that no hosted runner picks up within about 15 minutes; this has
@@ -204,7 +219,7 @@ hours). It acts only when every unsuccessful job was cancelled with GitHub's "no
 acquired by Runner" annotation, apart from summary jobs that repeat such a result: any
 other failure or cancellation in the same run leaves the run alone. It covers pull
 requests, whose commit must still be the head of an open pull request because a re-run
-would cancel a newer run, and `Test` on `main`. It never re-runs a `Release wheels` run
+would cancel a newer run, `Test` on `main`, and the weekly wheels. It never re-runs a `Release wheels` run
 that can publish.
 
 The workflow uses `actions: write` and runs the script of the default branch; it never
@@ -248,7 +263,7 @@ workflow as tag creation; it does not depend on a bot-created tag triggering
 another workflow.
 
 Manual `vX.Y.Z` tag pushes still build and publish, with a package-version
-check. Pull requests and **Run workflow** only build wheels. To recover a
+check. Pull requests, the weekly run and **Run workflow** only build wheels. To recover a
 partial release, rerun the failed release jobs: existing tags must still point
 to the tested commit, and already uploaded PyPI files are skipped.
 

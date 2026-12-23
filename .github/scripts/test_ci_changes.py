@@ -112,6 +112,7 @@ class ChangeSelectionTest(unittest.TestCase):
             ".github/release.yml": {"python_quality"},
             ".github/workflows/pr-labels.yml": {"python_quality"},
             ".github/workflows/rerun-unassigned.yml": {"python_quality"},
+            ".github/workflows/weekly.yml": {"python_quality"},
             "benchmarks/plot_results.py": {"python_quality"},
             "sample/run_cpp.sh": {"shell"},
             "sample/run_python.sh": {"shell"},
@@ -464,6 +465,7 @@ class ChangeSelectionTest(unittest.TestCase):
     def test_release_events_and_new_branches_run_everything(self):
         for event, payload, ref in (
             ("workflow_dispatch", {}, "main"),
+            ("schedule", {}, "main"),
             ("workflow_run", {}, "main"),
             ("push", {"ref": "refs/tags/v0.3.3"}, "v0.3.3"),
             ("push", {"before": "0" * 40}, "main"),

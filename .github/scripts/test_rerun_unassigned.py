@@ -79,7 +79,7 @@ class SelectionTest(unittest.TestCase):
 
 
 class RunFilterTest(unittest.TestCase):
-    def test_covers_pull_requests_and_main_tests_only(self):
+    def test_covers_only_runs_that_cannot_publish(self):
         def reason(**changes):
             return rerun_unassigned.skip_reason(run(**changes), REPO)
 
@@ -87,6 +87,7 @@ class RunFilterTest(unittest.TestCase):
         self.assertIsNone(reason())
         self.assertIsNone(reason(head_repository=fork))
         self.assertIsNone(reason(name="Test", event="push", head_branch="main"))
+        self.assertIsNone(reason(event="schedule", head_branch="main"))
         # A release run publishes after its wheels; people start its re-runs.
         for event in ("workflow_run", "push", "workflow_dispatch"):
             with self.subTest(event=event):

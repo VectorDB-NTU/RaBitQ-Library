@@ -7,13 +7,18 @@ on:
   pull_request:
     branches: ["main", "master"]
   workflow_dispatch:
+  # Build and test every supported Python version on every platform; never publishes.
+  schedule:
+    - cron: "17 3 * * 0"
   workflow_run:
     workflows: ["Test", "Python Wheel"]
     types: [completed]
     branches: ["main"]
 
 concurrency:
-  group: release-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
+  # Weekly and manual runs never publish; a release run of the same commit must not
+  # queue behind them or be replaced by one.
+  group: release-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('{0}-{1}', github.event_name, github.sha) || github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -280,10 +285,10 @@ jobs:
           python-version: "3.14"
       - name: Verify native Apple Silicon runner
         run: test "$(uname -m)" = arm64
-      # Pull requests reuse the OpenMP runtime; every other event, and so every published
-      # wheel, builds it from source.
+      # Pull requests reuse the OpenMP runtime, which the weekly run saves on main for all
+      # of them. Every other event, and so every published wheel, builds it from source.
       - name: Identify the OpenMP build
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'schedule'
         run: |
           version="$(brew info --json=v2 libomp | jq -er '.formulae[0] | "\(.versions.stable)_\(.revision)"')"
           echo "OPENMP_CACHE_KEY=macos-openmp-$version-${{ hashFiles('scripts/build-macos-openmp.sh', 'pyproject.toml') }}" >> "$GITHUB_ENV"
@@ -307,7 +312,7 @@ jobs:
           path: wheelhouse/*.whl
           if-no-files-found: error
       - name: Save the OpenMP build
-        if: github.event_name == 'pull_request' && steps.openmp.outputs.cache-hit != 'true'
+        if: env.OPENMP_CACHE_KEY != '' && steps.openmp.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: build/wheel-openmp
