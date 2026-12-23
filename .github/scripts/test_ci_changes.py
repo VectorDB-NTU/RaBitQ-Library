@@ -96,6 +96,8 @@ class ChangeSelectionTest(unittest.TestCase):
             ".github/ISSUE_TEMPLATE/bug_report.yml": set(),
             ".github/CODEOWNERS": set(),
             ".github/release.yml": {"python_quality"},
+            ".github/workflows/pr-labels.yml": {"python_quality"},
+            ".github/workflows/rerun-unassigned.yml": {"python_quality"},
             "benchmarks/plot_results.py": {"python_quality"},
             "sample/run_cpp.sh": {"shell"},
             "sample/run_python.sh": {"shell"},

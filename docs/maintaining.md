@@ -20,6 +20,7 @@ only the affected job groups:
 | `tests/python/test_benchmark_protocol.py` | Python lint and benchmark protocol tests; no index or wheel builds |
 | `.github/workflows/docs.yml` | Documentation build and Python quality checks for workflow regression tests |
 | `.github/workflows/pr-labels.yml` | Python quality, including metadata-classification regression tests |
+| `.github/workflows/rerun-unassigned.yml` | Python quality, including the re-run decision tests |
 | `.github/release.yml` | Python quality, including release-category compatibility tests |
 | `.github/workflows/release.yml` | Python quality and wheels |
 | `.github/workflows/python.yml` | Python quality and Python source-install jobs |
@@ -172,6 +173,22 @@ the `main-2` repository ruleset: when a required job is added or renamed, update
 required checks to match, keeping the other contexts and their integration IDs.
 `gh api repos/VectorDB-NTU/RaBitQ-Library/rules/branches/main` lists them.
 
+## Jobs that never get a runner
+
+GitHub cancels a job that no hosted runner picks up within about 15 minutes; this has
+only happened to macOS jobs. `Re-run unassigned jobs` starts when a `Test` or
+`Release wheels` run fails and re-runs its failed jobs, up to 8 times (about two
+hours). It acts only when every unsuccessful job was cancelled with GitHub's "not
+acquired by Runner" annotation, apart from summary jobs that repeat such a result: any
+other failure or cancellation in the same run leaves the run alone. It covers pull
+requests, whose commit must still be the head of an open pull request because a re-run
+would cancel a newer run, and `Test` on `main`. It never re-runs a `Release wheels` run
+that can publish.
+
+The workflow uses `actions: write` and runs the script of the default branch; it never
+checks out the tested commit. `.github/scripts/rerun_unassigned.py` holds the decision.
+A change to it takes effect after merging into `main`.
+
 ## Publishing a release
 
 Before merging a version bump, run the
@@ -194,8 +211,9 @@ and tests the release wheels, pushes `vX.Y.Z` at that tested commit, publishes
 to PyPI, and creates a GitHub Release with generated notes and wheel assets.
 Runs triggered while either workflow is still running or has failed end without
 building; that is expected. If a job fails on the version-bump commit for a reason
-unrelated to the change, such as a runner that never started, rerun the failed jobs:
-their success triggers `Release wheels` again. A later successful commit can also
+unrelated to the change, rerun the failed jobs: their success triggers `Release wheels`
+again. `Test` jobs that never got a runner are [re-run automatically](#jobs-that-never-get-a-runner);
+the jobs of `Release wheels` itself are not. A later successful commit can also
 release an untagged version. Ordinary commits with an already released version do not
 publish again. Keep published tags unchanged; each release gets a new tag.
 

@@ -1,0 +1,37 @@
+name: Re-run unassigned jobs
+
+# GitHub cancels a job after 15 minutes when no hosted runner picks it up. Re-run such
+# jobs; .github/scripts/rerun_unassigned.py decides, and never repeats a real failure.
+on:
+  workflow_run:
+    workflows: ["Test", "Release wheels"]
+    types: [completed]
+
+concurrency:
+  group: rerun-unassigned-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  rerun:
+    name: Re-run unassigned jobs
+    # A run superseded by a newer push concludes as cancelled instead.
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # workflow_run uses the default branch: this never checks out or executes code
+      # of the pull request.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Re-run jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/rerun_unassigned.py
