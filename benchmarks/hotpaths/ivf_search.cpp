@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "common.hpp"
-#include "ivf.hpp"
+#include "ivf/ivf.hpp"
 #include "rabitqlib/core/detail/eigen.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"

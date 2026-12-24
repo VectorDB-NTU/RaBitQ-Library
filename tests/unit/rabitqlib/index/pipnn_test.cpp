@@ -1,4 +1,4 @@
-#include "pipnn.hpp"
+#include "symqg/pipnn.hpp"
 
 #include <gtest/gtest.h>
 #include <omp.h>
@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-#include "pipnn_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
+#include "symqg/pipnn_internal.hpp"
 
 namespace rabitqlib::symqg::detail {
 namespace {

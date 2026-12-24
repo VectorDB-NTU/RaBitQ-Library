@@ -13,10 +13,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "hnsw.hpp"
-#include "ivf.hpp"
-#include "qg.hpp"
-#include "qg_builder.hpp"
+#include "hnsw/hnsw.hpp"
+#include "ivf/ivf.hpp"
 #include "rabitqlib/clustering/qgemeans.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
@@ -24,6 +22,8 @@
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "symqg/symqg.hpp"
+#include "symqg/symqg_builder.hpp"
 
 namespace {
 std::atomic<bool> fail_parallel{false};

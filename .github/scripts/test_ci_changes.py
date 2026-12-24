@@ -195,12 +195,12 @@ class ChangeSelectionTest(unittest.TestCase):
 
     def test_index_only_cpp_changes_skip_core_consumers(self):
         for path in (
-            "src/index/ivf.cpp",
+            "src/index/ivf/ivf.cpp",
             "src/clustering/kmeans.cpp",
             "include/rabitqlib/index/hnsw/hnsw.hpp",
             "include/rabitqlib/clustering/qgkmeans.hpp",
             "include/rabitqlib/third/hnswlib/hnswalg.h",
-            "tests/unit/rabitqlib/index/qg_test.cpp",
+            "tests/unit/rabitqlib/index/symqg_test.cpp",
             "tests/unit/rabitqlib/clustering/qgkmeans_test.cpp",
             "tests/failures/construction_failure_test.cpp",
             "tests/failures/hnsw_add_allocation_test.cpp",
@@ -230,7 +230,9 @@ class ChangeSelectionTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertLessEqual({"cpp", "cpp_core"}, classify([path]))
-        self.assertIn("cpp_core", classify(["src/index/ivf.cpp", "src/core/api.cpp"]))
+        self.assertIn(
+            "cpp_core", classify(["src/index/ivf/ivf.cpp", "src/core/api.cpp"])
+        )
 
     def test_language_specific_changes(self):
         cases = {

@@ -29,7 +29,7 @@
 
 #include "../src/core/fast_scale_table.hpp"
 #include "../src/core/rotator_traits.hpp"
-#include "../src/index/parallel_for.hpp"
+#include "../src/index/common/parallel_for.hpp"
 #include "bindings_common.hpp"
 #include "rabitqlib/core/api.hpp"
 #include "rabitqlib/core/encoder.hpp"

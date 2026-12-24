@@ -19,11 +19,11 @@
 #include <utility>
 #include <vector>
 
-#include "qg.hpp"
-#include "qg_builder.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "symqg/symqg.hpp"
+#include "symqg/symqg_builder.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib {

@@ -12,11 +12,11 @@
 #include <utility>
 #include <vector>
 
-#include "../index/parallel_exception.hpp"
-#include "../index/qg.hpp"
-#include "../index/qg_builder.hpp"
-#include "../index/search_scratch.hpp"
-#include "../index/visited_set.hpp"
+#include "../index/common/parallel_exception.hpp"
+#include "../index/common/visited_set.hpp"
+#include "../index/symqg/search_scratch.hpp"
+#include "../index/symqg/symqg.hpp"
+#include "../index/symqg/symqg_builder.hpp"
 #include "qg_assigner_internal.hpp"
 #include "rabitqlib/clustering/detail/centroid_graph_cache.hpp"
 #include "rabitqlib/core/metric.hpp"

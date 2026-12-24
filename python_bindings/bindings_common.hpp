@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include "../src/index/search_buffer.hpp"
+#include "../src/index/common/search_buffer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/packed.hpp"

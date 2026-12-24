@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "../index/parallel_exception.hpp"
+#include "../index/common/parallel_exception.hpp"
 #include "../simd/matrix_dispatch.hpp"
 #include "kmeans_internal.hpp"
 #include "rabitqlib/core/rotator.hpp"

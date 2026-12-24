@@ -15,18 +15,18 @@
 #include <string>
 #include <vector>
 
+#include "common/search_buffer.hpp"
+#include "common/visited_set.hpp"
 #include "kmeans_internal.hpp"
-#include "qg.hpp"
 #include "qg_assigner_internal.hpp"
-#include "qg_builder.hpp"
 #include "qgkmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"
-#include "search_buffer.hpp"
-#include "visited_set.hpp"
+#include "symqg/symqg.hpp"
+#include "symqg/symqg_builder.hpp"
 
 namespace rabitqlib::qgkmeans {
 namespace {

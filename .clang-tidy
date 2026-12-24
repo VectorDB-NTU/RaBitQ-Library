@@ -80,7 +80,7 @@ CheckOptions:
   readability-identifier-naming.ClassConstantPrefix: k
   readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
   # Vendored namespaces renamed by macro: Eigen in matrix_kernels.hpp (for each ISA build)
-  # and rotator.cpp, hnswlib in src/index/hnswlib.hpp.
+  # and rotator.cpp, hnswlib in src/index/ivf/hnswlib.hpp.
   readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^(Eigen|hnswlib)$'
   # Named parameters must match between declarations and definitions, without the
   # default prefix/suffix leniency. Unnamed declaration parameters remain allowed.

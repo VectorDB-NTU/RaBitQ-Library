@@ -58,7 +58,7 @@ factors estimate L2 distance or inner product.
 | `docs/formats.md` | Versioned byte formats: `rabitqlib.quant` raw arrays and blobs, and index format 2, the file format every index writes |
 | `src/simd/` | Core kernels, dispatch, the private shared resolver, and the declarations of per-ISA variants (`*_backends.hpp`, `*_dispatch.hpp`) |
 | `src/fastscan/` | FastScan kernels, batch estimators, and paired backend selection; the `Lut`, `BatchQuery` and `SplitBatchQuery` members for their fixed types and `pack_lut<double>` (`lut.cpp`, `query.cpp`), `pack_codes` and `unpack_codes` (`pack_codes.cpp`), `qg_batch_estdist<double>`, the five-argument `split_batch_estdist` and the checked `qg_batch_estdist_mask` (`estimator.cpp`), the provisional `quant::provisional::pack_fastscan_blocks` behind `rabitqlib.quant` (`provisional.cpp`, declared in `include/rabitqlib/fastscan/provisional/`), the batch encoders `quantize_one_batch`, `quantize_qg_batch` and `quantize_split_batch` (`encoder.cpp`, and `encoder_parallel.cpp` for the OpenMP ones) with their private adapter (`encoder_internal.hpp`), the QG batch correction the estimators share (`qg_estimator.hpp`), and the private declarations of the kernels (`fastscan_simd.hpp`, `estimator_backends.hpp`, `lut_prepare.hpp`) |
-| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,qg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), the unsupported index classes behind the supported ones (`ivf.hpp` with `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`, `qg_builder.hpp`: construction, in-memory record layouts, search, save and load; no compatibility promise), the stored metric (`stored_metric.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache and traversal function type, and the visited sets with their pool) |
+| `src/index/` | Compiled IVF/HNSW/SymphonyQG operations and private search kernels, in `ivf/`, `hnsw/`, `symqg/`, `format/` and `common/`; the supported classes (`*_index.cpp`, shared helpers in `index_facade.hpp`), the index format 2 container (`format2.*`), each index's file reading and writing (`{ivf,hnsw,symqg}_format.cpp`, earlier layouts in `*_legacy.cpp`; the removal marker and inline storage sizes IVF's files share in `ivf_internal.hpp`), cosine normalization (`cosine.hpp`), writing to a temporary file renamed into place on save (`file_replacement.hpp`), the IVF initializers with their cluster-count thresholds (`ivf_initializer.hpp`) and HNSW sidecar checks (`hnsw_sidecar.hpp`), the search buffer (`search_buffer.hpp`) and SymphonyQG search scratch (`search_scratch.hpp`), the HNSW search dispatch declarations (`hnsw_dispatch.hpp`), the unsupported index classes behind the supported ones (`ivf.hpp` with `ivf_cluster.hpp`, `hnsw.hpp`, `symqg.hpp`, `symqg_builder.hpp`: construction, in-memory record layouts, search, save and load; no compatibility promise), the stored metric (`stored_metric.hpp`), and helpers no installed header needs (scheduling, OpenMP exception capture, candidate ordering, PiPNN, `exact_nn`, the HNSW query cache and traversal function type, and the visited sets with their pool) |
 | `src/utils/` | Generic CPU feature detection, thread-count resolution, and the compiled bodies of `utils/space.hpp`, `warmup_space.hpp` and `input_checks.hpp` |
 | `include/rabitqlib/utils/` | Shared allocation, I/O and numerical helpers; index visited sets live in `src/index/` |
 | `python_bindings/` | pybind11 extension: the module entry point with `FormatError` and the thread-count helpers, which registers the other parts (`rabitq_bindings.cpp`), the supported index classes (`ivf_bindings.cpp`, `hnsw_bindings.cpp`, `symqg_bindings.cpp`), the native k-means classes (`kmeans_bindings.cpp`), the clustering wrappers in `__init__.py`, type stubs (`__init__.pyi`, `quant.pyi`) and the provisional `rabitqlib.quant` module (`quant_bindings.cpp`, `quant.py`) |
@@ -248,7 +248,7 @@ library (`std::`, `__gnu_cxx::`, also when instantiated over library types or la
 of the global namespace do not, nor do functions from private `src/` headers or from
 namespaces only library sources create (the renamed Eigen of the matrix backends,
 `src/core/rotator.cpp`, `src/core/rabitq_impl.cpp` and `src/utils/space.cpp`, and the vendored
-hnswlib, which `src/index/hnswlib.hpp` renames), nor vendored functions that only the
+hnswlib, which `src/index/ivf/hnswlib.hpp` renames), nor vendored functions that only the
 generated header units emit.
 
 `--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It
@@ -630,7 +630,7 @@ as dispatched float kernels when changing shared formulas.
    `src/simd/` (core), `src/fastscan/` (FastScan), or `src/index/` (indexes).
 3. Register selection and unsupported-CPU behavior in `src/simd/dispatch.cpp` when dispatched
    (batch scoring uses `src/fastscan/fastscan_dispatch.cpp`, HNSW-RaBitQ search uses
-   `src/index/hnsw_dispatch.cpp`).
+   `src/index/hnsw/hnsw_dispatch.cpp`).
 4. If adding a translation unit, put it in the correct ISA source group and flags in
    `CMakeLists.txt`.
 5. Add differential tests against a scalar or simple reference, including boundary dimensions,
@@ -720,7 +720,7 @@ the one file. Earlier `RABQIDX1` v2 files store the initializer type; files with
 (`RABQIDX1` v1, `RBFQRAW1` and unversioned files) infer the historical Flat/HNSW choice at
 20,000 clusters, independently of current auto selection. Those layouts keep HNSW routing in the `<file>.hnsw` sidecar. New IVF auto
 routing uses Flat below 5,000 clusters, Flat RaBitQ below 60,000, and HNSW otherwise.
-These thresholds are kept together in `src/index/ivf_initializer.hpp`.
+These thresholds are kept together in `src/index/ivf/ivf_initializer.hpp`.
 Legacy quantized files and raw v1 files infer 64-dimension padding.
 
 #### Search defaults
@@ -738,7 +738,7 @@ The supported C++ index API is `IvfIndex`, `HnswIndex` and `SymqgIndex` in
 `include/rabitqlib/index/*_index.hpp`, with the names, defaults and behaviour of the Python
 classes, and their messages where those do not name Python values; the bindings wrap them.
 The classes they wrap, `ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and
-`QGBuilder`, are private since 0.10 (`src/index/{ivf,hnsw,qg,qg_builder}.hpp`), without
+`QGBuilder`, are private since 0.10 (`src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg,symqg/symqg_builder}.hpp`), without
 documentation or a compatibility promise; the clustering sources use the graph classes, and
 tests and the IVF search hot-path benchmark include them through `src/index`. They are also
 the only writers of matrix-rotator files, which the supported classes do not offer but
@@ -762,7 +762,7 @@ operation takes `std::optional<size_t> num_threads` and resolves no value in the
 0 or, for training, to `cp().num_threads`, never to the internal classes' default, which
 ignores `OMP_NUM_THREADS`. The constructor
 and the staged first `add` of `IvfIndex` and `HnswIndex` create the internal index from one
-`IvfConfig` or `HnswConfig` (in their `src/index/*_index.cpp`); add a new creation setting
+`IvfConfig` or `HnswConfig` (in their `src/index/*/*_index.cpp`); add a new creation setting
 there, not as another getter read.
 
 ### Filesystem paths
@@ -796,9 +796,9 @@ shared validators while loading; only a file that cannot be opened throws a plai
 
 A change to stored records or rotator bytes also belongs in the release notes for downstream
 engines ([layout invariants](#layout-invariants)). Do not silently reinterpret an old file. Every index writes index format 2
-([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format2.*`); each
-index's format 2 reader and writer are in `src/index/{ivf,hnsw,qg}_format.cpp`, and its readers
-of earlier layouts in `src/index/{ivf,hnsw,qg}_legacy.cpp`. Change the format
+([`docs/formats.md`](formats.md#index-format-2), container in `src/index/format/format2.*`); each
+index's format 2 reader and writer are in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_format.cpp`, and its readers
+of earlier layouts in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_legacy.cpp`. Change the format
 only by its [compatibility rules](formats.md#compatibility-rules): an additive change appends
 header fields, adds sections, adds feature bits, or gives a nested blob's field a value that
 its readers reject when unknown (such as a new rotator `method`), and keeps `version = 2`, because every 0.9
@@ -808,7 +808,7 @@ fixtures for the rules (`tests/unit/rabitqlib/index/format2_test.cpp`). Use fixe
 (earlier layouts store several `size_t` fields; keep their readers unchanged), validate sizes
 before allocation, check every read, and keep a compatibility fixture or an explicit rejection
 path. Changes to shared serialization helpers require auditing every format using them.
-Every `save` writes through `index_detail::save_replacing` (`src/index/file_replacement.hpp`),
+Every `save` writes through `index_detail::save_replacing` (`src/index/format/file_replacement.hpp`),
 which writes a temporary sibling and renames it into place, so a failed save leaves an existing
 regular file unchanged (a symlink or other non-regular destination is written in place); a new
 writer must use it too. The sibling's name has a fixed length (`rabitqlib-<16 hex digits>.tmp`),
@@ -1053,7 +1053,7 @@ CMake exposes `rabitqlib::core`, `rabitqlib::fastscan` (depending on core) and
 are allowed. For core alone disable `RABITQ_BUILD_INDEX` and `RABITQ_BUILD_FASTSCAN`.
 Install only enabled components and their dependencies; core-only installs exclude
 FastScan/index/clustering. No install contains the vendored hnswlib. Library sources and
-their tests include it only through `src/index/hnswlib.hpp`, which compiles it under the
+their tests include it only through `src/index/ivf/hnswlib.hpp`, which compiles it under the
 private namespace `rabitqlib_hnswlib` so that a program using upstream hnswlib cannot
 replace the library's copies at link time. Index installs carry its license as
 `share/doc/rabitqlib/hnswlib-LICENSE`, and wheels as `rabitqlib/licenses/hnswlib.txt`.
@@ -1086,8 +1086,8 @@ Core retains only per-vector encoding/packing.
 
 ANN values in `index/types.hpp`, IVF initializer choices in `index/ivf/types.hpp`.
 Since 0.10 the headers no installed header needs are private in `src/index/`: the index
-classes behind the supported ones (`ivf.hpp`, `ivf_cluster.hpp`, `hnsw.hpp`, `qg.hpp`,
-`qg_builder.hpp`) and their stored metric, the IVF initializers (`ivf_initializer.hpp`),
+classes behind the supported ones (`ivf.hpp`, `ivf_cluster.hpp`, `hnsw.hpp`, `symqg.hpp`,
+`symqg_builder.hpp`) and their stored metric, the IVF initializers (`ivf_initializer.hpp`),
 `exact_nn`, scheduling (`parallel_for.hpp`, `parallel_exception.hpp`), PiPNN, the search
 buffer and SymphonyQG search scratch, the HNSW dispatch declarations, query cache and
 traversal function type (`hnsw_search_layers.hpp`), and the visited sets with their pool.
@@ -1101,13 +1101,13 @@ index records.
 The supported index headers contain declarations and small accessors;
 they must not import encoding, scoring, rotator implementation, search scratch, Eigen
 or hnswlib. The `cp()` type comes from `clustering/parameters.hpp`, which includes only
-standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf,hnsw,qg}.cpp`,
-their file reading and writing in `src/index/{ivf,hnsw,qg}_format.cpp` and `*_legacy.cpp`
+standard headers, not from the k-means implementation. Operations compile in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}.cpp`,
+their file reading and writing in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_format.cpp` and `*_legacy.cpp`
 (IVF's removal marker and the inline storage sizes its files share live in
-`src/index/ivf_internal.hpp`), and the supported classes in
-`src/index/{ivf,hnsw,symqg}_index.cpp`, whose shared argument checks live in
-`src/index/index_facade.hpp`; HNSW's per-ISA graph traversal
-templates live in `src/index/hnsw_search_impl.hpp`. Installed-consumer tests poison
+`src/index/ivf/ivf_internal.hpp`), and the supported classes in
+`src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_index.cpp`, whose shared argument checks live in
+`src/index/common/index_facade.hpp`; HNSW's per-ISA graph traversal
+templates live in `src/index/hnsw/hnsw_search_impl.hpp`. Installed-consumer tests poison
 implementation/vendor headers to check index header independence, and fail when a private
 header or the vendored hnswlib is installed; `CoreModuleBoundary` also rejects batch
 declarations copied into core without an upward include.
@@ -1182,10 +1182,10 @@ Unreleased pad16 files whose stored dimension is not divisible by 32 are rejecte
 The library supports `METRIC_L2` and `METRIC_IP`. Some internal helpers represent inner-product
 distance as `1 - dot_product`, and estimator correction terms differ between metrics.
 `METRIC_COSINE` exists only at the ANN index boundary: an index holds its metric as an
-`index_detail::StoredMetric` (`src/index/stored_metric.hpp`), whose
+`index_detail::StoredMetric` (`src/index/common/stored_metric.hpp`), whose
 `kernel()` is `METRIC_IP` for cosine and whose `metric()` is what callers see. It converts to
 neither implicitly, so every use names `kernel()` or `metric()` where it picks one. The index normalizes
-inputs where they enter (`src/index/cosine.hpp`) and records the metric in its file. Files before
+inputs where they enter (`src/index/common/cosine.hpp`) and records the metric in its file. Files before
 format 2 store the kernel metric only; readers keep it with `StoredMetric::from_kernel`, which
 leaves an invalid value for the existing checks to reject.
 The normalization arithmetic and which centroids are normalized are part of the file format
@@ -1251,7 +1251,7 @@ current saves. This mark is unrelated to the `SearchBuffer` ID marker. Keep thes
 
 #### HNSW insertion locks
 
-Concurrent HNSW-RaBitQ insertion (`add_point` and `add_point_quant` in `src/index/hnsw.cpp`)
+Concurrent HNSW-RaBitQ insertion (`add_point` and `add_point_quant` in `src/index/hnsw/hnsw.cpp`)
 is deadlock-free only because of the following protocol; keep it when changing insertion:
 
 - Each insertion holds its own node's mutex (`link_list_locks_[new_node_id]`) for the
@@ -1272,7 +1272,7 @@ an insertion block on the mutex it already holds. Keep one mutex per capacity sl
 life of the index; creating them for each `add` call instead would cost O(capacity) per call.
 
 Insertion must not introduce shared random state. A point's level stays a pure function of
-the seed and its label (`point_level` in `src/index/hnsw.cpp`; 100 for a file without a
+the seed and its label (`point_level` in `src/index/hnsw/hnsw.cpp`; 100 for a file without a
 seed), so levels do not depend on thread scheduling, on save and load, or on an earlier
 failed attempt, and a single-threaded build stays deterministic.
 
@@ -1290,7 +1290,7 @@ LUT-preparation and HNSW search dispatchers, are declared in private headers, wh
 backend parity tests include: `src/simd/{space,rotator,pack_excode}_backends.hpp`,
 `src/simd/{matrix,quantization,warmup}_dispatch.hpp`,
 `src/fastscan/{estimator_backends,fastscan_simd,lut_prepare}.hpp` and
-`src/index/hnsw_dispatch.hpp`. Do not add per-ISA declarations to installed headers.
+`src/index/hnsw/hnsw_dispatch.hpp`. Do not add per-ISA declarations to installed headers.
 Backend tables, the shared resolver and other implementation-only declarations also stay
 in `src/`. Keep core implementations in `src/simd/*_{generic,neon,avx2,avx512}.cpp` and FastScan
 implementations in `src/fastscan/`. HNSW-RaBitQ keeps its existing
@@ -1364,11 +1364,11 @@ headers use internal linkage so independently compiled backends retain their own
 This includes public headers reached from ISA-flagged sources: keep their non-template
 helpers `static inline` rather than plain `inline`. Template code instantiated in an
 ISA-flagged source must depend on a type local to that source, as the HNSW kernels do:
-`src/index/hnsw_search_*.cpp` keep their `Kernel` types in an anonymous namespace and
+`src/index/hnsw/hnsw_search_*.cpp` keep their `Kernel` types in an anonymous namespace and
 only traverse the graph. Query preparation, centroid distances, acquiring the visited set
 and search buffer, and result formatting run in generic code
 (`HierarchicalNSW::search_knn_sorted_with`). The visited set's hash-table spill path is
-compiled once in `src/index/visited_set_hash.cpp`. Other calls inside a `Kernel` template
+compiled once in `src/index/common/visited_set_hash.cpp`. Other calls inside a `Kernel` template
 that do not depend on `Kernel`, such as search-buffer operations, stay safe only while
 the compiler inlines them. `scripts/check-isa-symbols.sh` checks Release builds; see
 [ISA symbol check](#isa-symbol-check).

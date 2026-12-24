@@ -14,8 +14,8 @@
 #include <vector>
 
 #include "format2_file.hpp"
-#include "ivf.hpp"
-#include "ivf_initializer.hpp"
+#include "ivf/ivf.hpp"
+#include "ivf/ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/types.hpp"

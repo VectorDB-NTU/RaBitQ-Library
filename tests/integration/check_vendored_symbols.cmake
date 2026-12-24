@@ -2,7 +2,7 @@
 # defining the same inline functions (upstream hnswlib, or Eigen compiled with other
 # ISA flags) cannot replace the library's copies at link time. Mangled names spell a
 # namespace as its length and name.
-#   CHECK=hnswlib: ARCHIVE has symbols under rabitqlib_hnswlib (src/index/hnswlib.hpp)
+#   CHECK=hnswlib: ARCHIVE has symbols under rabitqlib_hnswlib (src/index/ivf/hnswlib.hpp)
 #     and none under hnswlib.
 #   CHECK=eigen: no archive member in MEMBERS (comma-separated object names of sources
 #     that include Eigen under a private namespace) has a symbol under Eigen, defined or
