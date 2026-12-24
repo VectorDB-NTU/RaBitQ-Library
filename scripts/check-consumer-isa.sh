@@ -14,7 +14,7 @@
 # DIR, such as a downloaded CI artifact. Requires GCC 14, Clang 23 with OpenMP,
 # llvm-objdump-23 and llvm-cxxfilt-23 (LLVM 23 tools), CMake and GNU objdump; one
 # half needs only its own compiler besides the tools.
-# See docs/development.md#consumer-isa-probe.
+# See docs/development/consumer-isa.md#consumer-isa-probe.
 
 set -euo pipefail
 

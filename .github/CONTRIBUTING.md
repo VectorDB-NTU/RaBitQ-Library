@@ -124,17 +124,17 @@ test during development, then apply every matching row below before submitting.
 | --- | --- |
 | Repository Markdown | Check accuracy and local links; `git diff --check` |
 | Documentation site | Above, plus the strict MkDocs build shown above |
-| Python sources | [Python lint and formatting](../docs/development.md#python-formatting-and-linting), plus affected tests with `python -m pytest` |
-| First-party C++ | [C++ formatting](../docs/development.md#c-formatting), affected build/tests, and [static analysis](../docs/development.md#static-analysis); focused analysis is sufficient during iteration |
+| Python sources | [Python lint and formatting](../docs/development/checks.md#python-formatting-and-linting), plus affected tests with `python -m pytest` |
+| First-party C++ | [C++ formatting](../docs/development/checks.md#c-formatting), affected build/tests, and [static analysis](../docs/development/checks.md#static-analysis); focused analysis is sufficient during iteration |
 | Bindings or Python-visible C++ behavior | Both Python and C++ checks; reinstall before testing and verify package/extension paths as described below |
 | Examples | Run the example and its language checks |
-| Shell scripts | [ShellCheck](../docs/development.md#shell-scripts) on affected scripts |
+| Shell scripts | [ShellCheck](../docs/development/checks.md#shell-scripts) on affected scripts |
 
 For shared code or changes affecting multiple indexes, run the full relevant
 C++ or Python suite. Changes to SIMD, metrics, packing, persistence, hot paths,
 or build configuration also need the applicable
 [specialized checks](../AGENTS.md#verification-by-change-type). Consult the
-[implementation recipes](../docs/development.md#implementation-recipes) before changing
+[implementation recipes](../docs/development.md#find-the-relevant-workflow) before changing
 these contracts; preserve public APIs and stored index formats unless a breaking
 change has been agreed on.
 
@@ -150,7 +150,7 @@ category; see the [title and label mapping](../docs/maintaining.md#pull-request-
 
 **CI and merge requirements:** CI selects jobs from the changed files and may
 run broader checks than your focused local tests. Core library and binding changes
-require the full [static analysis check](../docs/development.md#static-analysis) before merging.
+require the full [static analysis check](../docs/development/checks.md#static-analysis) before merging.
 Tests and examples are intentionally excluded from CI clang-tidy; use focused
 local analysis for substantial logic changes.
 For a first contribution, the formatting check and the affected tests are
@@ -175,7 +175,7 @@ without addressing review feedback, are closed.
 | CMake cannot find OpenMP or a compiler | Check the [platform-specific prerequisites](../tests/README.md#prerequisites). On Apple Silicon, install `libomp` and pass its prefix as `OpenMP_ROOT`. Include the compiler version and CMake error when asking for help. |
 | Unsupported CPU or architecture | Use Linux or Windows x86-64 with AVX2/FMA, or Linux or macOS ARM64 with NEON. Disabling native tuning does not add an unsupported architecture. Report your CPU model in the issue or PR. |
 | Tests do not reflect your Python or C++ edits | Re-run the platform-specific install command above in the active environment, then check the import paths below. Re-run the regression test that exercises your change. |
-| Formatting or analysis reports the wrong tool version | Use the pinned versions and executable overrides in the [development reference](../docs/development.md). |
+| Formatting or analysis reports the wrong tool version | Use the pinned versions and executable overrides in the [development reference](../docs/development/checks.md). |
 
 Check which installed package and extension Python imports:
 

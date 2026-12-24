@@ -36,7 +36,7 @@ ctest --no-tests=error --test-dir build-hotpaths -R 'Hotpath|Facade' --output-on
 Set both `RABITQ_BUILD_INDEX=OFF` and `RABITQ_BUILD_FASTSCAN=OFF` for pure core.
 For the Python helper, additionally enable bindings and select your existing interpreter
 with `Python_EXECUTABLE` and its `pybind11_DIR`, as described in
-[development setup](../../docs/development.md). Multi-configuration generators need
+[development setup](../../docs/development/checks.md#static-analysis). Multi-configuration generators need
 `--config Release`, `ctest -C Release`, and the `Release/` executable subdirectory.
 
 Examples (from the repository root):

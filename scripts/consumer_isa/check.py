@@ -1,6 +1,6 @@
 """Consumer ISA probe and public-header Eigen check.
 
-Run through scripts/check-consumer-isa.sh; see docs/development.md#consumer-isa-probe.
+Run through scripts/check-consumer-isa.sh; see docs/development/consumer-isa.md#consumer-isa-probe.
 
 A consumer that compiles RaBitQ-Library headers in translation units with different
 ISA flags gets one weak (COMDAT) copy of each inline function per unit, and the linker
@@ -168,7 +168,7 @@ def toolchain_error(found, recorded, allow_mismatch):
         f"{format_versions(recorded)}, but this run uses {format_versions(found)}.\n"
         "Other compiler releases inline and vectorize differently, so the comparison "
         "would report differences that come from the toolchain alone.\n"
-        "Use the CI toolchain (docs/development.md#consumer-isa-probe), or pass "
+        "Use the CI toolchain (docs/development/consumer-isa.md#consumer-isa-probe), or pass "
         "--allow-toolchain-mismatch for a result that is only a reference; the "
         "Consumer ISA probe job in CI decides. To move to new compiler releases, "
         "follow the upgrade steps in the same section; this run still writes the "
@@ -678,7 +678,7 @@ ISA_HEADER = [
     "rewrite the toolchain line with ./scripts/check-consumer-isa.sh --update",
     "on the new CI toolchain, or apply the lists of its CI jobs with",
     "--update-from, and review the diff. See",
-    "docs/development.md#consumer-isa-probe.",
+    "docs/development/consumer-isa.md#consumer-isa-probe.",
 ]
 
 EIGEN_HEADER = [
@@ -686,7 +686,7 @@ EIGEN_HEADER = [
     "rabitqlib/third/Eigen. It must stay empty. Regenerate with",
     "  ./scripts/check-consumer-isa.sh --update",
     "or apply the list of GCC's CI job with --update-from. See",
-    "docs/development.md#consumer-isa-probe.",
+    "docs/development/consumer-isa.md#consumer-isa-probe.",
 ]
 
 
@@ -889,7 +889,7 @@ def main():
             "entries or record a new toolchain, run ./scripts/check-consumer-isa.sh "
             "--update with the CI toolchain and commit the diff; on a host without that "
             "toolchain, apply the lists the CI jobs upload with --update-from "
-            "(docs/development.md#consumer-isa-probe). The lists this run found are in "
+            "(docs/development/consumer-isa.md#consumer-isa-probe). The lists this run found are in "
             f"{work}.",
             file=sys.stderr,
         )

@@ -24,7 +24,7 @@ HNSWInitializer, which moved to src/index/ivf/ivf_initializer.hpp, in 0.10:
 consumers can no longer name them. One target the inventory did not list was added in
 0.10: one_bit_compact_codes with Parallel = true.
 Functions that no probe reaches are seen only through the automatic coverage
-described in docs/development.md#consumer-isa-probe. Add a probe for a new
+described in docs/development/consumer-isa.md#consumer-isa-probe. Add a probe for a new
 public inline function or template that the library itself does not instantiate. A small
 inline function with no vectorizable code, whose copies were checked not to diverge, may go
 without one: BatchDataMap, ConstBatchDataMap and the QG maps' data_bytes are examples.

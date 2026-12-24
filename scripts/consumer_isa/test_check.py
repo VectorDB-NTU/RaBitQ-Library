@@ -408,7 +408,7 @@ ISA_LIST = """\
 # rewrite the toolchain line with ./scripts/check-consumer-isa.sh --update
 # on the new CI toolchain, or apply the lists of its CI jobs with
 # --update-from, and review the diff. See
-# docs/development.md#consumer-isa-probe.
+# docs/development/consumer-isa.md#consumer-isa-probe.
 # toolchain: gcc 14.2.0, clang 23.1.6
 clang\trabitqlib::a()
 clang\trabitqlib::c()
@@ -420,7 +420,7 @@ EIGEN_LIST = """\
 # rabitqlib/third/Eigen. It must stay empty. Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
 # or apply the list of GCC's CI job with --update-from. See
-# docs/development.md#consumer-isa-probe.
+# docs/development/consumer-isa.md#consumer-isa-probe.
 rabitqlib/core/query.hpp
 """
 
@@ -528,7 +528,9 @@ class RunTest(unittest.TestCase):
         self.assertIn("no longer found; remove:\n  gcc\trabitqlib::b()\n", err)
         # Either way of updating is named; a full run's lists hold both compilers.
         self.assertIn("--update with the CI toolchain", err)
-        self.assertIn("upload with --update-from (docs/development.md#", err)
+        self.assertIn(
+            "upload with --update-from (docs/development/consumer-isa.md#", err
+        )
         self.assertNotIn("this compiler's entries", err)
 
     def test_one_compiler_runs_alone(self):

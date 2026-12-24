@@ -4,5 +4,5 @@
 # rewrite the toolchain line with ./scripts/check-consumer-isa.sh --update
 # on the new CI toolchain, or apply the lists of its CI jobs with
 # --update-from, and review the diff. See
-# docs/development.md#consumer-isa-probe.
+# docs/development/consumer-isa.md#consumer-isa-probe.
 # toolchain: gcc 14.2.0, clang 23.1.6
