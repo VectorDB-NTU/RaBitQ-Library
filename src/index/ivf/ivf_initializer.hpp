@@ -72,6 +72,13 @@ class Initializer {
     virtual void centroids_distances(
         const float* query, size_t nprobe, std::vector<AnnCandidate<float>>& candidates
     ) const = 0;
+    // Assign a point added without a cluster ID. The default uses one probe.
+    // Requires at least one cluster.
+    [[nodiscard]] virtual PID nearest_centroid(const float* query) const {
+        std::vector<AnnCandidate<float>> nearest;
+        centroids_distances(query, 1, nearest);
+        return nearest[0].id;
+    }
     // Write the routing data that read() restores.
     virtual void write(std::ostream& output) const = 0;
     // Read `bytes` bytes that write() wrote, from the current position of `input`.
@@ -240,7 +247,8 @@ class HNSWInitializer : public Initializer {
     // Fixed hnswlib graph parameters for centroid routing.
     static constexpr size_t kM = 16;
     static constexpr size_t kEfConstruction = 400;
-    static constexpr size_t kMinSearchEf = 768;
+    // Assignment uses a fixed search window. Queries use 2 * num_probes.
+    static constexpr size_t kAssignmentEfSearch = 768;
 
     std::unique_ptr<hnswlib::HierarchicalNSW<float>> alg_hnsw_;
     CentroidL2Space l2_space_;
@@ -312,9 +320,7 @@ class HNSWInitializer : public Initializer {
             return;
         }
         std::priority_queue<std::pair<float, hnswlib::labeltype>> result =
-            alg_hnsw_->searchKnnWithEf(
-                query, num_probes, std::max(kMinSearchEf, 2 * num_probes)
-            );
+            alg_hnsw_->searchKnnWithEf(query, num_probes, 2 * num_probes);
         if (result.size() != num_probes) {
             throw std::runtime_error("HNSW centroid graph returned too few candidates");
         }
@@ -326,6 +332,15 @@ class HNSWInitializer : public Initializer {
             candidates[i].id = result.top().second;
             result.pop();
         }
+    }
+
+    [[nodiscard]] PID nearest_centroid(const float* query) const override {
+        const std::priority_queue<std::pair<float, hnswlib::labeltype>> result =
+            alg_hnsw_->searchKnnWithEf(query, 1, kAssignmentEfSearch);
+        if (result.empty()) {
+            throw std::runtime_error("HNSW centroid graph returned too few candidates");
+        }
+        return static_cast<PID>(result.top().second);
     }
 
     // The HNSW initializer stores its graph in hnswlib's own layout, which earlier

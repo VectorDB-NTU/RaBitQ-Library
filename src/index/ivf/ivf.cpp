@@ -387,10 +387,8 @@ void IVF::add(
         index_detail::parallel_for(
             0, num_points, num_threads, [&](size_t row, size_t /*thread*/) {
                 std::vector<float> rotated(padded_dim_);
-                std::vector<AnnCandidate<float>> nearest(1);
                 rotator_->rotate(data + (row * dim_), rotated.data());
-                initializer_->centroids_distances(rotated.data(), 1, nearest);
-                assigned[row] = nearest[0].id;
+                assigned[row] = initializer_->nearest_centroid(rotated.data());
             }
         );
     }
