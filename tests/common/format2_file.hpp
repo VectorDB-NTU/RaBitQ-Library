@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "crc32.hpp"
-#include "format2.hpp"
+#include "format/format2.hpp"
 
 namespace rabitq_test {
 namespace format2 = rabitqlib::index_detail::format2;

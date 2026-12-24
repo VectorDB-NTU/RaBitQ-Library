@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-#include "hnsw.hpp"
+#include "hnsw/hnsw.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/types.hpp"
@@ -337,7 +337,7 @@ TEST(HnswAddAllocationTest, EveryAllocationFailureLeavesUsableIndex) {
     // level 1 (retaining its lower part). With seed 71, point 0 has level 0, and with
     // seed 7 level 1; in both, the first added point (label 1) is higher and the other
     // two stay at level 0. Levels are a function of the seed and the label only
-    // (point_level in src/index/hnsw.cpp), so the seeds hold on every platform; check
+    // (point_level in src/index/hnsw/hnsw.cpp), so the seeds hold on every platform; check
     // them, since a change of that function would silently lose the coverage.
     constexpr std::array<std::pair<size_t, int>, 2> kSeedLevels{{{71, 0}, {7, 1}}};
     for (const auto& [seed, level] : kSeedLevels) {

@@ -1,4 +1,4 @@
-#include "ivf.hpp"
+#include "ivf/ivf.hpp"
 
 #include <gtest/gtest.h>
 
@@ -24,10 +24,11 @@
 #include <vector>
 
 #include "blob.hpp"
+#include "common/search_buffer.hpp"
 #include "cosine.hpp"
 #include "format2_file.hpp"
-#include "ivf_initializer.hpp"
-#include "ivf_search.hpp"
+#include "ivf/ivf_initializer.hpp"
+#include "ivf/ivf_search.hpp"
 #include "kmeans_internal.hpp"
 #include "rabitqlib/clustering/qgkmeans.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
@@ -41,7 +42,6 @@
 #include "rabitqlib/index/training.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/input_checks.hpp"
-#include "search_buffer.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib {

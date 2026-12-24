@@ -10,9 +10,9 @@
 #include <random>
 #include <vector>
 
-#include "ivf.hpp"
-#include "ivf_initializer.hpp"
-#include "ivf_search.hpp"
+#include "ivf/ivf.hpp"
+#include "ivf/ivf_initializer.hpp"
+#include "ivf/ivf_search.hpp"
 #include "kmeans_internal.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"

@@ -17,8 +17,8 @@
 #include <thread>
 #include <vector>
 
-#include "ivf_initializer.hpp"
-#include "parallel_for.hpp"
+#include "common/parallel_for.hpp"
+#include "ivf/ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/space.hpp"

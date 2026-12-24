@@ -21,16 +21,16 @@
 #include <vector>
 
 #include "format2_file.hpp"
-#include "hnsw.hpp"
-#include "ivf.hpp"
-#include "ivf_initializer.hpp"
-#include "qg.hpp"
+#include "hnsw/hnsw.hpp"
+#include "ivf/ivf.hpp"
+#include "ivf/ivf_initializer.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/format_error.hpp"
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
 #include "rabitqlib/index/types.hpp"
+#include "symqg/symqg.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib {

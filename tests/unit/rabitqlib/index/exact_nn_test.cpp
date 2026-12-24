@@ -1,4 +1,4 @@
-#include "exact_nn.hpp"
+#include "symqg/exact_nn.hpp"
 
 #include <gtest/gtest.h>
 

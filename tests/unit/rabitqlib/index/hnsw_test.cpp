@@ -1,4 +1,4 @@
-#include "hnsw.hpp"
+#include "hnsw/hnsw.hpp"
 
 #include <gtest/gtest.h>
 
@@ -25,10 +25,12 @@
 #include <vector>
 
 #include "blob.hpp"
+#include "common/search_buffer.hpp"
+#include "common/stored_metric.hpp"
 #include "cosine.hpp"
 #include "format2_file.hpp"
-#include "hnsw_dispatch.hpp"
-#include "hnsw_quant.hpp"
+#include "hnsw/hnsw_dispatch.hpp"
+#include "hnsw/hnsw_quant.hpp"
 #include "rabitqlib/clustering/rabitqkmeans.hpp"
 #include "rabitqlib/core/encoder.hpp"
 #include "rabitqlib/core/metric.hpp"
@@ -41,8 +43,6 @@
 #include "rabitqlib/utils/input_checks.hpp"
 #include "rabitqlib/utils/space.hpp"
 #include "rabitqlib/utils/tools.hpp"
-#include "search_buffer.hpp"
-#include "stored_metric.hpp"
 #include "temp_file.hpp"
 
 namespace rabitqlib::hnsw {

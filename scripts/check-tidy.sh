@@ -68,19 +68,9 @@ for include_dir in "${system_include_dirs[@]}"; do
     fi
 done
 
-mapfile -t first_party_headers < <(
-    git -C "$repo_root" ls-files --cached --others --exclude-standard -- '*.h' '*.hpp' \
-        ':(exclude)include/rabitqlib/third/**'
-)
-
-header_filter="$repo_root/("
-separator=""
-for header in "${first_party_headers[@]}"; do
-    escaped_header="${header//./\\.}"
-    header_filter+="$separator$escaped_header"
-    separator="|"
-done
-header_filter+=")$"
+# clang-tidy matches header names as they were included, without resolving "..", so
+# src/index/hnsw/../common/cosine.hpp must match too: do not list exact paths here.
+header_filter="^$repo_root/(include|src|python_bindings|sample|tests)/.*[.](h|hpp)$"
 
 source_filter="^$repo_root/(src|python_bindings|sample|tests)/"
 
@@ -111,7 +101,8 @@ trap 'rm -f -- "$tidy_output"' EXIT
 if ! "$tidy_runner" \
     -quiet \
     -p "$build_dir" \
-    -header-filter="^$header_filter" \
+    -header-filter="$header_filter" \
+    -exclude-header-filter="/include/rabitqlib/third/" \
     "${extra_args[@]}" \
     "$source_filter" \
     >"$tidy_output" 2>&1; then

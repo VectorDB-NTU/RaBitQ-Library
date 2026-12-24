@@ -4,8 +4,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include "common/search_buffer.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "search_buffer.hpp"
 
 namespace rabitqlib::buffer {
 namespace {

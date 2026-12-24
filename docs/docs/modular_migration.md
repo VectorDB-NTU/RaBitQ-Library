@@ -156,7 +156,7 @@ Include the types you use explicitly:
 
 Explicit includes of `core/rotator.hpp` and `core/encoder.hpp` still expose their
 associated types. HNSW-RaBitQ backend
-search templates are private in `src/index/hnsw_search_impl.hpp`.
+search templates are private in `src/index/hnsw/hnsw_search_impl.hpp`.
 
 <a id="removed-hnsw-members"></a>
 

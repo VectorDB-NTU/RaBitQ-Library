@@ -20,7 +20,7 @@ whose functions moved to src/core/rabitq_impl_internal.hpp, the 2 of
 one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp,
 clustering::detail::l2norm_sqr_f64, sample_training_points, exact_assign and
 euclidean_sqr_f64, which moved to src/clustering/kmeans_internal.hpp, and
-HNSWInitializer, which moved to src/index/ivf_initializer.hpp, in 0.10:
+HNSWInitializer, which moved to src/index/ivf/ivf_initializer.hpp, in 0.10:
 consumers can no longer name them. One target the inventory did not list was added in
 0.10: one_bit_compact_codes with Parallel = true.
 Functions that no probe reaches are seen only through the automatic coverage

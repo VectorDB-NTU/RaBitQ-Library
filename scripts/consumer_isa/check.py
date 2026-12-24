@@ -98,8 +98,8 @@ EXTERNAL = {"std", "__gnu_cxx", "__cxxabiv1", ""}
 VENDORED = {"Eigen"}
 # Namespaces the installed headers define. Library sources may wrap vendored code in
 # private namespaces (src/simd/matrix_kernels.hpp, src/core/rotator.cpp,
-# src/core/rabitq_impl.cpp and src/utils/space.cpp rename Eigen, src/index/hnswlib.hpp
-# renames the uninstalled hnswlib), which no consumer can emit.
+# src/core/rabitq_impl.cpp and src/utils/space.cpp rename Eigen,
+# src/index/ivf/hnswlib.hpp renames the uninstalled hnswlib), which no consumer can emit.
 INSTALLED_NAMESPACES = {"rabitqlib"} | VENDORED
 
 

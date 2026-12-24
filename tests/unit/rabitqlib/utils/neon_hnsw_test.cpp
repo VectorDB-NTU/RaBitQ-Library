@@ -10,8 +10,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "hnsw.hpp"
-#include "hnsw_dispatch.hpp"
+#include "hnsw/hnsw.hpp"
+#include "hnsw/hnsw_dispatch.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "rabitqlib/utils/cpu_features.hpp"

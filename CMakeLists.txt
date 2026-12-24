@@ -169,15 +169,15 @@ set(RABITQ_FASTSCAN_AVX512_SOURCES
 )
 
 set(RABITQ_HNSW_AVX2_SOURCES
-    src/index/hnsw_search_avx2.cpp
+    src/index/hnsw/hnsw_search_avx2.cpp
 )
 
 set(RABITQ_HNSW_AVX512_CORE_SOURCES
-    src/index/hnsw_search_avx512_core.cpp
+    src/index/hnsw/hnsw_search_avx512_core.cpp
 )
 
 set(RABITQ_HNSW_AVX512_POPCNT_SOURCES
-    src/index/hnsw_search_avx512_popcnt.cpp
+    src/index/hnsw/hnsw_search_avx512_popcnt.cpp
 )
 
 # Select source groups from the target architecture, never the build host's ISA.
@@ -209,7 +209,7 @@ elseif(RABITQ_TARGET_PROCESSOR MATCHES "^(arm64|aarch64)$")
         src/simd/query_neon.cpp
     )
     set(RABITQ_FASTSCAN_ARCH_SOURCES src/fastscan/fastscan_neon.cpp)
-    set(RABITQ_INDEX_ARCH_SOURCES src/index/hnsw_search_neon.cpp)
+    set(RABITQ_INDEX_ARCH_SOURCES src/index/hnsw/hnsw_search_neon.cpp)
 else()
     message(FATAL_ERROR "Supported targets are x86-64 and ARM64 (single architecture)")
 endif()
@@ -300,26 +300,26 @@ if(RABITQ_BUILD_INDEX)
         src/clustering/qgemeans.cpp
         src/clustering/qgkmeans.cpp
         src/clustering/rabitqkmeans.cpp
-        src/index/format2.cpp
-        src/index/hnsw.cpp
-        src/index/hnsw_format.cpp
-        src/index/hnsw_index.cpp
-        src/index/hnsw_legacy.cpp
-        src/index/ivf.cpp
-        src/index/ivf_format.cpp
-        src/index/ivf_index.cpp
-        src/index/ivf_initializer.cpp
-        src/index/ivf_legacy.cpp
-        src/index/ivf_search.cpp
-        src/index/qg.cpp
-        src/index/qg_builder.cpp
-        src/index/qg_format.cpp
-        src/index/qg_legacy.cpp
-        src/index/symqg_index.cpp
-        src/index/pipnn.cpp
-        src/index/hnsw_dispatch.cpp
-        src/index/hnsw_search_generic.cpp
-        src/index/visited_set_hash.cpp
+        src/index/format/format2.cpp
+        src/index/hnsw/hnsw.cpp
+        src/index/hnsw/hnsw_format.cpp
+        src/index/hnsw/hnsw_index.cpp
+        src/index/hnsw/hnsw_legacy.cpp
+        src/index/ivf/ivf.cpp
+        src/index/ivf/ivf_format.cpp
+        src/index/ivf/ivf_index.cpp
+        src/index/ivf/ivf_initializer.cpp
+        src/index/ivf/ivf_legacy.cpp
+        src/index/ivf/ivf_search.cpp
+        src/index/symqg/symqg.cpp
+        src/index/symqg/symqg_builder.cpp
+        src/index/symqg/symqg_format.cpp
+        src/index/symqg/symqg_legacy.cpp
+        src/index/symqg/symqg_index.cpp
+        src/index/symqg/pipnn.cpp
+        src/index/hnsw/hnsw_dispatch.cpp
+        src/index/hnsw/hnsw_search_generic.cpp
+        src/index/common/visited_set_hash.cpp
         ${RABITQ_INDEX_ARCH_SOURCES}
     )
     add_library(rabitqlib::index ALIAS rabitq_index)

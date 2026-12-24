@@ -1,4 +1,4 @@
-#include "format2.hpp"
+#include "format/format2.hpp"
 
 #include <gtest/gtest.h>
 

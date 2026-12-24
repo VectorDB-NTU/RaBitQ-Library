@@ -13,15 +13,15 @@
 #include <utility>
 #include <vector>
 
-#include "hnsw.hpp"
-#include "qg.hpp"
-#include "qg_builder.hpp"
+#include "common/search_buffer.hpp"
+#include "common/visited_set.hpp"
+#include "hnsw/hnsw.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/types.hpp"
 #include "rabitqlib/fastscan/query.hpp"
 #include "rabitqlib/index/types.hpp"
-#include "search_buffer.hpp"
-#include "visited_set.hpp"
+#include "symqg/symqg.hpp"
+#include "symqg/symqg_builder.hpp"
 
 namespace rabitqlib {
 namespace {

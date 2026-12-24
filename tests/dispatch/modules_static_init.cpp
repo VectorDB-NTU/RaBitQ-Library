@@ -5,7 +5,7 @@
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
 #if defined(RABITQ_TEST_INDEX)
-#include "hnsw.hpp"
+#include "hnsw/hnsw.hpp"
 #endif
 
 namespace {
