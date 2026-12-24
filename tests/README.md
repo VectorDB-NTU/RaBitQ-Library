@@ -394,7 +394,7 @@ points and platform-specific checks.
 `CoreStaticInitialization` calls the stable core API from a namespace-scope
 initializer before `main()`. It also runs in the external numerical consumer
 workflow. `ModulesStaticInitialization` covers the enabled FastScan/index dispatch
-entry points in the same setting.
+entry points and the float-to-uint8 distance kernel in the same setting.
 
 `construction_failure_test` isolates allocation replacement from the normal suite.
 It checks OpenMP construction errors with one/four requested threads and, on Linux,

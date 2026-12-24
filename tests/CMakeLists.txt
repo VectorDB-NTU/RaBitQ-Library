@@ -407,6 +407,7 @@ if(RABITQ_BUILD_FASTSCAN)
 
     add_executable(modules_static_init dispatch/modules_static_init.cpp)
     target_link_libraries(modules_static_init PRIVATE ${RABITQ_TEST_TARGET})
+    target_include_directories(modules_static_init PRIVATE ${PROJECT_SOURCE_DIR}/src/simd)
     if(RABITQ_BUILD_INDEX)
         target_compile_definitions(modules_static_init PRIVATE RABITQ_TEST_INDEX)
         target_include_directories(modules_static_init PRIVATE ${PROJECT_SOURCE_DIR}/src/index)

@@ -1,20 +1,22 @@
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 #include "space_backends.hpp"
 
 namespace rabitqlib::simd {
 namespace {
 // Independent float sums limit reduction depth without widening the arithmetic.
-template <bool SquaredDistance>
-float product(const float* a, const float* b, size_t dim) {
+// Operand is float or uint8_t; uint8_t values convert exactly to float.
+template <bool SquaredDistance, typename Operand>
+float product(const float* a, const Operand* b, size_t dim) {
     std::array<float, 16> sums{};
     auto value = [&](size_t at) {
         if constexpr (SquaredDistance) {
-            const float diff = a[at] - b[at];
+            const float diff = a[at] - static_cast<float>(b[at]);
             return diff * diff;
         } else {
-            return a[at] * b[at];
+            return a[at] * static_cast<float>(b[at]);
         }
     };
     size_t i = 0;
@@ -37,6 +39,10 @@ float product(const float* a, const float* b, size_t dim) {
 }  // namespace
 
 float euclidean_sqr_generic(const float* a, const float* b, size_t dim) {
+    return product<true>(a, b, dim);
+}
+
+float euclidean_sqr_fxu8_generic(const float* a, const uint8_t* b, size_t dim) {
     return product<true>(a, b, dim);
 }
 
