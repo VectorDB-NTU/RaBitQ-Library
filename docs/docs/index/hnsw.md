@@ -36,6 +36,8 @@ starts from the same defaults with the index `seed`. The first `add` into the
 empty index links vectors with their exact coordinates, like the 0.7 `build`;
 later adds link through the stored codes (see [Recall after `add`](#recall-after-add)),
 so add most vectors in the first call.
+Every parameter and method is in the
+[`HnswIndex` reference](../api/indexes.md#rabitqlib.HnswIndex).
 
 ### C++
 

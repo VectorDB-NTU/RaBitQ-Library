@@ -1,2 +1,6 @@
 mkdocs-material==9.7.7
+mkdocstrings==1.0.8
+mkdocstrings-python==2.0.12
 pymdown-extensions==13.1
+# mkdocstrings wraps long signatures with Ruff.
+ruff==0.16.1

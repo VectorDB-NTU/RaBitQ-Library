@@ -17,6 +17,8 @@ The [complete Quick Start](../quick_start.md) is the runnable IVF-RaBitQ example
 create an index, `add` the vectors (the first `add` trains the centroids), search,
 then save and reload it. [Training](#training-centroids-in-python) describes the
 clustering options, and the update examples below reuse the Quick Start's `index`.
+Every parameter and method is in the
+[`IvfIndex` reference](../api/indexes.md#rabitqlib.IvfIndex).
 
 ### C++
 
