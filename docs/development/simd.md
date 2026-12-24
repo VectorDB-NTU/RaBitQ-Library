@@ -112,10 +112,16 @@ a short-vector improvement does not justify applying it to wider vectors.
 
 ### Implementation linkage
 
+**Shared headers**
+
 Put calculations and scratch-storage helpers outside the dispatcher. Shared implementation
 headers use internal linkage so independently compiled backends retain their own bodies.
 This includes public headers reached from ISA-flagged sources: keep their non-template
-helpers `static inline` rather than plain `inline`. Template code instantiated in an
+helpers `static inline` rather than plain `inline`.
+
+**Templates in ISA-flagged sources**
+
+Template code instantiated in an
 ISA-flagged source must depend on a type local to that source, as the HNSW kernels do:
 `src/index/hnsw/hnsw_search_*.cpp` keep their `Kernel` types in an anonymous namespace and
 only traverse the graph. Query preparation, centroid distances, acquiring the visited set
@@ -125,9 +131,15 @@ compiled once in `src/index/common/visited_set_hash.cpp`. Other calls inside a `
 that do not depend on `Kernel`, such as search-buffer operations, stay safe only while
 the compiler inlines them. `scripts/check-isa-symbols.sh` checks Release builds; see
 [ISA symbol check](checks.md#isa-symbol-check).
+
+**Installed headers**
+
 Installed headers should not define code the compiler can vectorize, since each
 consumer file compiled with other ISA flags emits its own weak copy
 ([Consumer ISA probe](consumer-isa.md#consumer-isa-probe)); compile it in the owning module's sources.
+
+**Function templates for a closed set of types**
+
 A public function template that serves a closed set of types declares an explicit
 specialization for each, defined in the source file (an inline one may only forward, as
 the float distances in `utils/space.hpp` call their dispatched kernels). Its primary
@@ -138,7 +150,9 @@ compile (`utils/space.hpp`, `utils/input_checks.hpp`, `core/detail/random_matrix
 `core/query.hpp` declares the compiled members of `SplitSingleQuery<float>` as explicit
 specializations, whose primary definitions only reject; `core/rotator.hpp` declares the
 members of `MatrixRotator<T>`, explicitly instantiated for float and double; `tests/core_consumer/template_types.cpp` and the
-`CoreTemplateTypeSets.*` tests check both). FastScan follows the same rule:
+`CoreTemplateTypeSets.*` tests check both).
+
+FastScan follows the same rule:
 `Lut<T>` and `BatchQuery<T>` (float and double) and `SplitBatchQuery<float>` are
 explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut`, `qg_batch_estdist`,
 `quant::quantize_one_batch` and `quant::quantize_qg_batch` declare explicit specializations, and
@@ -146,6 +160,9 @@ explicitly instantiated in `src/fastscan/`, `fastscan::pack_lut`, `qg_batch_estd
 tests check them. The float-only FastScan entry points that only check and forward, the
 five-argument `split_batch_estdist` and `qg_batch_estdist_mask`, are plain functions
 compiled in `src/fastscan/estimator.cpp`, so they need no consumer ISA probe.
+
+**Class templates closed at link time**
+
 The internal class templates `clustering::detail::LloydKMeans` and `qgemeans::detail::EMeans`,
 which serve closed sets of assignment policies, close those sets at link time instead: their
 installed headers only declare the members, library sources define them (`LloydKMeans` in
@@ -153,15 +170,20 @@ the private `lloyd_kmeans_internal.hpp`, `EMeans` in `qgemeans.cpp`), the librar
 instantiates the supported specializations (`template class`), and the installed headers
 declare those `extern template`. Another policy still compiles but
 its members are undefined at link time; tests instantiate their own `LloydKMeans` policies
-through the private header. Special members of such a template may be defined outside the class as
+through the private header.
+
+Special members of such a template may be defined outside the class as
 `= default` and emitted by the explicit instantiation: MSVC emits them there, but not an
 explicitly specialized member defaulted outside the class
 (`template <> X<float>::X(X&&) noexcept = default;`, see `src/fastscan/lut.cpp`), which needs
 a written body. GCC and Clang accept a `noexcept` move defaulted outside the class even when
 a member's move may throw, so pair it with a `static_assert` that the members move without
 throwing, as `src/clustering/` does for each policy's `ModelState`.
-The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use the private kernel namespace
-for the same reason. Rotation uses this implementation on GCC, Clang, and MSVC;
+
+**FHT intrinsics**
+
+The AVX FHT intrinsics in `src/simd/fht_kernels.hpp` use a private kernel namespace so that
+each backend keeps its own copy. Rotation uses this implementation on GCC, Clang, and MSVC;
 no assembler is required. Keep the FFHT attribution comment in the intrinsics
 header intact. The intrinsics reimplement the transform following FFHT's stage
 schedule without copying its code, so the header does not carry FFHT's MIT notice;
@@ -212,7 +234,9 @@ generic on ARM.
 
 **IVF-RaBitQ and float SymphonyQG batch correction**
 
-Complete estimator runs in the selected backend; non-float template paths remain generic.
+Complete estimator runs in the selected backend, with two exceptions: on ARM the correction
+step is generic and only the accumulation uses NEON, and the masked SymphonyQG estimator
+uses the AVX2 correction on AVX-512. Non-float template paths remain generic.
 
 **FHT/block and FHT/Kac rotation**
 
