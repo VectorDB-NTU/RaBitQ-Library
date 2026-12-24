@@ -9,9 +9,10 @@
 #include <string>
 #include <vector>
 
-// Reading and writing .fvecs and .ivecs files with the standard library only. Each record
-// is a 32-bit dimension followed by that many 4-byte values, in the byte order of the
-// machine; every record of a file has the same dimension.
+// Reading and writing .fvecs and .ivecs files, and reading .bvecs files, with the standard
+// library only. Each record is a 32-bit dimension followed by that many values of 4 bytes
+// (1 byte in .bvecs files), in the byte order of the machine; every record of a file has
+// the same dimension.
 namespace vecs_example {
 
 // A rows x cols matrix stored row by row in one contiguous array, the layout the index
@@ -39,7 +40,10 @@ inline std::string index_path(const char* argument) {
 
 template <typename T>
 Matrix<T> read_vecs(const std::filesystem::path& path) {
-    static_assert(sizeof(T) == 4, ".fvecs and .ivecs values have 4 bytes");
+    static_assert(
+        sizeof(T) == 4 || sizeof(T) == 1,
+        ".fvecs and .ivecs values have 4 bytes, .bvecs values 1"
+    );
     if (!std::filesystem::exists(path)) {
         throw std::runtime_error("File does not exist: " + path.string());
     }

@@ -14,7 +14,7 @@
 **Vector search with quantization. Official library for C++ and Python.**
 
 RaBitQ-Library provides vector indexes built on quantization: IVF-RaBitQ,
-HNSW-RaBitQ and SymphonyQG. Use them directly, or link the quantization
+HNSW-RaBitQ, SymphonyQG and IVF-SSD. Use them directly, or link the quantization
 components into your own search engine.
 
 ## Why RaBitQ-Library
@@ -29,8 +29,9 @@ components into your own search engine.
 ## Vector indexes
 
 Use the included indexes when you want construction, search, and save/load in one
-library. All three support L2, inner product and cosine, which normalizes vectors
-for you. Their structures, storage costs, and search parameters offer different
+library. IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG support L2, inner product and cosine,
+which normalizes vectors for you; IVF-SSD supports L2 and inner product, in C++ on Linux only.
+Their structures, storage costs, and search parameters offer different
 QPS–recall tradeoffs.
 
 | Index | Search approach | Storage and updates |
@@ -38,6 +39,7 @@ QPS–recall tradeoffs.
 | [IVF-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-Library/index/ivf/) | Partitioned search with batch scoring. | 1–9-bit codes or raw-vector reranking; add/remove. |
 | [HNSW-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-Library/index/hnsw/) | Graph traversal over quantized vectors. | 1–9-bit codes plus graph edges; add/remove and reserve. |
 | [SymphonyQG](https://vectordb-ntu.github.io/RaBitQ-Library/index/qg/) | Graph search with batched distance estimation. | Raw or 4/8-bit storage; updates require rebuilding. |
+| [IVF-SSD](https://vectordb-ntu.github.io/RaBitQ-Library/index/ivf_ssd/) | Partitioned search with SSD reranking (RaBitQ-SSD). | One-bit codes in memory, additional bits or raw vectors on SSD; updates require rebuilding. |
 
 [Native clustering methods](https://vectordb-ntu.github.io/RaBitQ-Library/clustering/) prepare centroids and
 assignments for IVF-RaBitQ and HNSW-RaBitQ.

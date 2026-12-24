@@ -44,3 +44,13 @@ foreach(RABITQ_SAMPLE_TARGET
     target_link_libraries(${RABITQ_SAMPLE_TARGET} PRIVATE rabitqlib::index)
     rabitq_configure_target(${RABITQ_SAMPLE_TARGET})
 endforeach()
+
+# The IVF-SSD samples need the ivf_ssd component (Linux, libaio).
+if(TARGET rabitqlib::ivf_ssd)
+    add_executable(ivf_ssd_indexing ivf_ssd_indexing.cpp)
+    add_executable(ivf_ssd_querying ivf_ssd_querying.cpp)
+    foreach(RABITQ_SAMPLE_TARGET ivf_ssd_indexing ivf_ssd_querying)
+        target_link_libraries(${RABITQ_SAMPLE_TARGET} PRIVATE rabitqlib::ivf_ssd)
+        rabitq_configure_target(${RABITQ_SAMPLE_TARGET})
+    endforeach()
+endif()

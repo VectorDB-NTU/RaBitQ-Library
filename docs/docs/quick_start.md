@@ -133,6 +133,7 @@ See [file compatibility](index/usage.md#index-file-compatibility) before downgra
 - [Search text embeddings](text_embeddings.md): from texts to a saved index, and how to choose the index and `nbits`.
 - [IVF-RaBitQ](index/ivf.md): raw-vector reranking, precision, centroid routing and updates.
 - [HNSW-RaBitQ](index/hnsw.md) and [SymphonyQG](index/qg.md): graph-index workflows and parameters.
+- [IVF-SSD](index/ivf_ssd.md): search datasets larger than RAM in C++ on Linux.
 - [Index usage contracts](index/usage.md): counts, threading, input lifetimes and file paths.
 - [Python API reference](api/indexes.md): every index parameter, default and method.
 - [Clustering](clustering.md): choose flat RaBitQKMeans, graph-based QGKMeans or mini-batch QGEMeans.

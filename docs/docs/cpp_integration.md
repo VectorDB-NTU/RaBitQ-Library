@@ -1,6 +1,6 @@
 # C++ integration
 
-These component targets and the stable core v1 API are introduced in 0.7.0.
+The core, FastScan and index targets and the stable core v1 API are introduced in 0.7.0.
 First [get the source](installation.md#get-the-source). To upgrade from 0.9, see
 [From 0.9 to 0.10](modular_migration.md#from-09-to-010) in the migration guide.
 
@@ -47,9 +47,13 @@ not try to keep these copies identical.
 | `rabitqlib::core` | Encoding, single-vector query/estimation, rotation, packing and essential SIMD |
 | `rabitqlib::fastscan` | Batch layout/packing/encoding, query/LUT/estimation and FastScan/HACC SIMD; depends on core |
 | `rabitqlib::index` | IVF-RaBitQ, HNSW-RaBitQ, SymphonyQG and clustering; depends on FastScan |
+| `rabitqlib::ivf_ssd` | [IVF-SSD](index/ivf_ssd.md) on Linux; depends on index and links libaio |
 
-The default C++ build includes all three targets. For numerical components only,
-see [core](#core-only-c-integration) or [FastScan](#fastscan-integration).
+The default C++ build includes the first three targets and, on Linux, IVF-SSD when
+CMake finds libaio (`libaio-dev`, or `libaio-devel` on Fedora and RHEL). Set
+`RABITQ_BUILD_IVF_SSD` to `ON` to require IVF-SSD or `OFF` to omit it.
+For numerical components only, see [core](#core-only-c-integration) or
+[FastScan](#fastscan-integration).
 
 ## Build the library
 
@@ -72,11 +76,13 @@ for Linux ARM64, Windows, and Apple Silicon.
 ANN example executables are written to `bin/`. Their source demonstrates complete
 indexing and querying workflows with the index classes `IvfIndex`, `HnswIndex` and
 `SymqgIndex` from `rabitqlib/index/ivf_index.hpp`, `hnsw_index.hpp` and
-`symqg_index.hpp`, which `rabitqlib::index` provides:
+`symqg_index.hpp`, which `rabitqlib::index` provides, and `IvfSsdIndex` from
+`ivf_ssd_index.hpp`, which `rabitqlib::ivf_ssd` provides:
 
 - [IVF-RaBitQ](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/ivf_rabitq_indexing.cpp)
 - [HNSW-RaBitQ](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/hnsw_rabitq_indexing.cpp)
 - [SymphonyQG](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/symqg_indexing.cpp)
+- [IVF-SSD](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/ivf_ssd_indexing.cpp)
 - [Core quantization and distance estimation](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/core/main.cpp)
 
 The core example is built as the `core_example` CMake target. For the GIST benchmark workflow, see
@@ -102,6 +108,8 @@ set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
+
+For IVF-SSD, link `rabitqlib::ivf_ssd` instead.
 
 Under `add_subdirectory` and FetchContent, native CPU tuning is off by default, so the
 program runs on other machines; the library still selects AVX2, AVX-512 or NEON kernels
@@ -164,6 +172,13 @@ find_package(rabitqlib CONFIG REQUIRED)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
 
+For IVF-SSD, request the `ivf_ssd` component.
+
+```cmake
+find_package(rabitqlib CONFIG REQUIRED COMPONENTS ivf_ssd)
+target_link_libraries(my_program PRIVATE rabitqlib::ivf_ssd)
+```
+
 To require a release, pass its version, for example
 `find_package(rabitqlib 0.10 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
 API, so only the same minor release, at or above a requested patch, satisfies the request:
@@ -193,7 +208,7 @@ cmake --build build --parallel
 ```
 
 Full-library submodule and installed-package integration require OpenMP on the consuming
-system. The [downstream consumer test](https://github.com/VectorDB-NTU/RaBitQ-Library/tree/main/tests/consumer)
+system, and IVF-SSD also requires libaio there. The [downstream consumer test](https://github.com/VectorDB-NTU/RaBitQ-Library/tree/main/tests/consumer)
 provides a complete installed-package example.
 
 ## Core-only C++ integration
