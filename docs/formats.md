@@ -206,7 +206,7 @@ No bit is defined in version 2. Bits are assigned when a feature needs one. Exam
 
 ### Metrics
 
-L2 and inner product are as in [Distance conventions](development.md#distance-conventions). Cosine stores the codes and factors of inner product over L2-normalized vectors. The index normalizes data on `train`, `add` and construction, centroids given to `set_centroids` or construction, and queries on `search`, and reports `1 - cos` as the distance. It is a stored metric, not a flag of the caller, so a reloaded index keeps normalizing.
+L2 and inner product are as in [Distance conventions](development/quantization.md#distance-conventions). Cosine stores the codes and factors of inner product over L2-normalized vectors. The index normalizes data on `train`, `add` and construction, centroids given to `set_centroids` or construction, and queries on `search`, and reports `1 - cos` as the distance. It is a stored metric, not a flag of the caller, so a reloaded index keeps normalizing.
 
 Normalization computes `scale = 1 / sqrt(s)` in double precision, where `s` is the sum of the squared coordinates added in coordinate order in double precision; each coordinate is multiplied by `scale` in double precision and rounded once to float32. The product of two float32 values is exact in double precision, so the sum does not depend on whether a compiler fuses multiply and add. A zero vector stays zero, so its true distance to every vector is 1. Every vector section (codes, raw float32 vectors and the IVF rerank vectors) holds the normalized vectors, so a cosine file equals the inner-product file of the normalized vectors except for `metric`. Centroids are stored as trained, or normalized as above when they were given.
 
@@ -282,7 +282,7 @@ Let `L = 4 * (base_max_degree + 1)` and `U = 4 * (upper_max_degree + 1)`.
 | 0 | 2 | Base-layer neighbor count, u16 |
 | 2 | 2 | Reserved |
 | 4 | `4 * base_max_degree` | Base-layer neighbor IDs; entries past the count are unspecified |
-| `L` | 4 | Cluster ID, u32; bit 31 is the removal mark (see [HNSW removal](development.md#hnsw-removal)) |
+| `L` | 4 | Cluster ID, u32; bit 31 is the removal mark (see [HNSW removal](development/indexes.md#hnsw-removal)) |
 | `L + 4` | 4 | Row ID of the point, u32 |
 | `L + 8` | `padded_dim / 8` | [Sign code](#hnsw-sign-code) |
 | `L + 8 + padded_dim / 8` | 12 | `add`, `rescale` and `error`, f32 |

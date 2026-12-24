@@ -443,7 +443,7 @@ void HierarchicalNSW::add_point(
         point_level(seed_.value_or(kSeedlessLevelSeed), level_multiplier_, new_node_id);
 
     // Insertion lock protocol, shared with add_point_quant and documented in
-    // docs/development.md ("HNSW insertion locks"):
+    // docs/development/indexes.md ("HNSW insertion locks"):
     // - node_lock is held for the whole insertion. While holding it, the insertion takes
     //   at most one other node mutex at a time: one per visited node in greedy_descend
     //   and search_layer, one per selected neighbor in mutually_connect.

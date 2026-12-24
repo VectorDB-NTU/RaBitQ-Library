@@ -2,4 +2,4 @@
 # rabitqlib/third/Eigen. It must stay empty. Regenerate with
 #   ./scripts/check-consumer-isa.sh --update
 # or apply the list of GCC's CI job with --update-from. See
-# docs/development.md#consumer-isa-probe.
+# docs/development/consumer-isa.md#consumer-isa-probe.

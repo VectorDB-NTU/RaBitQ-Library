@@ -237,7 +237,7 @@ A change to it takes effect after merging into `main`.
 ## Publishing a release
 
 Before merging a version bump, run the
-[downstream compatibility checks](development.md#downstream-compatibility-validation)
+[downstream compatibility checks](development/performance.md#downstream-compatibility-validation)
 and record results and any unresolved failures or missing coverage in the release PR
 or issue. These manual checks are not enforced by the automatic publishing workflow.
 
