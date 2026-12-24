@@ -225,6 +225,56 @@ TEST(Format2ContainerTest, WritesAnUnknownSeed) {
     EXPECT_FALSE(open_reader(stream).header().seed.has_value());
 }
 
+// Index kind 4 with the shared companions section, 64-bit IDs and uint8 raw vectors.
+TEST(Format2ContainerTest, RoundTripsAnIvfSsdHeader) {
+    f2::Header header = test_header();
+    header.index_kind = f2::IndexKind::IvfSsd;
+    header.metric = f2::Metric::L2;
+    header.code_bits = 1;
+    header.raw_type = f2::RawType::Uint8;
+    header.id_bits = 64;
+    const std::string table(56, '\x5A');  // one companion entry, opaque to the container
+    const std::vector<f2::SectionWrite> sections = {
+        {f2::kCompanionsSection,
+         f2::kSectionRequired | f2::kSectionChecksummed,
+         table.size(),
+         [table](f2::SectionSink& sink) { sink.write(table.data(), table.size()); }}};
+    const std::string bytes = write(header, sections);
+    EXPECT_EQ(get_u32(bytes, 40), 4U);
+    EXPECT_EQ(get_u32(bytes, entry(0)), 2U);
+
+    std::istringstream stream(bytes);
+    f2::Reader reader(stream, f2::IndexKind::IvfSsd, {f2::kCompanionsSection});
+    const f2::Header& loaded = reader.header();
+    EXPECT_EQ(loaded.index_kind, f2::IndexKind::IvfSsd);
+    EXPECT_EQ(loaded.metric, f2::Metric::L2);
+    EXPECT_EQ(loaded.dim, 100U);
+    EXPECT_EQ(loaded.padded_dim, 128U);
+    EXPECT_EQ(loaded.code_bits, 1U);
+    EXPECT_EQ(loaded.raw_type, f2::RawType::Uint8);
+    EXPECT_EQ(loaded.id_bits, 64U);
+    ASSERT_TRUE(loaded.seed.has_value());
+    EXPECT_EQ(*loaded.seed, 42U);
+    EXPECT_EQ(loaded.num_points, 3U);
+    const f2::Section* companions = reader.find(f2::kCompanionsSection);
+    ASSERT_NE(companions, nullptr);
+    std::string read_table(companions->size, '\0');
+    reader.read(*companions, 0, read_table.data(), read_table.size());
+    EXPECT_EQ(read_table, table);
+
+    // Other readers report the kind, and the writer's messages name IVF-SSD.
+    expect_format_error(bytes, "IVF index file holds an IVF-SSD index");
+    header.id_bits = 16;
+    try {
+        write(header, sections);
+        ADD_FAILURE() << "expected invalid_argument";
+    } catch (const std::invalid_argument& error) {
+        EXPECT_STREQ(
+            error.what(), "IVF-SSD index file has 16-bit IDs; only 32 and 64 are valid"
+        );
+    }
+}
+
 TEST(Format2ContainerTest, WritesAndReadsWithoutSeeking) {
     SequentialOutput output_buffer;
     std::ostream output(&output_buffer);
@@ -280,7 +330,7 @@ TEST(Format2ContainerTest, WriterRejectsInvalidArgumentsBeforeWriting) {
     header.padded_dim = 100;
     expect_rejected(header, {empty});
     header = test_header();
-    header.index_kind = static_cast<f2::IndexKind>(4);
+    header.index_kind = static_cast<f2::IndexKind>(5);
     expect_rejected(header, {empty});
     for (const int mask : {0, 1, 2}) {
         header = test_header();
@@ -374,6 +424,9 @@ TEST(Format2ContainerTest, ChecksTheIndexKindBeforeTheSections) {
         bytes,
         "QuantizedGraph index file holds an IVF-RaBitQ index",
         f2::IndexKind::SymphonyQg
+    );
+    expect_format_error(
+        bytes, "IVF-SSD index file holds an IVF-RaBitQ index", f2::IndexKind::IvfSsd
     );
 
     const struct {
