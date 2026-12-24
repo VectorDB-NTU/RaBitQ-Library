@@ -53,7 +53,7 @@ std::string printable_writer_version(const std::string& version) {
     return out;
 }
 
-// The error-message component of each index, as in docs/development.md.
+// The error-message component of each index, as in docs/development/naming.md.
 const char* component(IndexKind kind) {
     switch (kind) {
         case IndexKind::Ivf:

@@ -28,22 +28,22 @@ instructions, list unrelated skipped checks, or create plans/logs for routine ed
 Run the smallest relevant check first, then broaden for shared contracts and regression risk.
 Apply all matching rows; these are conditional requirements, not a checklist for every edit.
 Run tests in the foreground. Use the existing project interpreter wherever commands say `python`.
-Tool versions and installation instructions are maintained in [docs/development.md](docs/development.md).
+Tool versions and installation instructions are maintained in [docs/development/checks.md](docs/development/checks.md).
 
 | Change | Required verification |
 | --- | --- |
 | Repository Markdown, including this file | Review accuracy, local links, and `git diff --check`; no code build required |
 | MkDocs content, configuration, or dependencies | Above, plus `python -m mkdocs build --strict --config-file docs/mkdocs.yml` |
-| First-party C++ | `./scripts/check-format.sh` and affected build/tests; core/binding changes require the full [clang-tidy run](docs/development.md#static-analysis) (`CXX=clang++-23 ./scripts/check-tidy.sh build-tidy` on a configured `build-tidy`) before merging (focused checks suffice during iteration). Tests/examples are excluded from CI clang-tidy; use focused local analysis for substantial logic changes. |
+| First-party C++ | `./scripts/check-format.sh` and affected build/tests; core/binding changes require the full [clang-tidy run](docs/development/checks.md#static-analysis) (`CXX=clang++-23 ./scripts/check-tidy.sh build-tidy` on a configured `build-tidy`) before merging (focused checks suffice during iteration). Tests/examples are excluded from CI clang-tidy; use focused local analysis for substantial logic changes. |
 | Python sources | `./scripts/check-python.sh` and affected Python tests via `python -m pytest` |
 | CI workflows or `.github/scripts` | The automation checks in [Publishing a release](docs/maintaining.md#publishing-a-release) (Ruff and unit tests of `.github/scripts`, which `check-python.sh` does not cover); the [routing table](docs/maintaining.md#checks-selected-by-changed-files) shows which CI checks a path selects |
 | Bindings or Python-visible C++ behavior | C++ and Python checks above; rebuild/install the package in the existing environment before testing, then verify the imported package/extension paths and that the extension includes the current changes |
 | Python API signatures, type declarations or accepted-input contracts | Keep `python_bindings/__init__.pyi` and runtime docstrings synchronized; run the [editor/type checks](tests/README.md#python-editor-support), including the explicitly selected mypy and Pyright tests outside `tests/python`; the stubs also generate the API reference, so list new public `rabitqlib` names on a page in `docs/docs/api/` and run `python -m mkdocs build --strict --config-file docs/mkdocs.yml` |
 | SIMD, metrics, packing, layouts, or index formats | Before building, audit every backend and consumer sharing the contract; build and run relevant reference/compatibility tests with `RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`; run `./scripts/check-isa-symbols.sh` on that build when ISA-flagged sources or headers they include change |
-| Inline functions or templates in installed headers, or what library sources instantiate | `./scripts/check-consumer-isa.sh` (CI runs it); the allowlists must stay empty, so fix a reported divergence instead of listing it; after a CI toolchain change, rewrite the toolchain line with `--update` on the CI toolchain or from the CI artifacts with `--update-from` ([Consumer ISA probe](docs/development.md#consumer-isa-probe)) |
+| Inline functions or templates in installed headers, or what library sources instantiate | `./scripts/check-consumer-isa.sh` (CI runs it); the allowlists must stay empty, so fix a reported divergence instead of listing it; after a CI toolchain change, rewrite the toolchain line with `--update` on the CI toolchain or from the CI artifacts with `--update-from` ([Consumer ISA probe](docs/development/consumer-isa.md#consumer-isa-probe)) |
 | Hot-path algorithm/allocation changes or performance claims | Correctness tests first, then a representative benchmark reporting dataset, CPU, compiler, ISA, threads, latency/throughput, and quality; a correctness fix may omit benchmarks with a documented justification, without making an unmeasured performance claim |
 | Examples | Build or run the affected example |
-| Shell scripts | ShellCheck on affected scripts; see [Shell scripts](docs/development.md#shell-scripts) |
+| Shell scripts | ShellCheck on affected scripts; see [Shell scripts](docs/development/checks.md#shell-scripts) |
 | Build or packaging configuration | Exercise the affected build/package workflow and its tests |
 
 Use the C++ configure/build/CTest commands in [tests/README.md](tests/README.md#quick-start).
@@ -52,7 +52,7 @@ If a required tool, dependency, or supported CPU is unavailable, report the bloc
 still needed; do not silently skip it or replace the user's environment.
 When a check fails, determine whether the change caused it. Fix introduced failures; report
 unrelated baseline failures without expanding scope. Preserve user edits when comparing baselines.
-For focused static analysis, use the recipe in [docs/development.md](docs/development.md#focused-static-analysis).
+For focused static analysis, use the recipe in [docs/development/checks.md](docs/development/checks.md#focused-static-analysis).
 
 Behavior changes require focused regression coverage. Python-visible core changes normally need
 both an underlying C++ test and a Python boundary test; Python-only changes need Python coverage.
@@ -67,7 +67,7 @@ C++17 quantization/ANN library with Python bindings (`rabitqlib`). Components de
 direction: `index` → `fastscan` → `core`; core and FastScan support OpenMP OFF, ANN/Python require ON.
 Stable float32 v1 API: `include/rabitqlib/core/api.hpp`. Implementations: `src/{core,simd,utils,fastscan,index,clustering}/`.
 Bindings: `python_bindings/`; tests: `tests/{unit,python}/`; site sources: `docs/docs/`.
-See the [full code map](docs/development.md#project-and-code-map) when locating unfamiliar code.
+See the [full code map](docs/development/architecture.md#project-and-code-map) when locating unfamiliar code.
 
 ## Code conventions
 
@@ -87,25 +87,25 @@ See the [full code map](docs/development.md#project-and-code-map) when locating 
 
 ## Required reading by task
 
-Before editing an affected area, read its linked sections in `docs/development.md` and follow
+Before editing an affected area, read its linked sections in `docs/development/` and follow
 those contracts. Read all matching rows; unrelated sections need not be loaded. The links
 carry the detailed requirements, not optional background.
 
 | Affected area | Required sections |
 | --- | --- |
-| Targets, includes, installation, OpenMP | [Module boundaries](docs/development.md#module-build-boundaries) |
-| Stable core API or its implementation | [v1 compatibility and allocation guarantees](docs/development.md#stable-core-api-changes) |
-| Index naming | [Index names](docs/development.md#index-variable-names) |
-| Core/FastScan/clustering/SIMD naming | [Numerical names](docs/development.md#numerical-module-variable-names) |
-| Numerical helper refactoring | [Shared helpers](docs/development.md#reuse-numerical-helpers-without-changing-contracts) |
-| SIMD, dispatch, arithmetic kernels | [Kernel recipe](docs/development.md#add-or-change-a-simd-kernel), [dispatch contracts](docs/development.md#dispatch-conventions-and-coverage) |
-| Quantization, metrics, packing, record layouts | [Quantization and packing](docs/development.md#change-quantization-or-packing), [dimensions and distance conventions](docs/development.md#rotation-and-padded-dimensions) |
-| Estimation, index scanning/search or removal | [Removal markers and search](docs/development.md#removal-markers-and-search), [ID marker](docs/development.md#search-buffer-id-marker) |
-| Index API, construction, ownership, buffers | [Index API](docs/development.md#change-an-index-api), [validation](docs/development.md#validation-ownership-and-numerical-preparation) |
-| Owned state, copy assignment, reset or allocation (any module) | [Exception safety](docs/development.md#exception-safe-state-updates), [validation and ownership](docs/development.md#validation-ownership-and-numerical-preparation) |
-| Persistence formats/readers/writers | [Persistence](docs/development.md#change-persistence), [stored rotation/dimensions](docs/development.md#rotation-and-padded-dimensions) |
-| Filesystem paths | [Path conversion](docs/development.md#filesystem-paths); for Python also [binding conversions](docs/development.md#change-python-bindings) |
-| Python bindings/API | [Bindings, conversions, GIL and typing](docs/development.md#change-python-bindings) |
-| Hot-path changes or performance claims | [Performance and compatibility](docs/development.md#performance-and-compatibility) |
+| Targets, includes, installation, OpenMP | [Module boundaries](docs/development/architecture.md#module-build-boundaries) |
+| Stable core API or its implementation | [v1 compatibility and allocation guarantees](docs/development/architecture.md#stable-core-api-changes) |
+| Index naming | [Index names](docs/development/naming.md#index-variable-names) |
+| Core/FastScan/clustering/SIMD naming | [Numerical names](docs/development/naming.md#numerical-module-variable-names) |
+| Numerical helper refactoring | [Shared helpers](docs/development/implementation.md#reuse-numerical-helpers-without-changing-contracts) |
+| SIMD, dispatch, arithmetic kernels | [Kernel recipe](docs/development/simd.md#add-or-change-a-simd-kernel), [dispatch contracts](docs/development/simd.md#dispatch-conventions-and-coverage) |
+| Quantization, metrics, packing, record layouts | [Quantization and packing](docs/development/quantization.md#change-quantization-or-packing), [rotation and padded dimensions](docs/development/quantization.md#rotation-and-padded-dimensions), [distance conventions](docs/development/quantization.md#distance-conventions) |
+| Estimation, index scanning/search or removal | [Removal markers and search](docs/development/indexes.md#removal-markers-and-search), [ID marker](docs/development/indexes.md#search-buffer-id-marker) |
+| Index API, construction, ownership, buffers | [Index API](docs/development/indexes.md#change-an-index-api), [validation](docs/development/implementation.md#validation-ownership-and-numerical-preparation), [HNSW insertion locks](docs/development/indexes.md#hnsw-insertion-locks) |
+| Owned state, copy assignment, reset or allocation (any module) | [Exception safety](docs/development/implementation.md#exception-safe-state-updates), [validation and ownership](docs/development/implementation.md#validation-ownership-and-numerical-preparation) |
+| Persistence formats/readers/writers | [Persistence](docs/development/indexes.md#change-persistence), [stored rotation/dimensions](docs/development/quantization.md#rotation-and-padded-dimensions) |
+| Filesystem paths | [Path conversion](docs/development/indexes.md#filesystem-paths); for Python also [binding conversions](docs/development/python-bindings.md#change-python-bindings) |
+| Python bindings/API | [Bindings, conversions, GIL and typing](docs/development/python-bindings.md#change-python-bindings) |
+| Hot-path changes or performance claims | [Performance and compatibility](docs/development/performance.md#performance-and-compatibility) |
 | CI workflows, routing, required checks, labels | [Maintainer reference](docs/maintaining.md) |
-| Release preparation | [Downstream validation](docs/development.md#downstream-compatibility-validation), [publishing a release](docs/maintaining.md#publishing-a-release) |
+| Release preparation | [Downstream validation](docs/development/performance.md#downstream-compatibility-validation), [publishing a release](docs/maintaining.md#publishing-a-release) |

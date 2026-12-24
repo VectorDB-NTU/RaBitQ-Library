@@ -302,7 +302,7 @@ inline T full_est_dist_from_ip(
 // query_corrections and unpacked_ip back the stable quant::v1 prepare_query and compute
 // as well as rabitqlib.quant. A change to either changes v1 results: validate v1
 // output against a saved pre-change build ("Stable core API changes" in
-// docs/development.md), not only the provisional layer's tests.
+// docs/development/architecture.md), not only the provisional layer's tests.
 
 // The query terms of full_est_dist_from_ip for a rotated query and a centroid (nullptr
 // means zero): g_add is |q - c|^2 for L2 and -<q, c> for IP; g_k1xsumq is
