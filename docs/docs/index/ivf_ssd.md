@@ -1,8 +1,9 @@
 # IVF-SSD
 
 Use `IvfSsdIndex` (RaBitQ-SSD) when quantized codes or raw vectors exceed
-available RAM. It scans one-bit codes in memory and reranks candidates
-with additional bits or raw vectors from SSD.
+available RAM. It keeps a prefix of each one-bit code in memory (by default, all of
+it) to estimate distances and prune candidates. The remaining candidates are reranked
+with the rest of their multi-bit codes or with their raw vectors, read from SSD.
 
 ## Installation
 

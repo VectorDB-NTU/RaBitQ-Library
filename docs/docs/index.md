@@ -88,8 +88,8 @@ Combine batched neighbor scoring with raw or 4/8-bit vector storage.
 
 ### [IVF-SSD](index/ivf_ssd.md)
 
-Scan one-bit codes in memory and rerank candidates with additional bits or
-raw vectors from SSD.
+Scan a prefix of each one-bit code in memory to prune candidates. Rerank the
+remaining ones with the rest of each multi-bit code or raw vectors from SSD.
 
 **Updates:** rebuild to change the dataset.
 

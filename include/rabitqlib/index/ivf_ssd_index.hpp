@@ -85,8 +85,9 @@ struct IvfSsdSearchStats {
 };
 
 /**
- * @brief An IVF-RaBitQ index with one-bit codes in memory and additional bits or raw
- * vectors on SSD (RaBitQ-SSD). The rabitqlib::ivf_ssd component requires Linux and libaio.
+ * @brief An IVF-RaBitQ index with a prefix of each one-bit code in memory and the rest
+ * of each multi-bit code, or raw vectors, on SSD (RaBitQ-SSD). The rabitqlib::ivf_ssd
+ * component requires Linux and libaio.
  *
  * The first add trains an untrained index on the added points. Call train on a sample, or
  * set_centroids, first to choose the training data or the centroids. Search requires a

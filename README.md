@@ -39,7 +39,7 @@ QPS–recall tradeoffs.
 | [IVF-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-Library/index/ivf/) | Partitioned search with batch scoring. | 1–9-bit codes or raw-vector reranking; add/remove. |
 | [HNSW-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-Library/index/hnsw/) | Graph traversal over quantized vectors. | 1–9-bit codes plus graph edges; add/remove and reserve. |
 | [SymphonyQG](https://vectordb-ntu.github.io/RaBitQ-Library/index/qg/) | Graph search with batched distance estimation. | Raw or 4/8-bit storage; updates require rebuilding. |
-| [IVF-SSD](https://vectordb-ntu.github.io/RaBitQ-Library/index/ivf_ssd/) | Partitioned search with SSD reranking (RaBitQ-SSD). | One-bit codes in memory, additional bits or raw vectors on SSD; updates require rebuilding. |
+| [IVF-SSD](https://vectordb-ntu.github.io/RaBitQ-Library/index/ivf_ssd/) | Partitioned search with SSD reranking (RaBitQ-SSD). | A prefix of each one-bit code in memory, the rest of each multi-bit code or raw vectors on SSD; updates require rebuilding. |
 
 [Native clustering methods](https://vectordb-ntu.github.io/RaBitQ-Library/clustering/) prepare centroids and
 assignments for IVF-RaBitQ and HNSW-RaBitQ.
