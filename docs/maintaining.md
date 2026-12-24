@@ -13,6 +13,7 @@ only the affected job groups:
 | Files under `docs/` only | Documentation build; no C++ or Python builds; the documentation summary is always emitted |
 | Markdown outside `docs/` (`README.md`, `AGENTS.md`, `tests/README.md`, `.github/*.md`) | No checks |
 | `docs/docs/quick_start.md`, `text_embeddings.md`, `clustering.md` and `index/{hnsw,ivf,qg}.md` | Documentation build plus the Python source-install jobs; both jobs run the pages' Python blocks |
+| `docs/python_api.py`, the hook behind the Python API reference | Documentation build and Python lint |
 | Issue forms/configuration and CODEOWNERS | No C++/Python builds |
 | `benchmarks/core/`, `benchmarks/hotpaths/` code/build files | Ubuntu benchmark build and bounded smoke tests; C++ formatting or Python lint as applicable, without the wheel/platform matrix for benchmark-only edits |
 | `.github/workflows/test.yaml` | C++ checks, ShellCheck, Python quality (including summary-job tests), benchmark smoke, and the consumer ISA probe |
@@ -35,6 +36,7 @@ only the affected job groups:
 | C++ tests or examples | C++ formatting and platform tests; no clang-tidy. Index/clustering-only sources, tests and examples skip the core/FastScan consumer matrix |
 | `tests/allocation/`, `tests/failures/` | C++ formatting and platform tests, including sanitizer and allocation-failure coverage; no Python builds or wheels |
 | Compiled Python bindings | C++ formatting and clang-tidy, plus Python builds and wheel tests |
+| Python type stubs (`python_bindings/*.pyi`) | Python lint, builds, wheels and the C++ benchmark build, plus the documentation build, which renders them as the [Python API reference](docs/api/indexes.md) |
 | Python tests | Python lint and the source-install jobs, which run the full Python suite; no wheels |
 | `tests/python/test_wheel_*.py`, `tests/python/test_package_licenses.py` | Python lint, source-install jobs, and wheel tests |
 | `tests/test_mypy.py`, `tests/test_pyright.py` | Python lint and source-install jobs; no wheels |

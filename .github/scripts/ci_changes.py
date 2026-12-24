@@ -125,6 +125,8 @@ def classify(paths):
             selected.add("docs")
             if path in EXECUTED_DOC_PAGES:
                 selected.add("python_build")
+            if path.endswith(".py"):
+                selected.add("python_quality")
             continue
         if path.endswith(".md"):
             continue
@@ -212,6 +214,9 @@ def classify(paths):
             selected.update(("python_build", "wheels", "benchmarks"))
             if path.endswith((".py", ".pyi")):
                 selected.add("python_quality")
+                if path.endswith(".pyi"):
+                    # The documentation build renders the stubs as the API reference.
+                    selected.add("docs")
             elif path.endswith(CPP_SUFFIXES):
                 selected.update(("cpp_format", "cpp_tidy"))
         elif (

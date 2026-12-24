@@ -81,6 +81,20 @@ class ChangeSelectionTest(unittest.TestCase):
             classify([".github/workflows/docs.yml"]), {"docs", "python_quality"}
         )
 
+    def test_api_reference_inputs_build_the_documentation(self):
+        root = Path(__file__).parents[2]
+        stubs = sorted(root.glob("python_bindings/*.pyi"))
+        self.assertTrue(stubs)
+        for stub in stubs:
+            with self.subTest(stub=stub.name):
+                self.assertEqual(
+                    classify([f"python_bindings/{stub.name}"]),
+                    {"python_build", "wheels", "benchmarks", "python_quality", "docs"},
+                )
+        # The reference reads only the stubs.
+        self.assertNotIn("docs", classify(["python_bindings/__init__.py"]))
+        self.assertEqual(classify(["docs/python_api.py"]), {"docs", "python_quality"})
+
     def test_guide_example_pages_are_routed(self):
         # A page added to the guide test must also select the Python source installs.
         source = Path(__file__).parents[2] / "tests/python/test_guide_examples.py"

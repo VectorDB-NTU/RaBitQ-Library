@@ -13,6 +13,10 @@ nav:
   - Python migration guide: python_migration.md
   - Installation: installation.md
   - C++ Integration: cpp_integration.md
+  - Python API reference:
+      - Index classes: api/indexes.md
+      - Clustering classes: api/clustering.md
+      - rabitqlib.quant (provisional): api/quant.md
   # Group by minor version: nested groups stay collapsed except the current page's.
   - Release notes:
       - "0.10":
@@ -93,6 +97,35 @@ theme:
     - navigation.top
     - search.highlight
     - search.suggest
+
+hooks:
+  - python_api.py
+
+watch:
+  - ../python_bindings
+
+plugins:
+  - search:
+      # Also split after rabitqlib. and rabitqlib.quant., so that IvfIndex finds
+      # rabitqlib.IvfIndex. Other dotted names, such as file names, stay whole.
+      separator: '[\s\-]+|(?<=rabitqlib)\.(?!quant)|(?<=rabitqlib\.quant)\.'
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            docstring_style: numpy
+            filters: ["!^_[^_]", "!^__all__$"]
+            heading_level: 2
+            members_order: source
+            merge_init_into_class: true
+            separate_signature: true
+            show_bases: false
+            show_if_no_docstring: true
+            show_object_full_path: true
+            show_root_heading: true
+            show_signature_annotations: true
+            show_source: false
+            signature_crossrefs: true
 
 markdown_extensions:
   - admonition

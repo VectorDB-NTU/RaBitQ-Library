@@ -39,6 +39,8 @@ a loaded index, raises `RuntimeError`. To index more vectors, create a new index
 and add all of them. Point IDs are the row numbers of the added data. Files
 from releases up to 0.8 do not store the construction settings, so an index
 loaded from one reports `ef_construction`, `init` and `seed` as `None`.
+Every parameter and method is in the
+[`SymqgIndex` reference](../api/indexes.md#rabitqlib.SymqgIndex).
 
 ### C++
 

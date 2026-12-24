@@ -66,6 +66,7 @@ factors estimate L2 distance or inner product.
 | `benchmarks/` | ANN and k-means benchmark workflows (Python), the standalone core benchmark (`core/`) and the component hot-path benchmarks (`hotpaths/`); see `benchmarks/README.md` |
 | `tests/` | C++ reference/unit tests (`unit/`), Python tests (`python/`), frozen fixtures (`fixtures/`), and consumer, dispatch, failure and allocation tests; see [Test structure](../tests/README.md#test-structure) |
 | `docs/docs/` | MkDocs site sources |
+| `docs/python_api.py` | MkDocs hook that renders `python_bindings/*.pyi` as the Python API reference (`docs/docs/api/`) without importing the package; it fails when a public name has no entry there |
 | `docs/maintaining.md` | CI routing, required checks, pull request labels and releases |
 | `cmake/` | The installed package configuration template (`rabitqlibConfig.cmake.in`) and OpenMP discovery (`rabitqOpenMP.cmake`) |
 | `scripts/`, `.github/` | Format and analysis scripts, and the [consumer ISA probe](#consumer-isa-probe)'s probe list, allowlists and checker (`scripts/consumer_isa/`); CI workflows, actions and automation scripts (see `docs/maintaining.md`) |
@@ -144,8 +145,8 @@ To apply Python formatting and safe automatic lint fixes before running the
 check:
 
 ```bash
-ruff check --fix python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts
-ruff format python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts
+ruff check --fix python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts docs/python_api.py
+ruff format python_bindings sample/python tests/python tests/test_mypy.py tests/test_pyright.py benchmarks scripts docs/python_api.py
 ```
 
 `check-python.sh` does not cover the CI automation in `.github/scripts`. CI also
@@ -868,6 +869,10 @@ python -m pytest tests/python/test_editor_support.py tests/python/test_quant_edi
 These checks require the `test,typing` extras and Node 24 as described there.
 The mypy and Pyright tests live outside `tests/python` and are not selected by a
 plain `python -m pytest` run with the repository's default `testpaths`.
+
+The stubs also generate the Python API reference: add new public `rabitqlib` names to a
+page in `docs/docs/api/` and run
+`python -m mkdocs build --strict --config-file docs/mkdocs.yml`.
 
 ## Naming conventions
 
