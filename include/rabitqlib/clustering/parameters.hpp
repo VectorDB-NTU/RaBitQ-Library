@@ -3,7 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
-// Training parameters of RaBitQKMeans, which IvfIndex::cp() and HnswIndex::cp() return.
+// Training parameters of RaBitQKMeans, which IvfIndex::cp(), HnswIndex::cp() and
+// IvfSsdIndex::cp() return.
 // Only standard headers: including this does not parse the k-means implementation.
 namespace rabitqlib {
 

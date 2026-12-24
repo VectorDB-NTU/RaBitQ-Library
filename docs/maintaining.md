@@ -212,7 +212,7 @@ Two scheduled runs on `main` cover what pull requests leave out. Neither can pub
 | Workflow | Time (UTC) | Checks |
 | --- | --- | --- |
 | `Release wheels` | Sunday 03:17 | Builds and tests the wheels of every supported Python version on all four platforms, on current runner images and dependencies, and saves the macOS OpenMP build that pull requests reuse |
-| `Weekly checks` | Sunday 02:17 | The full C++ suite with Clang's ASan/UBSan, and the [ThreadSanitizer](../tests/README.md#threadsanitizer) search tests |
+| `Weekly checks` | Sunday 02:17 | The full C++ suite, except IVF-SSD, with Clang's ASan/UBSan, and the [ThreadSanitizer](../tests/README.md#threadsanitizer) search tests |
 
 They do not gate merges or releases; GitHub notifies the person who last edited the
 schedule when one fails. Start either from the Actions page with **Run workflow** to

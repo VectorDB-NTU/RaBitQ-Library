@@ -4,8 +4,8 @@
 #include <stdexcept>
 
 namespace rabitqlib {
-// METRIC_COSINE is accepted only by the ANN indexes, which normalize vectors and
-// store inner-product codes; quantizers, FastScan and clustering reject it.
+// METRIC_COSINE is accepted only by the in-memory ANN indexes, which normalize vectors and
+// store inner-product codes; IVF-SSD, quantizers, FastScan and clustering reject it.
 enum MetricType : uint8_t { METRIC_L2, METRIC_IP, METRIC_COSINE };
 
 inline void validate_metric_type(MetricType metric_type) {

@@ -30,6 +30,13 @@ option(
     "Optimize generic code for the build machine"
     ${rabitq_native_default}
 )
+# Keep the parent project's setting. AUTO enables IVF-SSD on Linux when index
+# support is enabled and CMake finds libaio.
+if(NOT DEFINED RABITQ_BUILD_IVF_SSD)
+    set(RABITQ_BUILD_IVF_SSD AUTO CACHE STRING
+        "Build the IVF-SSD component (Linux, libaio): AUTO, ON or OFF")
+    set_property(CACHE RABITQ_BUILD_IVF_SSD PROPERTY STRINGS AUTO ON OFF)
+endif()
 # Local race checks of the C++ tests; see tests/README.md. Not run in CI.
 option(RABITQ_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
 
@@ -61,6 +68,35 @@ endif()
 if(RABITQ_USE_OPENMP)
     include(cmake/rabitqOpenMP.cmake)
     find_package(OpenMP REQUIRED COMPONENTS CXX)
+endif()
+
+string(TOUPPER "${RABITQ_BUILD_IVF_SSD}" rabitq_ivf_ssd_mode)
+if(NOT rabitq_ivf_ssd_mode MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR "RABITQ_BUILD_IVF_SSD must be AUTO, ON or OFF")
+endif()
+set(RABITQ_IVF_SSD_BUILT OFF)
+if(NOT rabitq_ivf_ssd_mode STREQUAL "OFF")
+    set(rabitq_ivf_ssd_missing "")
+    if(NOT RABITQ_BUILD_INDEX)
+        set(rabitq_ivf_ssd_missing "RABITQ_BUILD_INDEX=ON")
+    elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(rabitq_ivf_ssd_missing "Linux")
+    else()
+        include(cmake/rabitqLibaio.cmake)
+        if(NOT TARGET rabitqlib::libaio)
+            set(rabitq_ivf_ssd_missing "libaio (libaio.h and the aio library)")
+        endif()
+    endif()
+    if(rabitq_ivf_ssd_missing)
+        if(rabitq_ivf_ssd_mode STREQUAL "ON")
+            message(FATAL_ERROR
+                "RABITQ_BUILD_IVF_SSD=ON requires ${rabitq_ivf_ssd_missing}")
+        endif()
+        message(STATUS "Not building the IVF-SSD component: it requires "
+            "${rabitq_ivf_ssd_missing}")
+    else()
+        set(RABITQ_IVF_SSD_BUILT ON)
+    endif()
 endif()
 
 add_library(rabitq_compile_options INTERFACE)
@@ -347,6 +383,32 @@ if(RABITQ_BUILD_INDEX)
 
     list(APPEND RABITQ_INSTALL_TARGETS rabitq_index)
 endif()
+if(RABITQ_IVF_SSD_BUILT)
+    add_library(rabitq_ivf_ssd STATIC
+        src/index/ivf_ssd/aio.cpp
+        src/index/ivf_ssd/codec.cpp
+        src/index/ivf_ssd/collector.cpp
+        src/index/ivf_ssd/engine.cpp
+        src/index/ivf_ssd/irq.cpp
+        src/index/ivf_ssd/ivf_ssd_index.cpp
+        src/index/ivf_ssd/layout.cpp
+        src/index/ivf_ssd/persistence.cpp
+        src/index/ivf_ssd/routing.cpp
+        src/index/ivf_ssd/search.cpp
+        src/index/ivf_ssd/writer.cpp
+    )
+    add_library(rabitqlib::ivf_ssd ALIAS rabitq_ivf_ssd)
+    target_link_libraries(rabitq_ivf_ssd PUBLIC rabitq_index PRIVATE rabitqlib::libaio)
+    target_compile_definitions(rabitq_ivf_ssd PRIVATE
+        RABITQ_LIBRARY_VERSION="${PROJECT_VERSION}"
+    )
+    set_target_properties(rabitq_ivf_ssd PROPERTIES
+        EXPORT_NAME ivf_ssd
+        POSITION_INDEPENDENT_CODE ON
+    )
+    rabitq_configure_target(rabitq_ivf_ssd)
+    list(APPEND RABITQ_INSTALL_TARGETS rabitq_ivf_ssd)
+endif()
 set_target_properties(rabitq_compile_options PROPERTIES EXPORT_NAME compile_options)
 
 install(TARGETS ${RABITQ_INSTALL_TARGETS}
@@ -380,13 +442,21 @@ if(RABITQ_BUILD_FASTSCAN)
 endif()
 if(RABITQ_BUILD_INDEX)
     install(DIRECTORY include/rabitqlib/index include/rabitqlib/clustering
-        DESTINATION "${rabitq_include_dir}")
+        DESTINATION "${rabitq_include_dir}"
+        PATTERN "ivf_ssd_index.hpp" EXCLUDE
+        PATTERN "ivf_ssd" EXCLUDE)
     install(FILES include/rabitqlib/utils/io.hpp
         include/rabitqlib/utils/stopw.hpp DESTINATION "${rabitq_include_dir}/utils")
     # The library compiles the vendored hnswlib, and HNSW-RaBitQ derives from it;
     # its headers stay private, but its license ships with the binaries.
     install(FILES include/rabitqlib/third/hnswlib/LICENSE
         DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/rabitqlib" RENAME hnswlib-LICENSE)
+endif()
+if(RABITQ_IVF_SSD_BUILT)
+    install(FILES include/rabitqlib/index/ivf_ssd_index.hpp
+        DESTINATION "${rabitq_include_dir}/index")
+    install(DIRECTORY include/rabitqlib/index/ivf_ssd
+        DESTINATION "${rabitq_include_dir}/index")
 endif()
 
 set(rabitqlib_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/rabitqlib")
@@ -412,6 +482,10 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/rabitqlibConfigVersion.cmake"
     DESTINATION "${rabitqlib_cmake_dir}"
 )
+if(RABITQ_IVF_SSD_BUILT)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/rabitqLibaio.cmake"
+        DESTINATION "${rabitqlib_cmake_dir}")
+endif()
 
 if(RABITQ_BUILD_TESTS OR RABITQ_BUILD_BENCHMARKS)
     enable_testing()

@@ -9,13 +9,13 @@ namespace rabitqlib {
 using PID = uint32_t;
 inline constexpr PID kPidMax = 0xFFFFFFFF;
 
-// A point ID at the IvfIndex, HnswIndex and SymqgIndex API: the row number the index
-// assigned to the point.
+// A point ID at the IvfIndex, HnswIndex, SymqgIndex and IvfSsdIndex API: the row number
+// the index assigned to the point.
 using Id = int64_t;
 // A search result slot without a point.
 inline constexpr Id kNoId = -1;
 
-// Settings of IvfIndex::add and HnswIndex::add.
+// Settings of IvfIndex::add, HnswIndex::add and IvfSsdIndex::add.
 struct AddOptions {
     // Cluster of each point, or nullptr to route each point with the index's routing,
     // which may be approximate.

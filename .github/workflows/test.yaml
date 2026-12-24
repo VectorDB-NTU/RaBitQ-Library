@@ -46,12 +46,17 @@ jobs:
           python -m pip install "numpy>=1.23" "pybind11>=2.12"
       - name: Locate pybind11
         run: echo "pybind11_DIR=$(python -m pybind11 --cmakedir)" >> "$GITHUB_ENV"
+      - name: Install libaio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio-dev
       - name: Configure compilation database
         run: >-
           cmake -S . -B build-tidy -G Ninja
           -DRABITQ_BUILD_SAMPLES=OFF
           -DRABITQ_BUILD_TESTS=OFF
           -DRABITQ_BUILD_PYTHON_BINDINGS=ON
+          -DRABITQ_BUILD_IVF_SSD=ON
           -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           -DCMAKE_BUILD_TYPE=Release
           -Dpybind11_DIR="$pybind11_DIR"
@@ -127,6 +132,10 @@ jobs:
       - name: Test the checker
         if: matrix.compiler == 'gcc'
         run: python3 -m unittest discover -s scripts/consumer_isa
+      - name: Install libaio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio-dev
       # The Eigen include check uses GCC's preprocessor and runs in its job.
       - name: Check consumer ISA divergence, and public Eigen includes with GCC
         run: >-
@@ -246,15 +255,21 @@ jobs:
         run: |
           cmake --version
           ninja --version
+      - name: Install libaio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio-dev
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=ON -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=ON -DRABITQ_BUILD_IVF_SSD=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build
-      # The installed-consumer job runs the full portable Release suite.
+      # The installed-consumer job runs the full portable Release suite, except IVF-SSD.
       - name: Test native build smoke coverage
+        env:
+          RABITQ_REQUIRE_DIRECT_IO: "1"
         run: >-
           ctest --test-dir build --output-on-failure --no-tests=error -LE compile-failure
-          -R 'MatrixDispatchTest|FloatDistance|FastScan|QGKMeansTest.TrainsAndReturnsAssignmentsForFinalCentroids|RaBitQKMeansTest.FinalModesKeepFlatLloydAssignmentsAcrossClusterCounts'
+          -R 'MatrixDispatchTest|FloatDistance|FastScan|QGKMeansTest.TrainsAndReturnsAssignmentsForFinalCentroids|RaBitQKMeansTest.FinalModesKeepFlatLloydAssignmentsAcrossClusterCounts|IvfSsd'
       - name: Install example test dependencies
         run: python -m pip install numpy pytest
       - name: Test C++ examples
@@ -266,14 +281,15 @@ jobs:
           cmake --install build --prefix "$PWD/rabitqlib-native-install"
           cmake -S tests/consumer -B build-native-consumer -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$PWD/rabitqlib-native-install"
+            -DCMAKE_PREFIX_PATH="$PWD/rabitqlib-native-install" \
+            -DRABITQ_EXPECT_IVF_SSD=ON
           cmake --build build-native-consumer
           ctest --test-dir build-native-consumer --output-on-failure --no-tests=error
       - name: Test add_subdirectory isolation
         run: |
           cmake -S tests/consumer -B build-source-consumer -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DRABITQ_SOURCE_DIR="$PWD" \
-            -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON
+            -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON -DRABITQ_EXPECT_IVF_SSD=ON
           cmake --build build-source-consumer
           ctest --test-dir build-source-consumer --output-on-failure --no-tests=error
 
@@ -399,12 +415,17 @@ jobs:
         run: |
           cmake --version
           ninja --version
+      - name: Install libaio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio-dev
       # Keep assertions and source locations without full variable debug information.
       - name: Configure
         run: >-
           cmake -S . -B build-sanitizers -G Ninja
           -DRABITQ_BUILD_SAMPLES=OFF
           -DRABITQ_BUILD_TESTS=ON
+          -DRABITQ_BUILD_IVF_SSD=ON
           -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           -DRABITQ_ENABLE_SANITIZERS=ON
           -DCMAKE_BUILD_TYPE=Debug
@@ -624,7 +645,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install build tools
-        run: sudo apt-get update -qq && sudo apt-get install -y cmake ninja-build
+        run: sudo apt-get update -qq && sudo apt-get install -y cmake ninja-build libaio-dev
       - uses: ./.github/actions/setup-ccache
         with:
           key: gcc-portable
@@ -633,9 +654,11 @@ jobs:
           test "$(uname -m)" = aarch64
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=OFF \
-            -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
+            -DRABITQ_BUILD_IVF_SSD=ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           ! grep -E -- '-mavx|_avx[25].*\.cpp' build/compile_commands.json
       - name: Build and run C++ tests
+        env:
+          RABITQ_REQUIRE_DIRECT_IO: "1"
         run: |
           cmake --build build --parallel 4
           ctest --test-dir build --output-on-failure --no-tests=error --parallel 4 \
@@ -644,7 +667,8 @@ jobs:
         run: |
           cmake --install build --prefix "$RUNNER_TEMP/rabitq-install"
           cmake -S tests/consumer -B build-consumer -G Ninja \
-            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/rabitq-install"
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/rabitq-install" \
+            -DRABITQ_EXPECT_IVF_SSD=ON
           cmake --build build-consumer --parallel 4
           ctest --test-dir build-consumer --output-on-failure --no-tests=error
       - uses: ./.github/actions/save-ccache

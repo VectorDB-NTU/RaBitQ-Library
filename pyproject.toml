@@ -58,10 +58,11 @@ typing = ["pyright==1.1.414"]
 wheel.packages = []
 
 # Python wheels include the extension and its core/FastScan/index dependencies;
-# C++ sample executables are disabled.
+# C++ sample executables and IVF-SSD, which has no Python binding, are disabled.
 cmake.args = [
     "-DRABITQ_BUILD_PYTHON_BINDINGS=ON",
     "-DRABITQ_BUILD_SAMPLES=OFF",
+    "-DRABITQ_BUILD_IVF_SSD=OFF",
     "-DCMAKE_BUILD_TYPE=Release"
 ]
 

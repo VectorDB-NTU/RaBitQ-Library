@@ -4,6 +4,7 @@ project(rabitqlib_consumer LANGUAGES CXX)
 
 set(RABITQ_SOURCE_DIR "" CACHE PATH "Consume the source tree instead of an installed package")
 option(RABITQ_EXPECT_SANITIZERS "Require sanitizer usage requirements from the package" OFF)
+option(RABITQ_EXPECT_IVF_SSD "Require the ivf_ssd component" OFF)
 find_package(OpenMP REQUIRED)
 if(RABITQ_SOURCE_DIR)
     set(RABITQ_BUILD_SAMPLES OFF)
@@ -11,9 +12,17 @@ if(RABITQ_SOURCE_DIR)
     set(RABITQ_BUILD_PYTHON_BINDINGS OFF)
     add_subdirectory("${RABITQ_SOURCE_DIR}" rabitqlib)
     set(rabitq_options_target rabitq_compile_options)
+    if(TARGET rabitqlib::ivf_ssd)
+        set(rabitq_ivf_ssd_found TRUE)
+    else()
+        set(rabitq_ivf_ssd_found FALSE)
+    endif()
 else()
-    find_package(rabitqlib CONFIG REQUIRED)
+    # The ivf_ssd target is exported whenever the component was installed; only the
+    # component's FOUND variable tells whether its libaio dependency was found too.
+    find_package(rabitqlib CONFIG REQUIRED OPTIONAL_COMPONENTS ivf_ssd)
     set(rabitq_options_target rabitqlib::compile_options)
+    set(rabitq_ivf_ssd_found ${rabitqlib_ivf_ssd_FOUND})
     # Check the installation the package was found in, however it was located.
     get_target_property(rabitq_include rabitqlib::index INTERFACE_INCLUDE_DIRECTORIES)
     list(GET rabitq_include 0 rabitq_include)
@@ -30,6 +39,9 @@ else()
     if(NOT EXISTS "${rabitq_prefix}/share/doc/rabitqlib/hnswlib-LICENSE")
         message(FATAL_ERROR "hnswlib license not installed")
     endif()
+endif()
+if(RABITQ_EXPECT_IVF_SSD AND NOT rabitq_ivf_ssd_found)
+    message(FATAL_ERROR "RABITQ_EXPECT_IVF_SSD=ON, but the ivf_ssd component was not found")
 endif()
 
 # Check the raw public interface as well as evaluated consumer options below.
@@ -111,6 +123,20 @@ enable_testing()
 add_test(NAME rabitqlib_consumer COMMAND rabitqlib_consumer)
 add_test(NAME index_api_header_boundary COMMAND index_api_header_boundary)
 add_test(NAME hnswlib_interposition COMMAND hnswlib_interposition)
+
+if(rabitq_ivf_ssd_found)
+    # The IVF-SSD class also hides libaio.
+    add_executable(ivf_ssd_index_header_boundary ivf_ssd_index_headers.cpp)
+    target_link_libraries(ivf_ssd_index_header_boundary PRIVATE rabitqlib::ivf_ssd)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ivf-ssd-forbidden")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ivf-ssd-forbidden/libaio.h"
+        "#error IVF-SSD API header imports libaio\n")
+    target_include_directories(ivf_ssd_index_header_boundary BEFORE PRIVATE
+        "${CMAKE_CURRENT_BINARY_DIR}/forbidden"
+        "${CMAKE_CURRENT_BINARY_DIR}/index-api-forbidden"
+        "${CMAKE_CURRENT_BINARY_DIR}/ivf-ssd-forbidden")
+    add_test(NAME ivf_ssd_index_header_boundary COMMAND ivf_ssd_index_header_boundary)
+endif()
 
 # Inspect evaluated, transitive usage requirements rather than just the direct
 # properties of the public interface target. This works with multi-config builds.

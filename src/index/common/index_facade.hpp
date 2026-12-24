@@ -12,8 +12,8 @@
 #include "rabitqlib/index/types.hpp"
 #include "search_buffer.hpp"
 
-// Checks and settings that the IvfIndex, HnswIndex and SymqgIndex classes share. Their
-// messages are the ones the Python classes raise.
+// Checks and settings that the IvfIndex, HnswIndex, SymqgIndex and IvfSsdIndex classes
+// share. Their messages are the ones the Python classes raise.
 namespace rabitqlib::index_facade {
 
 // The parameters of one training call: an explicit num_threads overrides cp's.

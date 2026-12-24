@@ -9,7 +9,7 @@
 namespace rabitqlib {
 
 /**
- * Centroid training parameters for IvfIndex::train and HnswIndex::train: 10
+ * Centroid training parameters for IvfIndex::train, HnswIndex::train and IvfSsdIndex: 10
  * iterations, as in Faiss IVF, on a sample of at most 256 points per centroid, spherical
  * k-means for inner product and cosine, and the given seed. The k-means classes keep
  * their own defaults, which train on all points.
@@ -29,8 +29,8 @@ inline rabitqkmeans::RaBitQKMeansParameters default_training_parameters(
 }
 
 namespace ivf {
-// IvfIndex training (train and the first add) uses RaBitQKMeans up to this many
-// clusters and QGKMeans above it.
+// IvfIndex training (train and the first add) and IvfSsdIndex, for its clusters and IRQ
+// inner clusters, use RaBitQKMeans up to this many clusters and QGKMeans above it.
 // Tentative: this threshold has not been measured.
 inline constexpr size_t kMaxRaBitQKMeansClusters = 2000;
 }  // namespace ivf

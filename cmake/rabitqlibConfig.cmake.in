@@ -7,6 +7,19 @@ if(rabitqlib_USE_OPENMP)
     find_dependency(OpenMP REQUIRED COMPONENTS CXX)
 endif()
 
+# Static IVF-SSD consumers also need libaio on the target system.
+set(rabitqlib_ivf_ssd_FOUND @RABITQ_IVF_SSD_BUILT@)
+if(rabitqlib_ivf_ssd_FOUND)
+    include("${CMAKE_CURRENT_LIST_DIR}/rabitqLibaio.cmake")
+    if(NOT TARGET rabitqlib::libaio)
+        set(rabitqlib_ivf_ssd_FOUND FALSE)
+        if(rabitqlib_FIND_REQUIRED_ivf_ssd)
+            set(rabitqlib_NOT_FOUND_MESSAGE
+                "rabitqlib component ivf_ssd requires libaio, which was not found")
+        endif()
+    endif()
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/rabitqlibTargets.cmake")
 
 set(rabitqlib_core_FOUND TRUE)

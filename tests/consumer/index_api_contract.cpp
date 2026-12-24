@@ -10,6 +10,11 @@
 #include "rabitqlib/index/hnsw_index.hpp"
 #include "rabitqlib/index/ivf_index.hpp"
 #include "rabitqlib/index/symqg_index.hpp"
+// Installed only with the optional ivf_ssd component; the checks below need no library.
+#if __has_include("rabitqlib/index/ivf_ssd_index.hpp")
+#include "rabitqlib/index/ivf_ssd_index.hpp"
+#define RABITQ_TEST_IVF_SSD
+#endif
 
 // The contract that the supported index classes share (docs/docs/index/usage.md, "Shared
 // index class contract"), checked at compile time against the installed headers.
@@ -27,7 +32,8 @@ using rabitqlib::rabitqkmeans::RaBitQKMeansParameters;
 
 using ThreadCount = std::optional<size_t>;
 
-template <typename Index, typename SearchOptions>
+// SavedIndex is how save takes the index: IvfSsdIndex::save changes it.
+template <typename Index, typename SearchOptions, typename SavedIndex = const Index&>
 constexpr bool has_shared_members() {
     static_assert(!std::is_copy_constructible_v<Index>);
     static_assert(!std::is_copy_assignable_v<Index>);
@@ -38,7 +44,7 @@ constexpr bool has_shared_members() {
         std::is_same_v<decltype(Index::load(std::declval<const char*>())), Index>
     );
     static_assert(std::is_same_v<
-                  decltype(std::declval<const Index&>().save(std::declval<const char*>())),
+                  decltype(std::declval<SavedIndex>().save(std::declval<const char*>())),
                   void>);
     static_assert(std::is_same_v<
                   decltype(std::declval<const Index&>().search(
@@ -143,6 +149,27 @@ static_assert(
 static_assert(std::is_same_v<
               decltype(std::declval<const HnswIndex&>().cp()),
               const RaBitQKMeansParameters&>);
+
+#if defined(RABITQ_TEST_IVF_SSD)
+using rabitqlib::IvfSsdIndex;
+using rabitqlib::IvfSsdLoadOptions;
+using rabitqlib::IvfSsdSearchOptions;
+
+static_assert(has_shared_members<IvfSsdIndex, IvfSsdSearchOptions, IvfSsdIndex&>());
+static_assert(std::is_same_v<decltype(IvfSsdLoadOptions::num_threads), ThreadCount>);
+static_assert(std::is_same_v<
+              decltype(&IvfSsdIndex::train),
+              void (IvfSsdIndex::*)(const float*, size_t, ThreadCount)>);
+static_assert(std::is_same_v<
+              decltype(&IvfSsdIndex::save),
+              void (IvfSsdIndex::*)(const char*, ThreadCount)>);
+// set_centroids is overloaded; the cast names the signature.
+static_assert(
+    static_cast<void (IvfSsdIndex::*)(const float*, ThreadCount)>(
+        &IvfSsdIndex::set_centroids
+    ) != nullptr
+);
+#endif
 
 }  // namespace
 

@@ -109,9 +109,9 @@ Both FHT methods map a vector of `dim` float32 values, zero-padded to `n = padde
 
 ## Index files, format 2
 
-> **Status:** 0.9 is the first release that writes format 2 (#211, #212). IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG read and write it, including the cosine metric; the container is `src/index/format/format2.*`. IVF-SSD and companion files are not implemented, and their parts of this specification may change until a release writes them.
+> **Status:** 0.9 is the first release that writes format 2 (#211, #212). IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG read and write it, including the cosine metric; the container is `src/index/format/format2.*`. IVF-SSD reads and writes it with a companion file (`src/index/ivf_ssd/`). No release has written IVF-SSD files yet, so their parts of this specification may change until one does.
 
-Format 2 is one container for IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG, and later for the SSD-resident IVF index from RaBitQ-SSD. It replaces the per-index layouts: IVF-RaBitQ `RABQIDX1` version 2 (readers also accept version 1, which no release wrote), its raw-vector layout `RBFQRAW1` and its unversioned layout, the unversioned HNSW-RaBitQ layout, SymphonyQG's quantized version 1 and its raw layout, and the unversioned hnswlib sidecar `<file>.hnsw` of IVF-RaBitQ. Every released layout stays readable (see [Earlier layouts](#earlier-layouts)); `save` always writes format 2.
+Format 2 is one container for IVF-RaBitQ, HNSW-RaBitQ, SymphonyQG and IVF-SSD, the SSD-resident IVF index from RaBitQ-SSD. It replaces the per-index layouts: IVF-RaBitQ `RABQIDX1` version 2 (readers also accept version 1, which no release wrote), its raw-vector layout `RBFQRAW1` and its unversioned layout, the unversioned HNSW-RaBitQ layout, SymphonyQG's quantized version 1 and its raw layout, and the unversioned hnswlib sidecar `<file>.hnsw` of IVF-RaBitQ. Every released layout stays readable (see [Earlier layouts](#earlier-layouts)); `save` always writes format 2.
 
 The number continues the name used in #212. An index file is told apart from earlier layouts by its magic, not by the version, so the unrelated IVF-RaBitQ `RABQIDX1` version 2 does not clash. The header is not a [blob](#blobs): a blob checksums its whole body, which is too costly for large index files, so index files have their own container and nest blobs in sections.
 
@@ -148,7 +148,7 @@ The fields below take 128 bytes. `header_bytes` is a multiple of 8 and at least 
 | 16 | 8 | u64 | `incompat_features` | See [Feature flags](#feature-flags) |
 | 24 | 8 | u64 | `ro_compat_features` | |
 | 32 | 8 | u64 | `compat_features` | |
-| 40 | 4 | u32 | `index_kind` | 1 = IVF-RaBitQ, 2 = HNSW-RaBitQ, 3 = SymphonyQG; 4 = IVF-SSD (reserved). Unknown values are rejected |
+| 40 | 4 | u32 | `index_kind` | 1 = IVF-RaBitQ, 2 = HNSW-RaBitQ, 3 = SymphonyQG, 4 = IVF-SSD. Unknown values are rejected |
 | 44 | 4 | u32 | `metric` | 1 = L2, 2 = inner product, 3 = cosine. See [Metrics](#metrics) |
 | 48 | 8 | u64 | `dim` | Original dimension, at least 1 |
 | 56 | 8 | u64 | `padded_dim` | Working dimension; a multiple of 32, at least `dim` and at most 65,536 (the rotator's limit). Readers use the stored value and never recompute it |
@@ -156,14 +156,14 @@ The fields below take 128 bytes. `header_bytes` is a multiple of 8 and at least 
 | 68 | 4 | u32 | `raw_type` | Element type of stored raw vectors: 0 = none, 1 = float32, 2 = uint8 |
 | 72 | 4 | u32 | `id_bits` | Width of the point IDs stored in the file: 32 or 64 |
 | 76 | 4 | u32 | `flags` | Bit 0, `seed_known`: `seed` is valid |
-| 80 | 8 | u64 | `seed` | The index's construction seed. Zero when `seed_known` is clear, which a file migrated from an earlier layout has. IVF-RaBitQ: the rotation and training seed, at most 2^32 − 1. HNSW-RaBitQ: the graph-level and training seed, whose low 32 bits seeded the rotation; when `seed_known` is clear, points added later get the levels seed 100 gives. SymphonyQG: the rotation seed, at most 2^32 − 1, which Python also uses for graph construction. The rotator blob records the rotation seed again |
+| 80 | 8 | u64 | `seed` | The index's construction seed. Zero when `seed_known` is clear, which a file migrated from an earlier layout has. IVF-RaBitQ: the rotation and training seed, at most 2^32 − 1. HNSW-RaBitQ: the graph-level and training seed, whose low 32 bits seeded the rotation; when `seed_known` is clear, points added later get the levels seed 100 gives. SymphonyQG: the rotation seed, at most 2^32 − 1, which Python also uses for graph construction. IVF-SSD: the rotation and training seed, at most 2^32 − 1. The rotator blob records the rotation seed again |
 | 88 | 8 | u64 | `num_points` | Stored points, including removed ones |
 | 96 | 8 | u64 | `section_table_offset` | A multiple of 8, at least `header_bytes` |
 | 104 | 4 | u32 | `section_count` | At least 1 |
 | 108 | 4 | u32 | `header_crc32` | Over the header with this field taken as zero, followed by the section table |
 | 112 | 16 | ASCII | `writer_version` | Library version that wrote the file, printable ASCII, NUL-padded. For error messages only: readers neither branch on it nor validate it, and messages show the bytes before the first NUL, with backslashes and bytes outside printable ASCII as `\xNN` |
 
-The Python `nbits` maps to these fields as follows. IVF-RaBitQ `nbits` 1–9 is `code_bits`. IVF-RaBitQ `nbits = 32` is `code_bits = 1` with `raw_type = float32`, because it keeps 1-bit FastScan codes and reranks with raw vectors. SymphonyQG `nbits = 32` is `code_bits = 0` with `raw_type = float32`.
+The Python `nbits` maps to these fields as follows. IVF-RaBitQ `nbits` 1–9 is `code_bits`. IVF-RaBitQ `nbits = 32` is `code_bits = 1` with `raw_type = float32`, because it keeps 1-bit FastScan codes and reranks with raw vectors. SymphonyQG `nbits = 32` is `code_bits = 0` with `raw_type = float32`. In C++, IVF-SSD `nbits` 2–9 is `code_bits`, and its `nbits = 32` is `code_bits = 1` with `raw_type` the element type of the added points, float32 or uint8.
 
 ### Section table
 
@@ -176,9 +176,9 @@ The Python `nbits` maps to these fields as follows. IVF-RaBitQ `nbits` 1–9 is 
 | 24 | 4 | u32 | `crc32` | Over the section's bytes when `checksummed` is set; zero otherwise |
 | 28 | 4 | — | reserved | |
 
-Kind 0 is reserved, and a kind appears at most once. Section flags other than the two above are rejected; a later version cannot add a section flag without a new `version`. Writers checksum the header-like sections (parameters, cluster sizes, companions), whose values size later allocations, and leave bulk data unchecksummed, so that loading a large index does not read it twice. A reader verifies the checksum of a section it knows exactly when `checksummed` is set. Per-point arrays such as `hnsw_levels` count as bulk data: the header fixes their size, and readers check every value against its limit.
+Kind 0 is reserved, and a kind appears at most once. Section flags other than the two above are rejected; a later version cannot add a section flag without a new `version`. Writers checksum the header-like sections (parameters, cluster sizes, inner cluster sizes, companions), whose values size later allocations, and leave bulk data unchecksummed, so that loading a large index does not read it twice. A reader verifies the checksum of a section it knows exactly when `checksummed` is set. Per-point arrays such as `hnsw_levels` count as bulk data: the header fixes their size, and readers check every value against its limit.
 
-No checksum therefore covers any other section, among them the centroids and routing data, the IDs, the codes, the rerank records and raw vectors, and the graph records; the rotator section is covered only by its blob's own CRC-32. A reader checks their sizes, their layout and the rules that the sections below state, so damage there can load without an error. To detect it, verify the file outside the library, for example with a SHA-256 of the whole file.
+No checksum therefore covers any other section, among them the centroids and routing data, the IDs, the codes, the rerank records and raw vectors, and the graph records; the rotator section is covered only by its blob's own CRC-32, and `ivf_ssd_centroids` only by the companion entry's [`fingerprint`](#companion-files). A reader checks their sizes, their layout and the rules that the sections below state, so damage there can load without an error. To detect it, verify the file outside the library, for example with a SHA-256 of the whole file.
 
 A section the reader does not know is handled by its `required` bit: a required one rejects the file, and an optional one is skipped without reading it, so its checksum is not verified. A writer marks a section optional only if dropping it leaves a correct index, for example a cache that can be recomputed. `save` drops optional sections it does not know.
 
@@ -212,7 +212,7 @@ Normalization computes `scale = 1 / sqrt(s)` in double precision, where `s` is t
 
 ### Point IDs
 
-Python `search`, `add` and `remove` use `int64` IDs, and a missing search result is `-1` (#211). `id_bits` records what the file stores. The in-memory indexes keep 32-bit row numbers internally and write `id_bits = 32`; their upper limit stays below 2^31 points (the search-buffer marker bit). IVF-SSD writes `id_bits = 64`. A reader rejects an `id_bits` its index kind does not support.
+Python `search`, `add` and `remove` use `int64` IDs, and a missing search result is `-1` (#211). `id_bits` records what the file stores. The in-memory indexes keep 32-bit row numbers internally and write `id_bits = 32`; their upper limit stays below 2^31 points (the search-buffer marker bit). IVF-SSD writes `id_bits = 32` when `num_points` is at most 2^32 and `id_bits = 64` above; its IDs keep no marker bit. A reader rejects an `id_bits` its index kind does not support.
 
 ### Section kinds
 
@@ -238,8 +238,16 @@ Kinds 1–255 are shared, 256–511 are IVF-RaBitQ, 512–767 HNSW-RaBitQ, 768�
 | 768 | `qg_params` | SymphonyQG | `max_degree` u64; `entry_point` u64; `ef_construction` u64 (0 = unknown); `init` u32 (0 = unknown, 1 = PiPNN, 2 = random); reserved u32 |
 | 769 | `qg_centroid` | SymphonyQG, `code_bits > 0` | `padded_dim` f32 |
 | 770 | `qg_records` | SymphonyQG | `num_points` [records](#symphonyqg-records) |
+| 1024 | `ivf_ssd_params` | IVF-SSD | 48 bytes: `num_clusters` u64; `mem_dim` u64; `routing` u32 (1 = flat, 3 = HNSW, 4 = IRQ); reserved u32; `num_inner_clusters` u64 (0 unless IRQ); `data_pages` u64; `build_id` u64 |
+| 1025 | `ivf_ssd_cluster_sizes` | IVF-SSD | `num_clusters` × u64; the sum equals `num_points` |
+| 1026 | `ivf_ssd_centroids` | IVF-SSD | The rotated encoding centers, `num_clusters × padded_dim` f32 |
+| 1027 | `ivf_ssd_hnsw_routing` | IVF-SSD, HNSW | The [HNSW routing graph](#hnsw-routing-graph) of the routing vectors |
+| 1028 | `ivf_ssd_irq_sizes` | IVF-SSD, IRQ | `ex_bits` u32 = 8; reserved u32; `num_inner_clusters` × u64, the size of each inner cluster |
+| 1029 | `ivf_ssd_irq_routing` | IVF-SSD, IRQ | The [IRQ routing](#irq-routing): inner centroids, members, FastScan blocks and extra-bit records |
+| 1030 | `ivf_ssd_codes` | IVF-SSD | Per cluster in cluster order, `ceil(size / 32)` [FastScan blocks](#fastscan-blocks-version-1) of the first `mem_dim` coordinates |
+| 1031 | `ivf_ssd_ids` | IVF-SSD | Per point in cluster order, `id_bits`-wide IDs |
 
-An IVF file has exactly one routing section, the one that `ivf_params` names; a rerank section exactly when `code_bits > 1` or raw vectors are stored.
+An IVF file has exactly one routing section, the one that `ivf_params` names; a rerank section exactly when `code_bits > 1` or raw vectors are stored. An IVF-SSD file has the routing sections of the routing that `ivf_ssd_params` names and no others: none for flat, 1027 for HNSW, 1028 and 1029 for IRQ.
 
 `hnsw_levels` replaces the per-point length prefix of the earlier HNSW-RaBitQ layout, so a reader knows every size before reading the link lists.
 
@@ -304,6 +312,17 @@ The centroid graph of IVF-RaBitQ's HNSW routing is the layout hnswlib's `saveInd
 
 Then `count` base records of `record_bytes`: a u16 neighbor count of at most `max_m0`, a flags byte whose bit 0 (hnswlib's deletion mark) must be clear, a reserved byte, `max_m0` u32 neighbor IDs, the rotated centroid (`padded_dim` f32) and its label (u64). Then, per point in order, a u32 byte length followed by that many bytes of upper-layer link lists: `level` lists of `4 + 4 * max_m` bytes each, laid out as in the base record. Every neighbor ID is below `count` and has at least the level of the list that holds it.
 
+IVF-SSD writes the same layout with its routing vectors in place of the rotated centroids (see [IVF-SSD files](#ivf-ssd-files)).
+
+#### IRQ routing
+
+IVF-SSD's IRQ routing is a two-level index of the `num_clusters` routing vectors: inner clusters group them, and each member is quantized for L2 against its inner centroid with 9 bits per coordinate, the sign bit in a FastScan block and 8 extra bits in a single-code record. Section `ivf_ssd_irq_routing` holds, in order:
+
+1. the inner centroids, `num_inner_clusters × padded_dim` f32, in the rotated domain;
+2. the members, `num_clusters` u32 cluster IDs grouped by inner cluster in inner-cluster order and increasing within each group; the sizes in `ivf_ssd_irq_sizes` delimit the groups, and every cluster ID appears exactly once;
+3. per inner cluster, `ceil(size / 32)` [FastScan blocks](#fastscan-blocks-version-1) of its members over `padded_dim` coordinates;
+4. per inner cluster, one [single-code record](#single-code-record) with `b = 8` per member, in member order.
+
 #### SymphonyQG records
 
 Every vertex has `max_degree` neighbor slots, a multiple of 32. Let `V` be the size of the vector part: `4 * dim` for raw vectors, or the [single-code record](#single-code-record) size with `b = code_bits` otherwise.
@@ -337,23 +356,81 @@ An HNSW-RaBitQ reader requires `num_points` from 1 to 2^31, `code_bits` from 1 t
 
 A SymphonyQG reader requires `id_bits = 32` and either raw vectors (`code_bits = 0`, `raw_type = float32`) or `code_bits` 4 or 8 with `raw_type` none; a seed, when known, of at most 2^32 − 1; `num_points` up to 2^31; in `qg_params`, a `max_degree` that is a positive multiple of 32 and below `num_points`, `entry_point` below `num_points`, `init` 0 to 2 and the reserved field zero; `qg_centroid` exactly when the codes are quantized; and every neighbor ID below `num_points`.
 
+### IVF-SSD files
+
+An IVF-SSD index is the main file and its [companion](#companion-files) `<file>.ssd`. The main file holds the rotated encoding centers (`ivf_ssd_centroids`) and what search keeps in memory: the routing, the IDs and the one-bit codes of the first `mem_dim` rotated coordinates (`ivf_ssd_codes`).
+
+Each cluster stores its points in one order, shared by `ivf_ssd_codes`, `ivf_ssd_ids` and the companion: by distance to the cluster's encoding center in the original domain, computed in double precision over the `dim` coordinates (squared L2, or minus the dot product for inner product), then by ID. The FastScan blocks hold the sign bits of each point's first `mem_dim` coordinates, and their factors give an estimate of the distance over all `padded_dim` coordinates from those bits.
+
+The routing vectors are the rotated encoding centers under L2 and their unit vectors under inner product, normalized as in [Metrics](#metrics). `load` builds flat routing from them, and can build another routing instead of the stored one.
+
+Besides the rules above, an IVF-SSD reader requires:
+
+- `metric` L2 or inner product, `dim` at least 64 and `padded_dim` a multiple of 64;
+- `code_bits` from 2 to 9 with `raw_type` none, or `code_bits = 1` with `raw_type` float32 or uint8;
+- `num_points` at least 1, and every stored ID below it; `id_bits = 32` only when `num_points` is at most 2^32;
+- a known seed of at most 2^32 − 1, and an FHT/block rotator;
+- in `ivf_ssd_params`, `num_clusters` from 1 to 2^31, `mem_dim` a multiple of 64 from 64 to `padded_dim`, `routing` 1, 3 or 4, the reserved field zero, `num_inner_clusters` from 1 to `num_clusters` for IRQ and 0 otherwise, and `data_pages` as the cluster sizes imply;
+- cluster sizes that add up to `num_points`;
+- when the stored routing is loaded, an HNSW graph that holds exactly the routing vectors of the stored centers, and for IRQ, `ex_bits = 8`, a zero reserved field, inner cluster sizes that add up to `num_clusters`, finite inner centroids and members that are a permutation of the cluster IDs;
+- one companion entry with role 1, the suffix `".ssd"`, and the `size` the cluster sizes imply;
+- a companion of that size whose header page is intact and records the same values as the main file;
+- centers whose fingerprint equals the companion entry's.
+
 ### Companion files
 
-Only IVF-SSD uses them. `<base>.ssd` holds the page-packed inverted lists, read with `O_DIRECT` and too large to keep in the main file. The `companions` section lists each one:
+Only IVF-SSD uses them. `<base>.ssd` holds the rest of each code, or the raw vectors, packed in pages and read with `O_DIRECT`. The `companions` section lists each one:
 
 | Offset | Size | Type | Field |
 | --- | --- | --- | --- |
-| 0 | 4 | u32 | `role`: 1 = SSD inverted lists |
+| 0 | 4 | u32 | `role`: 1 = IVF-SSD records |
 | 4 | 4 | u32 | reserved |
 | 8 | 32 | ASCII | `suffix` appended to the main file's path, such as `".ssd"`, NUL-padded; no path separators |
 | 40 | 8 | u64 | `size` in bytes |
 | 48 | 8 | u64 | `fingerprint` |
 
-`fingerprint` is the 64-bit FNV-1a hash that RaBitQ-SSD already uses (offset basis 1469598103934665603, prime 1099511628211) over the rotated centroids as f32 bytes. It is deterministic, so saving the same index twice gives identical files.
+`fingerprint` is a 64-bit FNV-1a hash with offset basis 1469598103934665603 and prime 1099511628211 over the rotated encoding centers of `ivf_ssd_centroids` as f32 bytes.
 
-A companion starts with a 4,096-byte header page: magic `"RABQSSD\0"`, version, `fingerprint`, `num_points` and `code_bits`, then zeros, with a CRC-32 over the page. Data pages follow at offset 4,096, keeping the 4,096-byte alignment that `O_DIRECT` needs. Loading rejects a missing companion, or one whose size, fingerprint or header does not match the main file.
+A companion starts with a 4,096-byte header page, followed by its data pages; data page `p` starts at byte `4096 * (1 + p)`, keeping the 4,096-byte alignment that `O_DIRECT` needs. Bytes 120 to 4,091 of the header page are zero.
 
-RaBitQ-SSD's swappable coarse quantizer is not a companion: the base does not pin one. A coarse-quantizer file is its own file and records the base's fingerprint, so the pairing is checked from the coarse side. Its layout is specified when IVF-SSD moves into the library.
+| Offset | Size | Type | Field |
+| --- | --- | --- | --- |
+| 0 | 8 | ASCII | `magic` = `"RABQSSD\0"` |
+| 8 | 4 | u32 | `version` = 1 |
+| 12 | 4 | u32 | `header_bytes` = 4096 |
+| 16 | 8 | u64 | `fingerprint`, as in the companion entry |
+| 24 | 8 | u64 | `build_id`, as in `ivf_ssd_params` |
+| 32 | 8 | u64 | `num_points` |
+| 40 | 4 | u32 | `code_bits` |
+| 44 | 4 | u32 | `raw_type` |
+| 48 | 8 | u64 | `num_clusters` |
+| 56 | 8 | u64 | `dim` |
+| 64 | 8 | u64 | `padded_dim` |
+| 72 | 8 | u64 | `mem_dim` |
+| 80 | 8 | u64 | `record_bytes` |
+| 88 | 8 | u64 | `records_per_read` |
+| 96 | 8 | u64 | `pages_per_read` |
+| 104 | 8 | u64 | `data_pages` |
+| 112 | 4 | u32 | `metric`, as in the header |
+| 116 | 4 | — | reserved |
+| 4092 | 4 | u32 | `crc32` over the page with this field taken as zero |
+
+The data pages hold one record per point. A record is `record_bytes` bytes long.
+
+- For quantized vectors, the record holds the sign bits of the point's last `padded_dim - mem_dim` coordinates in [HNSW sign code](#hnsw-sign-code) bit order, followed by a [single-code record](#single-code-record) with `b = code_bits - 1` over all `padded_dim` coordinates.
+- For raw vectors, the record holds the point's `dim` values of `raw_type`, followed by zeros up to `padded_dim` values.
+
+A read unit spans `pages_per_read = ceil(record_bytes / 4096)` pages and holds `records_per_read = max(1, floor(4096 / record_bytes))` consecutive records. Only the last unit of a cluster may hold fewer. No record crosses a unit boundary. Bytes after the last record in a unit are zero.
+
+Clusters appear in cluster order. Each starts a new unit and uses the point order in the main file. Cluster `c` starts at data page `sum over c' < c of ceil(size(c') / records_per_read) * pages_per_read`. The same sum over all clusters gives `data_pages`. As with other [bulk data](#section-table), the data pages have no checksum.
+
+`build_id` is the FNV-1a hash of the following little-endian values in order, using the same constants as `fingerprint`.
+
+1. `fingerprint`, `num_points`, `num_clusters` and `mem_dim` (u64 each).
+2. `code_bits` and `raw_type` (u32 each).
+3. In cluster order, one u64 digest per cluster.
+
+A cluster's digest is FNV-1a over the bytes of its FastScan blocks, its IDs and its data pages, in that order. A companion from another build is rejected even when its centers are the same.
 
 ### Reading
 

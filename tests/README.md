@@ -118,6 +118,19 @@ AVX-512 tests skip when the CPU or OS lacks the required features. Tests using
 `/dev/full` skip on Windows; native POSIX path tests compile only on their
 applicable platforms. Passing on an AVX2 machine does not verify AVX-512 execution.
 
+#### IVF-SSD
+
+IVF-SSD requires Linux and libaio. Set `TEST_TMPDIR` to a directory that supports
+`O_DIRECT`. Tests that need direct I/O skip if it is unavailable. Set
+`RABITQ_REQUIRE_DIRECT_IO=1` to make them fail instead.
+
+```bash
+sudo apt-get install -y libaio-dev
+cmake -S . -B build -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_IVF_SSD=ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+RABITQ_REQUIRE_DIRECT_IO=1 ctest --no-tests=error --test-dir build -R IvfSsd --output-on-failure
+```
+
 ## CI coverage
 
 The installed-consumer job runs the full portable Linux Release suite. The Ubuntu
@@ -133,6 +146,11 @@ Tests that expect a compile error depend on the compiler only and run in one job
 compiler: `Installed CMake consumer` (GCC), `Clang 23 (OpenMP ON)`,
 `Windows x86-64 (VS 2026)` and `Native Apple Silicon C++`. The other jobs skip them with
 `ctest -LE compile-failure`.
+
+The installed-consumer job omits IVF-SSD because it does not install libaio.
+The Ubuntu native and Linux ARM64 jobs require the IVF-SSD tests to run without
+skips and check the component in their consumer builds. The sanitizer and static
+analysis jobs also cover IVF-SSD.
 
 The portable Linux job also reuses its test binary under pinned
 [Intel SDE](https://www.intel.com/content/www/us/en/download/684897/intel-software-development-emulator.html)
@@ -234,6 +252,13 @@ instrumentation and runtime link options: Eigen's public inline allocation code
 depends on the sanitizer mode and must stay consistent with the core. Pass
 `-DRABITQ_EXPECT_SANITIZERS=ON` when testing such an installation with GCC/Clang.
 
+When CMake finds the installed IVF-SSD component and libaio
+(`rabitqlib_ivf_ssd_FOUND`), it builds `ivf_ssd_index_header_boundary`. This
+consumer links against `rabitqlib::ivf_ssd` and verifies that `IvfSsdIndex` compiles
+when implementation headers and `libaio.h` are unavailable. At run time it builds,
+saves, loads and searches an index in a temporary directory that must support `O_DIRECT`.
+Pass `-DRABITQ_EXPECT_IVF_SSD=ON` to fail configuration if the component is missing.
+
 Test source-tree consumption through `add_subdirectory` with the same consumer. Native
 tuning is off by default under `add_subdirectory`, so this native check opts in:
 
@@ -298,7 +323,8 @@ when a header that is private since 0.10 or the vendored hnswlib is installed, o
 license is not. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
 in the program and fails if HNSW routing calls it instead of the library's renamed copy;
 with a non-MSVC `nm`, `IndexVendoredSymbols` in the main suite also requires that
-`librabitq_index.a` has no symbol under `hnswlib`, and `CoreVendoredSymbols` that the core
+`librabitq_index.a` has no symbol under `hnswlib` (`IvfSsdVendoredSymbols` checks
+`librabitq_ivf_ssd.a`), and `CoreVendoredSymbols` that the core
 sources compiling Eigen under a private namespace reference nothing under `Eigen`. Numerical consumers forbid the removed
 `defines.hpp`.
 All FastScan batch layout/encoding coverage lives under `unit/rabitqlib/fastscan/`;
@@ -354,7 +380,8 @@ See [the fixture policy](fixtures/core_api_v1/README.md).
 - `common/`: shared C++ test utilities; use `rabitq_test::TempFile` for files a test
   writes so they are removed even after a failed assertion
 - `allocation/`, `dispatch/`, `failures/`, `integration/`: separate C++ executables for
-  no-allocation, dispatch/static-initialization, allocation-failure and CLI-index checks
+  no-allocation, dispatch/static-initialization, allocation- and write-failure and
+  CLI-index checks
 - `fixtures/`: frozen core API and persistence compatibility fixtures
 - `python/`: Python binding tests and persistence fixtures; `python/typing/` holds the
   public-API file the mypy and Pyright tests check
@@ -402,6 +429,11 @@ wraps C allocations to sweep HNSW-RaBitQ constructor failures and verify ownersh
 these under ASan/UBSan as well as Release; do not disable allocator-mismatch checking.
 `compact_codes_failure_test` covers cold scratch allocation and growth failures in
 serial and OpenMP encoding, including the public FastScan batch entry points.
+`ivf_ssd_failure_test` replaces `operator new` and wraps `pwrite` for the
+whole process. It injects one failure at a time during the first `add` (flat
+and IRQ routing), a later in-memory `add` and the `.ssd` writes of a budgeted
+`save`. It checks the index state after each failure and compares the files
+after a retry with those from a clean build.
 
 ## Python editor support
 
