@@ -20,6 +20,8 @@ empty:
 ./scripts/check-consumer-isa.sh --update-from DIR    # rewrite them from a run's lists
 ```
 
+## Requirements and compiled units
+
 It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake
 and GNU objdump. It covers IVF-SSD where libaio is installed, as in CI.
 The defaults are `g++-14`, `clang++-23`, `llvm-objdump-23` and
@@ -43,6 +45,8 @@ below twice, for the x86-64 baseline and with `-mavx512f -mavx512bw -mavx512dq -
   (the copy a consumer file making the same instantiation emits), so the inline functions
   and template instantiations the library emits out of line need no list.
 
+## What counts as a divergence
+
 A copy of a weak function includes the local functions its code reaches (GCC clones and
 `.cold` parts, OpenMP bodies, `static` helpers), since the linker keeps them with whichever
 copy it picks, and copies from different units of one compiler are compared with each other.
@@ -50,7 +54,9 @@ A function fails when an AVX-512 copy contains zmm, an opmask register, any EVEX
 instruction or a VEX-encoded ymm instruction and a baseline copy contains none. Copies that
 differ only in VEX-encoded scalar or xmm instructions (including FMA and AVX2) are accepted,
 which is why programs that mix ISA flags need a CPU with those extensions (see the C++
-integration page). At `-O0` compilers emit every inline function, and every special member
+integration page).
+
+At `-O0` compilers emit every inline function, and every special member
 defined in a class or left implicit, in each file that uses it. For the library's own
 functions and classes those copies too differ only in VEX-encoded scalar and xmm
 instructions, which the same CPU requirement covers; this was measured for the current
@@ -58,6 +64,7 @@ classes with GCC 14 and Clang 23, and CI does not check it (a member such as a
 zero-initialized `float` array makes GCC's AVX-512 copy store with zmm). Vendored Eigen goes
 further: at `-O0` its copies call helpers named after the vector width, so a file compiled
 for the baseline can run AVX-512 code through them.
+
 Functions defined in installed headers count, including vendored Eigen
 where a probe or library source emits it. Functions of the C++ standard
 library (`std::`, `__gnu_cxx::`, also when instantiated over library types or lambdas) and
@@ -67,12 +74,16 @@ namespaces only library sources create (the renamed Eigen of the matrix backends
 hnswlib, which `src/index/ivf/hnswlib.hpp` renames), nor vendored functions that only the
 generated header units emit.
 
+## Run one compiler's half
+
 `--compiler gcc` or `--compiler clang` runs one compiler's half, as each CI job does. It
 needs only that compiler besides the tools, builds and installs with it, compares only its
 entries and checks only its version; with `--update` it rewrites only its entries and
 version. Copies of different compilers are never compared with each other, so the two
 halves together find what a full run finds. The Eigen include check below uses GCC's
 preprocessor and belongs to GCC's half.
+
+## Allowlists
 
 `scripts/consumer_isa/isa_allowlist.txt` holds entries as `<compiler><TAB><demangled
 symbol>` and the toolchain line described below. It must stay empty, and
@@ -85,13 +96,17 @@ vendored Eigen stays installed). `WORK_DIR/report.json` records which units foun
 `WORK_DIR` also receives the lists this run found; without a `WORK_DIR` argument the
 temporary directory is kept when the check fails.
 
+## CI jobs and the reference toolchain
+
 CI runs the check when `include/`, `src/`, the root `CMakeLists.txt`, `cmake/`,
 `.github/workflows/test.yaml` or the checker change, as
 one job per compiler, `Consumer ISA probe (gcc)` and `Consumer ISA probe (clang)`: compiling
 takes most of the time on a four-core runner. `Consumer ISA probe`, a required check on
 `main`, [summarizes them](../maintaining.md#matrix-summary-checks). Each job uploads its `WORK_DIR`'s
 lists and report, as the artifact `consumer-isa-lists-gcc` or `consumer-isa-lists-clang`,
-whether it passes or fails. The CI toolchain is
+whether it passes or fails.
+
+The CI toolchain is
 the reference: `g++-14` of the Ubuntu 24.04 runner image and the official
 `LLVM-23.1.6-Linux-X64.tar.xz` release, fixed by URL and SHA-256 in
 `.github/workflows/test.yaml`, for Clang, `llvm-objdump` and `llvm-cxxfilt`; both jobs use
@@ -104,6 +119,8 @@ decides. GCC 14.3, for example, has reported an entry that GCC 14.2 does not. A 
 `--compiler` compares only that compiler's version: GCC's half does not check which LLVM
 release its disassembler comes from, nor Clang's half the GCC whose libstdc++ it compiles
 against.
+
+## Update the allowlists from a CI run
 
 To update the allowlists from a CI run (after a toolchain change, or to see what a failing
 run found), download the artifacts of both jobs and apply them:
@@ -132,6 +149,8 @@ jq -s 'map(.targets | keys) | add | unique | length' \
     "$lists/consumer-isa-lists-gcc/report.json" "$lists/consumer-isa-lists-clang/report.json"
 ```
 
+## Move to new compiler releases
+
 To move to new compiler releases (a runner image with another GCC 14 patch release fails
 GCC's job the same way):
 
@@ -148,6 +167,8 @@ GCC's job the same way):
    until the jobs fail only on the toolchain mismatch. Then apply the artifacts with
    `--update-from`, which records the new versions, and commit the result: only the
    `# toolchain:` line may change.
+
+## Limits
 
 Not covered: templates that the library does not emit out of line and no probe calls, such
 as consumer-only instantiations (add a probe for a new public template); inline

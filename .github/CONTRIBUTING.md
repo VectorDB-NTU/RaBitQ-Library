@@ -117,7 +117,8 @@ or Apple Silicon, use the matching commands in [the test guide](../tests/README.
 ## Before opening a pull request
 
 Keep changes focused and follow the surrounding code style. Add a small,
-deterministic regression test when changing behavior. Start with an affected
+deterministic regression test when changing behavior. For a bug fix, check that the
+test fails without the fix and passes with it. Start with an affected
 test during development, then apply every matching row below before submitting.
 
 | Your change | Local checks |

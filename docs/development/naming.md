@@ -130,8 +130,9 @@ public and protected names, Python keywords, field order and numerical operation
   `ef_construction` and `nbits`) compatible.
   Per-point centroid IDs are `assignments` (arrays) and `cluster_id` (scalars);
   `label` stays reserved for HNSW's caller-visible labels.
-- FHT backend arguments use `rotated_data`, `padded_dim`, `trunc_dim` and
+- FHT/Kac backend arguments use `rotated_data`, `padded_dim`, `trunc_dim` and
   `scale_factor` consistently across declarations, dispatch and implementations.
+  FHT/block takes `stride` instead of `trunc_dim` and `scale_factor`.
   A lower-level kernel's `dim` still denotes that kernel's own input shape.
 
 Keep short mathematical symbols, loop indices and SIMD register names when their
