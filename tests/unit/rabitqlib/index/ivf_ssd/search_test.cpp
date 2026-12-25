@@ -904,6 +904,24 @@ class TestIndex {
         return all;
     }
 
+    // Set the format's mark of a removed point, an infinite additive factor.
+    void mark_removed(size_t point) {
+        for (size_t cluster = 0; cluster < members_.size(); ++cluster) {
+            const std::vector<size_t>& members = members_[cluster];
+            const auto position = std::find(members.begin(), members.end(), point);
+            if (position == members.end()) {
+                continue;
+            }
+            const auto row = static_cast<size_t>(position - members.begin());
+            BatchDataMap<float> batch(
+                codes_.data() + clusters_.code_offsets[cluster] +
+                    (row / fastscan::kBatchSize * layout_.batch_bytes),
+                layout_.mem_dim
+            );
+            batch.f_add()[row % fastscan::kBatchSize] = kInfinity;
+        }
+    }
+
     void restore_companion() {
         file_.reset();
         write_file(companion_path(), companion_);
@@ -1228,6 +1246,41 @@ TEST(IvfSsdSearchTest, EveryPointIsScoredWithItsOwnProbe) {
             IvfSsdSearchOptions options = exhaustive(index, 4);
             options.nprobe = nprobe;
             expect_all_results(expected, run_search(index, data, k, options), k);
+        }
+    }
+}
+
+TEST(IvfSsdSearchTest, RemovedPointsAreSkipped) {
+    RABITQ_SKIP_WITHOUT_DIRECT_IO();
+    const Dataset data = make_dataset(120, 24, 6, 5, 4, false, 47);
+    for (const MetricType metric : {METRIC_L2, METRIC_IP}) {
+        for (const size_t nbits : {size_t{9}, size_t{32}}) {
+            IndexSpec spec;
+            spec.metric = metric;
+            spec.nbits = nbits;
+            if (nbits != 32) {
+                spec.raw_type = std::nullopt;
+            }
+            SCOPED_TRACE(index_name("removed", spec));
+            TestIndex index(data, spec, index_name("removed", spec));
+            std::vector<Id> kept;
+            for (size_t point = 0; point < data.num_points; ++point) {
+                if (point % 3 == 0) {
+                    index.mark_removed(point);
+                } else {
+                    kept.push_back(static_cast<Id>(point));
+                }
+            }
+            // With room for every point, only the mark can exclude one.
+            const size_t k = data.num_points;
+            const SearchOutput output = run_search(index, data, k, exhaustive(index));
+            for (size_t q = 0; q < data.num_queries; ++q) {
+                const auto begin = output.ids.begin() + static_cast<long>(q * k);
+                std::vector<Id> found(begin, begin + static_cast<long>(kept.size()));
+                std::sort(found.begin(), found.end());
+                EXPECT_EQ(found, kept) << "query " << q;
+                EXPECT_EQ(*(begin + static_cast<long>(kept.size())), kNoId);
+            }
         }
     }
 }
