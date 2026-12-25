@@ -406,7 +406,7 @@ if(RABITQ_BUILD_INDEX)
             rabitqlib::ivf_ssd
         )
         target_link_options(ivf_ssd_failure_test PRIVATE
-            -Wl,--wrap=pwrite,--wrap=io_setup,--wrap=io_destroy)
+            -Wl,--wrap=pwrite,--wrap=fstatvfs,--wrap=io_setup,--wrap=io_destroy)
         rabitq_configure_target(ivf_ssd_failure_test)
         gtest_discover_tests(ivf_ssd_failure_test DISCOVERY_MODE PRE_TEST)
     endif()

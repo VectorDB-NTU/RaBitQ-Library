@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <ctime>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -123,16 +124,16 @@ void DirectWriter::write_at(const void* data, size_t size, uint64_t offset) cons
     }
 }
 
-void DirectWriter::preallocate(uint64_t bytes) noexcept {
+std::optional<uint64_t> DirectWriter::free_bytes() const {
     struct statvfs volume{};
-    if (::fstatvfs(fd_, &volume) != 0) {
-        return;
+    // A file system without a size limit reports a size of zero.
+    if (::fstatvfs(fd_, &volume) != 0 || volume.f_blocks == 0) {
+        return std::nullopt;
     }
-    // Leave a 1% margin when preallocating.
-    const uint64_t available = static_cast<uint64_t>(volume.f_bavail) * volume.f_frsize;
-    if (available < bytes + (bytes / 100)) {
-        return;
-    }
+    return static_cast<uint64_t>(volume.f_bavail) * volume.f_frsize;
+}
+
+void DirectWriter::preallocate(uint64_t bytes) noexcept {
     static_cast<void>(::fallocate(fd_, 0, 0, static_cast<off_t>(bytes)));
 }
 

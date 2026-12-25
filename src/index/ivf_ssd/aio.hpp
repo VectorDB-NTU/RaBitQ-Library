@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 // libaio's context; only aio.cpp includes <libaio.h>.
@@ -45,7 +46,10 @@ class DirectWriter {
     // Same alignment requirements as DirectFile::read_at.
     void write_at(const void* data, size_t size, uint64_t offset) const;
 
-    // Reserve space when the file system has room for it; a failure is ignored.
+    // Free bytes on the file system, or no value if it does not report them.
+    [[nodiscard]] std::optional<uint64_t> free_bytes() const;
+
+    // Reserve space for the file; a failure is ignored.
     void preallocate(uint64_t bytes) noexcept;
 
     // Close the file and report errors, which the destructor ignores.

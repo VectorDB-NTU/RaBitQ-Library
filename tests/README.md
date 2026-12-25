@@ -429,11 +429,12 @@ wraps C allocations to sweep HNSW-RaBitQ constructor failures and verify ownersh
 these under ASan/UBSan as well as Release; do not disable allocator-mismatch checking.
 `compact_codes_failure_test` covers cold scratch allocation and growth failures in
 serial and OpenMP encoding, including the public FastScan batch entry points.
-`ivf_ssd_failure_test` replaces `operator new` and wraps `pwrite`, `io_setup` and
-`io_destroy` for the whole process. It injects one failure at a time during the first
-`add` (flat and IRQ routing), a later in-memory `add` and the `.ssd` writes of a budgeted
-`save`. It checks the index state after each failure and compares the files after a retry
-with those from a clean build. It also simulates the system limit on AIO contexts.
+`ivf_ssd_failure_test` replaces `operator new` and wraps `pwrite`, `fstatvfs`,
+`io_setup` and `io_destroy` for the whole process. It injects one failure at a time
+during the first `add` (flat and IRQ routing), a later in-memory `add` and the `.ssd`
+writes of a budgeted `save`. It checks the index state after each failure and compares
+the files after a retry with those from a clean build. It also simulates a lack of disk
+space and the system limit on AIO contexts.
 
 ## Python editor support
 

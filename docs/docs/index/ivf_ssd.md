@@ -82,6 +82,9 @@ index.save("/data/ivf_ssd.index");
 The budget covers the in-memory index and working buffers for `add` and `save`.
 Allow extra memory for training and input batches.
 
+`save` deletes the staged points as it writes the index. If it fails midway, the
+index stays trained but loses all added points. Add them again before the next `save`.
+
 ## Querying
 
 Search returns the smallest distances first. It uses squared L2 by default

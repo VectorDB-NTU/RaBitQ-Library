@@ -1012,6 +1012,31 @@ TEST(IvfSsdBuildTest, BudgetedBuildReleasesWrittenGroups) {
     }
 }
 
+TEST(IvfSsdBuildTest, SpaceNeededCountsReleasedGroups) {
+    const Layout layout = make_layout(128, 128, 9, 128, std::nullopt);
+    // Every group's pages take page_offset(8) - page_offset(0) bytes.
+    const uint64_t pages = 8 * kPageBytes;
+    const std::vector<uint64_t> sizes(3, 8 * layout.records_per_read);
+    const ClusterTable table = make_cluster_table(layout, sizes.data(), sizes.size());
+    ASSERT_EQ(companion_bytes(table), kPageBytes + (3 * pages));
+    const uint64_t main_bytes = 5 * kPageBytes;
+    const auto needed = [&](uint64_t group_records, bool frees_scratch) {
+        SavePlan plan;
+        for (size_t cluster = 0; cluster < sizes.size(); ++cluster) {
+            plan.groups.push_back({cluster, cluster + 1, group_records});
+        }
+        return space_needed(table, plan, main_bytes, frees_scratch);
+    };
+    const uint64_t total = companion_bytes(table) + main_bytes;
+    EXPECT_EQ(needed(pages, false), total);
+    // The first group is written before any records are deleted.
+    EXPECT_EQ(needed(2 * pages, true), kPageBytes + pages);
+    // Records smaller than their pages leave the largest need to the last group, or to the
+    // main file.
+    EXPECT_EQ(needed(pages / 8, true), total - (3 * pages / 8));
+    EXPECT_EQ(needed(6 * kPageBytes, true), kPageBytes + pages + (4 * kPageBytes));
+}
+
 TEST(IvfSsdBuildTest, SixtyFourBitStorageKeepsIdsAboveTwoToThe32) {
     const Layout layout = make_layout(64, 64, 9, 64, std::nullopt);
     Records records =

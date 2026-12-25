@@ -1,6 +1,7 @@
 #include <fcntl.h>
 #include <gtest/gtest.h>
 #include <gtest/internal/gtest-port.h>
+#include <sys/statvfs.h>
 #include <sys/types.h>
 
 #include <atomic>
@@ -27,7 +28,7 @@
 
 struct io_context;  // libaio's context
 
-// Isolate fault injection from other tests. The linker wraps pwrite, io_setup and
+// Isolate fault injection from other tests. The linker wraps pwrite, fstatvfs, io_setup and
 // io_destroy for this executable, and the replacement operator new affects the whole
 // process. Aligned allocations through std::aligned_alloc bypass it.
 namespace {
@@ -72,6 +73,17 @@ class AllocationFailure {
     AllocationFailure(const AllocationFailure&) = delete;
     AllocationFailure& operator=(const AllocationFailure&) = delete;
     ~AllocationFailure() { allocation_armed = false; }
+};
+
+// Free space that fstatvfs reports in place of the real value.
+std::optional<uint64_t> simulated_free_bytes;
+
+class FreeSpace {
+   public:
+    explicit FreeSpace(uint64_t bytes) { simulated_free_bytes = bytes; }
+    FreeSpace(const FreeSpace&) = delete;
+    FreeSpace& operator=(const FreeSpace&) = delete;
+    ~FreeSpace() { simulated_free_bytes.reset(); }
 };
 
 // The events of every open AIO context, with a limit that stands in for fs.aio-max-nr.
@@ -122,6 +134,16 @@ extern "C" ssize_t __wrap_pwrite(int fd, const void* data, size_t size, off_t of
         return -1;
     }
     return __real_pwrite(fd, data, size, offset);
+}
+
+extern "C" int __real_fstatvfs(int fd, struct statvfs* volume);
+
+extern "C" int __wrap_fstatvfs(int fd, struct statvfs* volume) {
+    const int result = __real_fstatvfs(fd, volume);
+    if (result == 0 && simulated_free_bytes.has_value()) {
+        volume->f_bavail = *simulated_free_bytes / volume->f_frsize;
+    }
+    return result;
 }
 
 extern "C" int __real_io_setup(int num_events, io_context** context);
@@ -379,6 +401,49 @@ TEST(IvfSsdFailureTest, FailureAfterWritingBeganLeavesTrainedEmptyIndex) {
     EXPECT_TRUE(succeeded);
     EXPECT_GT(failures, 0);
     RecordProperty("failed_writes", std::to_string(failures));
+}
+
+// save must find a lack of space before it consumes the scratch files. Those files are on
+// the same file system here, so deleting them makes room for the main file.
+TEST(IvfSsdFailureTest, LackOfSpaceKeepsThePoints) {
+    RABITQ_SKIP_WITHOUT_DIRECT_IO();
+    const std::vector<float> data = clustered(kNumPoints, 22);
+    const std::vector<float> means = cluster_means(data);
+    const rabitq_test::TempFile expected("ivf_ssd_failure_space_reference");
+    filled_index(index_options(), data, means)->save(expected.path().c_str());
+    const uint64_t companion_bytes = std::filesystem::file_size(expected.path() + ".ssd");
+    const ScratchParent parent("ivf-ssd-failure-space");
+    const IvfSsdOptions budgeted_options =
+        budgeted(index_options(), size_t{1} << 40, parent);
+    struct Case {
+        const IvfSsdOptions& options;
+        uint64_t too_little;
+        uint64_t enough;
+    };
+    const IvfSsdOptions in_memory_options = index_options();
+    for (const Case& c :
+         {Case{in_memory_options, companion_bytes, 2 * companion_bytes},
+          Case{budgeted_options, companion_bytes - 4096, companion_bytes}}) {
+        SCOPED_TRACE(c.options.scratch_dir == nullptr ? "in memory" : "with a budget");
+        const auto index = filled_index(c.options, data, means);
+        const rabitq_test::TempFile temp("ivf_ssd_failure_space");
+        try {
+            const FreeSpace space(c.too_little);
+            index->save(temp.path().c_str());
+            ADD_FAILURE() << "a save without room for the index succeeded";
+        } catch (const std::runtime_error& error) {
+            EXPECT_NE(
+                std::string(error.what()).find(" bytes of free space needed, "),
+                std::string::npos
+            ) << error.what();
+        }
+        EXPECT_EQ(index->num_stored_points(), kNumPoints);
+        EXPECT_FALSE(std::filesystem::exists(temp.path()));
+        EXPECT_FALSE(std::filesystem::exists(temp.path() + ".ssd"));
+        const FreeSpace space(c.enough);
+        index->save(temp.path().c_str());
+        EXPECT_TRUE(same_files(temp.path(), expected.path()));
+    }
 }
 
 std::vector<rabitqlib::Id> nearest(

@@ -267,7 +267,16 @@ HeaderPage make_header_page(
     return header;
 }
 
-void write_main_file(const std::string& path, const MainFileContents& contents) {
+std::ofstream open_main_file(const std::string& path) {
+    std::ofstream output(io_impl::filesystem_path(path), std::ios::binary);
+    if (!output.is_open()) {
+        throw std::runtime_error("IVF-SSD cannot open index file for writing: " + path);
+    }
+    output.exceptions(std::ios::failbit | std::ios::badbit);
+    return output;
+}
+
+void write_main_file(std::ofstream& output, const MainFileContents& contents) {
     const Layout& layout = *contents.layout;
     const ClusterTable& clusters = *contents.clusters;
     const IdArray& ids = *contents.ids;
@@ -332,11 +341,6 @@ void write_main_file(const std::string& path, const MainFileContents& contents) 
          }}
     );
 
-    std::ofstream output(io_impl::filesystem_path(path), std::ios::binary);
-    if (!output.is_open()) {
-        throw std::runtime_error("IVF-SSD cannot open index file for writing: " + path);
-    }
-    output.exceptions(std::ios::failbit | std::ios::badbit);
     f2::write_file(output, header, sections, RABITQ_LIBRARY_VERSION);
     output.close();
 }

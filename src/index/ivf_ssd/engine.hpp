@@ -27,7 +27,8 @@ struct Settings {
     size_t dim = 0;
     // Zero if the first add must choose the cluster count.
     size_t num_clusters = 0;
-    // An inferred count rules out retraining and further adds.
+    // The first add chose the count. Rules out retraining and further adds unless save
+    // drops the points.
     bool count_from_first_add = false;
     MetricType metric = METRIC_L2;
     size_t nbits = 9;  // 2-9, or 32 for raw vectors
@@ -164,6 +165,7 @@ class IvfSsd {
     );
     // Resident bytes independent of the point count.
     [[nodiscard]] uint64_t fixed_resident_bytes() const;
+    // Back to Trained, open to any add or retraining.
     void drop_points() noexcept;
 
     Settings settings_;

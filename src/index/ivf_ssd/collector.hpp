@@ -77,6 +77,8 @@ class Collector {
         return bucket_lengths_[bucket];
     }
     [[nodiscard]] bool budgeted() const { return scratch_parent_.has_value(); }
+    // The private directory of the scratch files; empty before the first flush.
+    [[nodiscard]] const std::string& scratch_dir() const { return scratch_dir_; }
 
     // Requires no staged records.
     [[nodiscard]] Mark mark() const;
@@ -164,6 +166,16 @@ struct SavePlan {
 // cluster exceeds the group limit.
 [[nodiscard]] SavePlan plan_save(
     const Collector& collector, std::optional<uint64_t> group_bytes
+);
+
+// Free space needed to write the companion and main_bytes of the main file. With
+// frees_scratch, the scratch files are on the same file system and each group's records
+// make room once its pages are written.
+[[nodiscard]] uint64_t space_needed(
+    const ClusterTable& clusters,
+    const SavePlan& plan,
+    uint64_t main_bytes,
+    bool frees_scratch
 );
 
 struct BuiltLists {

@@ -1,10 +1,13 @@
 #include "engine.hpp"
 
+#include <sys/stat.h>
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -128,6 +131,14 @@ class AddBudget {
     size_t record_bytes_;
     size_t num_workers_;
 };
+
+bool on_same_file_system(const std::string& first, const std::string& second) {
+    struct stat first_info{};
+    struct stat second_info{};
+    return ::stat(first.c_str(), &first_info) == 0 &&
+           ::stat(second.c_str(), &second_info) == 0 &&
+           first_info.st_dev == second_info.st_dev;
+}
 
 }  // namespace
 
@@ -687,14 +698,12 @@ void IvfSsd::save(const std::string& filename, size_t num_threads) {
     const unsigned id_bits =
         forced_id_bits_ != 0 ? forced_id_bits_ : id_bits_for(clusters.num_points);
     const size_t num_workers = resolve_num_threads(num_threads);
+    const uint64_t list_bytes = clusters.code_bytes + (clusters.num_points * (id_bits / 8));
     std::optional<uint64_t> group_bytes;
     if (settings_.memory_budget_bytes.has_value()) {
-        const uint64_t resident = clusters.code_bytes +
-                                  (clusters.num_points * (id_bits / 8)) +
-                                  fixed_resident_bytes();
         group_bytes = share_budget(
                           *settings_.memory_budget_bytes,
-                          resident,
+                          list_bytes + fixed_resident_bytes(),
                           num_workers,
                           save_worker_bytes(layout_),
                           collector.record_bytes(),
@@ -708,7 +717,8 @@ void IvfSsd::save(const std::string& filename, size_t num_threads) {
 
     BuiltLists built;
     std::unique_ptr<DirectFile> file;
-    // Once build_lists starts, a budgeted save may have consumed scratch records.
+    // Once build_lists starts, a budgeted save may have consumed scratch records. Find a
+    // main file that cannot be opened and a lack of space before that.
     bool writing = false;
     try {
         // For regular files, any failure before the first rename leaves the old index
@@ -717,7 +727,36 @@ void IvfSsd::save(const std::string& filename, size_t num_threads) {
             index_detail::save_replacing(
                 filename + kCompanionSuffix, [&](const std::string& companion_path) {
                     DirectWriter writer(companion_path);
-                    writer.preallocate(companion_bytes(clusters));
+                    std::ofstream main_file = open_main_file(main_path);
+                    if (const auto available = writer.free_bytes()) {
+                        uint64_t main_bytes = 0;
+                        if (on_same_file_system(main_path, companion_path)) {
+                            // The rest of the main file is negligible.
+                            main_bytes =
+                                list_bytes + (rotated_centers_.size() * sizeof(float));
+                            for (const auto& section : router_->sections()) {
+                                main_bytes += section.size;
+                            }
+                        }
+                        const uint64_t needed = space_needed(
+                            clusters,
+                            plan,
+                            main_bytes,
+                            on_same_file_system(collector.scratch_dir(), companion_path)
+                        );
+                        if (*available < needed) {
+                            throw std::runtime_error(
+                                "IVF-SSD cannot save " + filename + ": " +
+                                std::to_string(needed) + " bytes of free space needed, " +
+                                std::to_string(*available) + " available"
+                            );
+                        }
+                        // Leave a 1% margin when preallocating.
+                        const uint64_t bytes = companion_bytes(clusters);
+                        if (*available >= bytes + (bytes / 100)) {
+                            writer.preallocate(bytes);
+                        }
+                    }
                     writing = true;
                     built = build_lists(
                         layout_,
@@ -761,7 +800,7 @@ void IvfSsd::save(const std::string& filename, size_t num_threads) {
                     contents.params.build_id = built.build_id;
                     contents.companion.size = companion_bytes(clusters);
                     contents.companion.fingerprint = fingerprint;
-                    write_main_file(main_path, contents);
+                    write_main_file(main_file, contents);
                 }
             );
         });
@@ -833,6 +872,7 @@ void IvfSsd::drop_points() noexcept {
     point_type_.reset();
     layout_ = Layout{};
     num_stored_points_ = 0;
+    settings_.count_from_first_add = false;
     phase_ = Phase::Trained;
 }
 

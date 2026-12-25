@@ -376,6 +376,28 @@ SavePlan plan_save(const Collector& collector, std::optional<uint64_t> group_byt
     return plan;
 }
 
+uint64_t space_needed(
+    const ClusterTable& clusters,
+    const SavePlan& plan,
+    uint64_t main_bytes,
+    bool frees_scratch
+) {
+    const uint64_t total = checked_add(companion_bytes(clusters), main_bytes);
+    if (!frees_scratch) {
+        return total;
+    }
+    uint64_t needed = 0;
+    uint64_t freed = 0;
+    for (const SavePlan::Group& group : plan.groups) {
+        const uint64_t written = group.end_cluster == clusters.num_clusters()
+                                     ? companion_bytes(clusters)
+                                     : page_offset(clusters.first_pages[group.end_cluster]);
+        needed = std::max(needed, written - std::min(written, freed));
+        freed += group.record_bytes;
+    }
+    return std::max(needed, total - std::min(total, freed));
+}
+
 BuiltLists build_lists(
     const Layout& layout,
     const ClusterTable& clusters,

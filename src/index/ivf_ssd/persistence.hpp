@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <vector>
@@ -101,8 +102,11 @@ struct MainFileContents {
     CompanionEntry companion;
 };
 
-// Write the main file. Throws std::runtime_error when it cannot be opened or written.
-void write_main_file(const std::string& path, const MainFileContents& contents);
+// Create or empty the main file. Throws std::runtime_error on failure.
+[[nodiscard]] std::ofstream open_main_file(const std::string& path);
+
+// Write and close the main file. Throws std::runtime_error on failure.
+void write_main_file(std::ofstream& output, const MainFileContents& contents);
 
 struct LoadedIndex {
     MetricType metric = METRIC_L2;

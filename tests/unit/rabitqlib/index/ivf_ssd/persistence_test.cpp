@@ -159,7 +159,8 @@ struct MainFile {
         contents.ids = &ids;
         contents.params = params;
         contents.companion = companion;
-        write_main_file(path, contents);
+        std::ofstream output = open_main_file(path);
+        write_main_file(output, contents);
     }
 };
 

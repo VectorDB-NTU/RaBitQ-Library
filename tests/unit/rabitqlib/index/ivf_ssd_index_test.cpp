@@ -930,25 +930,24 @@ TEST(IvfSsdIndexTest, AddChecksTheBuffersOfADefaultSave) {
 
 TEST(IvfSsdIndexTest, FailedSaveAfterWritingBeganLeavesATrainedIndexWithoutPoints) {
     RABITQ_SKIP_WITHOUT_DIRECT_IO();
-    // A directory blocks the main file after the temporary companion has been written.
+    // The main file is written last and has no room behind this link.
+    if (!std::filesystem::exists("/dev/full")) {
+        GTEST_SKIP() << "needs /dev/full";
+    }
     const std::vector<float> data = clustered(kNumPoints, 25);
     const std::vector<float> means = cluster_means(data);
     const IvfSsdOptions options = options_with(Routing::Flat, 32);
     const rabitq_test::TempFile expected("ivf-ssd-index-save-reference");
     build_in_batches(options, means, data, {kNumPoints}, expected.path());
     const ScratchParent scratch("ivf-ssd-index-save-failure");
-    const rabitq_test::TempFile blocked("ivf-ssd-index-blocked");
-    std::filesystem::create_directory(blocked.path());
-    const std::string blocked_message =
-        "IVF-SSD cannot open index file for writing: " + blocked.path();
+    const rabitq_test::TempFile full("ivf-ssd-index-full");
+    std::filesystem::create_symlink("/dev/full", full.path());
 
     // Under a budget, save consumes the records as it writes them.
     IvfSsdIndex index(kDim, kNumClusters, budgeted(options, size_t{1} << 40, scratch));
     index.set_centroids(means.data());
     index.add(data.data(), kNumPoints);
-    expect_error<std::runtime_error>(
-        [&] { index.save(blocked.path().c_str()); }, blocked_message
-    );
+    EXPECT_THROW(index.save(full.path().c_str()), std::runtime_error);
     EXPECT_TRUE(index.is_trained());
     EXPECT_EQ(index.num_stored_points(), 0U);
     EXPECT_EQ(index.num_points(), 0U);
@@ -962,14 +961,21 @@ TEST(IvfSsdIndexTest, FailedSaveAfterWritingBeganLeavesATrainedIndexWithoutPoint
     IvfSsdIndex in_memory(kDim, kNumClusters, options);
     in_memory.set_centroids(means.data());
     in_memory.add(data.data(), kNumPoints);
-    expect_error<std::runtime_error>(
-        [&] { in_memory.save(blocked.path().c_str()); }, blocked_message
-    );
+    EXPECT_THROW(in_memory.save(full.path().c_str()), std::runtime_error);
     EXPECT_EQ(in_memory.num_stored_points(), kNumPoints);
     const rabitq_test::TempFile second("ivf-ssd-index-save-second");
     in_memory.save(second.path().c_str());
     EXPECT_TRUE(same_files(second.path(), expected.path()));
-    EXPECT_FALSE(std::filesystem::exists(blocked.path() + ".ssd"));
+    EXPECT_FALSE(std::filesystem::exists(full.path() + ".ssd"));
+
+    // The points can also be added again when the first add chose the cluster count.
+    IvfSsdIndex inferred(kDim, std::nullopt, budgeted(options, size_t{1} << 40, scratch));
+    inferred.add(data.data(), kNumPoints);
+    EXPECT_THROW(inferred.save(full.path().c_str()), std::runtime_error);
+    EXPECT_EQ(inferred.add(data.data(), kNumPoints), 0);
+    const rabitq_test::TempFile third("ivf-ssd-index-save-third");
+    inferred.save(third.path().c_str());
+    EXPECT_EQ(IvfSsdIndex::load(third.path().c_str()).num_points(), kNumPoints);
 }
 
 TEST(IvfSsdIndexTest, FailedSaveBeforeWritingLeavesTheIndexUnchanged) {
@@ -981,6 +987,8 @@ TEST(IvfSsdIndexTest, FailedSaveBeforeWritingLeavesTheIndexUnchanged) {
     build_in_batches(options, means, data, {kNumPoints}, expected.path());
     const ScratchParent scratch("ivf-ssd-index-unwritten-scratch");
     const std::string missing = scratch.path() + "/no-such-directory/";
+    const rabitq_test::TempFile directory("ivf-ssd-index-unwritten-directory");
+    std::filesystem::create_directory(directory.path());
     for (const bool with_budget : {false, true}) {
         IvfSsdIndex index(
             kDim,
@@ -1002,6 +1010,10 @@ TEST(IvfSsdIndexTest, FailedSaveBeforeWritingLeavesTheIndexUnchanged) {
             EXPECT_EQ(message.substr(0, prefix.size()), prefix);
             EXPECT_EQ(message.substr(message.size() - suffix.size()), suffix);
         }
+        expect_error<std::runtime_error>(
+            [&] { index.save(directory.path().c_str()); },
+            "IVF-SSD cannot open index file for writing: " + directory.path()
+        );
         EXPECT_EQ(index.num_stored_points(), kNumPoints);
         const rabitq_test::TempFile temp("ivf-ssd-index-unwritten");
         index.save(temp.path().c_str());

@@ -134,8 +134,8 @@ class IvfSsdIndex {
      *
      * Requires at least one added point and an index that has never been saved or loaded.
      * If memory_budget_bytes is set and save fails after it starts building the inverted
-     * lists, the index stays trained but loses all added points. Other failures leave the
-     * in-memory index unchanged.
+     * lists, the index stays trained but loses all added points; they can be added again.
+     * Other failures leave the in-memory index unchanged.
      *
      * @param filename Main file of the index
      * @param num_threads Worker count; no value or 0 selects every available CPU, capped
