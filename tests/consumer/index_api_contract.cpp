@@ -163,11 +163,9 @@ static_assert(std::is_same_v<
 static_assert(std::is_same_v<
               decltype(&IvfSsdIndex::save),
               void (IvfSsdIndex::*)(const char*, ThreadCount)>);
-// set_centroids is overloaded; the cast selects the overload with this signature.
-using SetCentroids = void (IvfSsdIndex::*)(const float*, ThreadCount);
 static_assert(std::is_same_v<
-              decltype(static_cast<SetCentroids>(&IvfSsdIndex::set_centroids)),
-              SetCentroids>);
+              decltype(&IvfSsdIndex::set_centroids),
+              void (IvfSsdIndex::*)(const float*, ThreadCount)>);
 #endif
 
 }  // namespace

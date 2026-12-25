@@ -259,12 +259,6 @@ TEST(IvfSsdIndexTest, StateErrorsBeforeTraining) {
     expect_error<std::logic_error>(
         [&] { index.add(data.data(), 0); }, "IvfSsdIndex must be trained before add"
     );
-    std::vector<float> inner(kDim, 0.0F);
-    std::vector<PID> inner_ids(kNumClusters, 0);
-    expect_error<std::logic_error>(
-        [&] { index.set_centroids(data.data(), inner.data(), 1, inner_ids.data()); },
-        "IvfSsdIndex takes inner clusters only with IRQ routing"
-    );
 
     const std::string no_count =
         "IvfSsdIndex has no cluster count; give num_clusters to the constructor to train "
@@ -276,22 +270,7 @@ TEST(IvfSsdIndexTest, StateErrorsBeforeTraining) {
     expect_error<std::logic_error>(
         [&] { without_count.set_centroids(data.data()); }, no_count
     );
-    expect_error<std::logic_error>(
-        [&] {
-            without_count.set_centroids(data.data(), inner.data(), 1, inner_ids.data());
-        },
-        no_count
-    );
-
-    IvfSsdIndex irq(kDim, kNumClusters, options_with(Routing::IRQ));
-    for (const size_t count : {size_t{0}, kNumClusters + 1}) {
-        expect_error<std::invalid_argument>(
-            [&] { irq.set_centroids(data.data(), inner.data(), count, inner_ids.data()); },
-            "num_inner_clusters must be in [1, num_clusters]"
-        );
-    }
     EXPECT_FALSE(index.is_trained());
-    EXPECT_FALSE(irq.is_trained());
 }
 
 TEST(IvfSsdIndexTest, TrainAndSetCentroidsCheckTheirInputs) {
@@ -323,33 +302,6 @@ TEST(IvfSsdIndexTest, TrainAndSetCentroidsCheckTheirInputs) {
     expect_error<std::invalid_argument>(
         [&] { index.set_centroids(centroids.data()); },
         "IVF-SSD centroids must contain only finite values"
-    );
-    centroids[3] = 0.5F;
-
-    std::vector<float> inner = clustered(2, 4);
-    std::vector<PID> inner_ids = {0, 1, 0, 1, 0, 1, 0, 1};
-    expect_error<std::invalid_argument>(
-        [&] { index.set_centroids(nullptr, inner.data(), 2, inner_ids.data()); },
-        "IVF-SSD centroids must not be null"
-    );
-    expect_error<std::invalid_argument>(
-        [&] { index.set_centroids(centroids.data(), nullptr, 2, inner_ids.data()); },
-        "IVF-SSD inner centroids must not be null"
-    );
-    expect_error<std::invalid_argument>(
-        [&] { index.set_centroids(centroids.data(), inner.data(), 2, nullptr); },
-        "IVF-SSD inner cluster IDs must not be null"
-    );
-    inner_ids[7] = 2;
-    expect_error<std::invalid_argument>(
-        [&] { index.set_centroids(centroids.data(), inner.data(), 2, inner_ids.data()); },
-        "IVF-SSD inner cluster ID is out of range"
-    );
-    inner_ids[7] = 1;
-    inner[kDim + 1] = std::numeric_limits<float>::quiet_NaN();
-    expect_error<std::invalid_argument>(
-        [&] { index.set_centroids(centroids.data(), inner.data(), 2, inner_ids.data()); },
-        "IVF-SSD inner centroids must contain only finite values"
     );
     EXPECT_FALSE(index.is_trained());
     EXPECT_EQ(index.num_inner_clusters(), 0U);

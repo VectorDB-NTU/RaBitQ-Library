@@ -101,16 +101,6 @@ class IvfSsd {
         const rabitqkmeans::RaBitQKMeansParameters& cp
     );
 
-    // Use the caller's centroids at both levels. Requires IRQ routing and an
-    // Untrained or Trained index.
-    void set_centroids(
-        const float* centroids,
-        const float* inner_centroids,
-        size_t num_inner_clusters,
-        const PID* inner_cluster_ids,
-        size_t num_threads
-    );
-
     // Requires Trained or Collecting. Returns the first ID in this batch.
     template <class T>
     Id add(const T* data, size_t num_points, const AddOptions& options);
@@ -156,12 +146,11 @@ class IvfSsd {
     // Restore the exact rotation used to encode the points.
     IvfSsd(const Settings& settings, std::unique_ptr<Rotator<float>> rotator);
 
-    // IRQ uses the supplied rotated inner clusters or trains them with *cp.
+    // IRQ trains its inner clusters with cp.
     void set_centers(
         const float* centers,
         size_t num_threads,
-        const rabitqkmeans::RaBitQKMeansParameters* cp,
-        InnerClustering* inner
+        const rabitqkmeans::RaBitQKMeansParameters& cp
     );
     // Resident bytes independent of the point count.
     [[nodiscard]] uint64_t fixed_resident_bytes() const;

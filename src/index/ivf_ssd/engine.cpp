@@ -379,7 +379,7 @@ void IvfSsd::train(const T* data, size_t num_points, const RaBitQKMeansParameter
     }
     const std::vector<float> centers =
         train_centers(data, num_points, dim, settings_.num_clusters, settings_.metric, cp);
-    set_centers(centers.data(), cp.num_threads, &cp, nullptr);
+    set_centers(centers.data(), cp.num_threads, cp);
 }
 
 template void IvfSsd::train<float>(
@@ -398,62 +398,11 @@ void IvfSsd::set_centroids(
     }
     const size_t dim = settings_.dim;
     check_coordinates(centroids, settings_.num_clusters * dim, dim, "IVF-SSD centroids");
-    set_centers(centroids, num_threads, &cp, nullptr);
-}
-
-void IvfSsd::set_centroids(
-    const float* centroids,
-    const float* inner_centroids,
-    size_t num_inner_clusters,
-    const PID* inner_cluster_ids,
-    size_t num_threads
-) {
-    assert(phase_ == Phase::Untrained || phase_ == Phase::Trained);
-    assert(settings_.routing == Routing::IRQ);
-    const size_t num_clusters = settings_.num_clusters;
-    assert(num_inner_clusters != 0 && num_inner_clusters <= num_clusters);
-    if (centroids == nullptr) {
-        throw std::invalid_argument("IVF-SSD centroids must not be null");
-    }
-    if (inner_centroids == nullptr) {
-        throw std::invalid_argument("IVF-SSD inner centroids must not be null");
-    }
-    if (inner_cluster_ids == nullptr) {
-        throw std::invalid_argument("IVF-SSD inner cluster IDs must not be null");
-    }
-    const size_t dim = settings_.dim;
-    check_coordinates(centroids, num_clusters * dim, dim, "IVF-SSD centroids");
-    check_coordinates(
-        inner_centroids, num_inner_clusters * dim, dim, "IVF-SSD inner centroids"
-    );
-    for (size_t cluster = 0; cluster < num_clusters; ++cluster) {
-        if (inner_cluster_ids[cluster] >= num_inner_clusters) {
-            throw std::invalid_argument("IVF-SSD inner cluster ID is out of range");
-        }
-    }
-    InnerClustering inner;
-    inner.num_inner_clusters = num_inner_clusters;
-    inner.centroids.resize(num_inner_clusters * padded_dim_);
-    index_detail::parallel_for(
-        0,
-        num_inner_clusters,
-        num_threads,
-        [&](size_t i, size_t /*thread*/) {
-            rotator_->rotate(
-                inner_centroids + (i * dim), inner.centroids.data() + (i * padded_dim_)
-            );
-        },
-        /*reuse_workers=*/true
-    );
-    inner.assignments.assign(inner_cluster_ids, inner_cluster_ids + num_clusters);
-    set_centers(centroids, num_threads, nullptr, &inner);
+    set_centers(centroids, num_threads, cp);
 }
 
 void IvfSsd::set_centers(
-    const float* centers,
-    size_t num_threads,
-    const RaBitQKMeansParameters* cp,
-    InnerClustering* inner
+    const float* centers, size_t num_threads, const RaBitQKMeansParameters& cp
 ) {
     const size_t num_clusters = settings_.num_clusters;
     const size_t dim = settings_.dim;
@@ -477,21 +426,20 @@ void IvfSsd::set_centers(
         const std::vector<float> routing_vectors = make_routing_vectors(
             rotated.data(), num_clusters, padded_dim_, metric, num_threads
         );
-        InnerClustering trained;
-        if (settings_.routing == Routing::IRQ && inner == nullptr) {
+        InnerClustering inner;
+        if (settings_.routing == Routing::IRQ) {
             const size_t num_inner_clusters =
                 settings_.num_inner_clusters != 0
                     ? settings_.num_inner_clusters
                     : default_num_inner_clusters(num_clusters);
-            trained = train_inner_clustering(
+            inner = train_inner_clustering(
                 routing_vectors.data(),
                 num_clusters,
                 padded_dim_,
                 num_inner_clusters,
                 metric,
-                index_facade::with_num_threads(*cp, num_threads)
+                index_facade::with_num_threads(cp, num_threads)
             );
-            inner = &trained;
         }
         router = build_router(
             settings_.routing,
@@ -499,7 +447,7 @@ void IvfSsd::set_centers(
             routing_vectors.data(),
             num_clusters,
             padded_dim_,
-            settings_.routing == Routing::IRQ ? inner : nullptr,
+            &inner,
             num_threads
         );
     }

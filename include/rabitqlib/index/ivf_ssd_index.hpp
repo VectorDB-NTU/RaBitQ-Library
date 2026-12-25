@@ -187,27 +187,6 @@ class IvfSsdIndex {
     );
 
     /**
-     * @brief Use the given centroids and the given inner clusters of IRQ routing.
-     *
-     * As set_centroids above, with the inner clusters made by the caller instead of
-     * trained. With METRIC_IP the inner clusters group the normalized centroids.
-     *
-     * @param centroids num_clusters() * dim values
-     * @param inner_centroids num_inner_clusters * dim values
-     * @param num_inner_clusters Number of inner clusters, from 1 to num_clusters()
-     * @param inner_cluster_ids Inner cluster of each centroid: num_clusters() values
-     * below num_inner_clusters
-     * @param num_threads As above
-     */
-    void set_centroids(
-        const float* centroids,
-        const float* inner_centroids,
-        size_t num_inner_clusters,
-        const PID* inner_cluster_ids,
-        std::optional<size_t> num_threads = std::nullopt
-    );
-
-    /**
      * @brief Add points, training an untrained index on them first.
      *
      * An untrained index needs at least num_clusters() points and no cluster_ids. Until

@@ -255,29 +255,6 @@ void IvfSsdIndex::set_centroids(const float* centroids, std::optional<size_t> nu
     index_->set_centroids(centroids, num_threads.value_or(0), *cp_);
 }
 
-void IvfSsdIndex::set_centroids(
-    const float* centroids,
-    const float* inner_centroids,
-    size_t num_inner_clusters,
-    const PID* inner_cluster_ids,
-    std::optional<size_t> num_threads
-) {
-    check_trainable(*index_);
-    if (index_->routing() != Routing::IRQ) {
-        throw std::logic_error("IvfSsdIndex takes inner clusters only with IRQ routing");
-    }
-    if (num_inner_clusters == 0 || num_inner_clusters > index_->num_clusters()) {
-        throw std::invalid_argument("num_inner_clusters must be in [1, num_clusters]");
-    }
-    index_->set_centroids(
-        centroids,
-        inner_centroids,
-        num_inner_clusters,
-        inner_cluster_ids,
-        num_threads.value_or(0)
-    );
-}
-
 Id IvfSsdIndex::add(const float* data, size_t num_points, const AddOptions& options) {
     return add_points(index_, *cp_, data, num_points, options);
 }
