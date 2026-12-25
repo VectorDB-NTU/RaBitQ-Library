@@ -244,7 +244,7 @@ Kinds 1–255 are shared, 256–511 are IVF-RaBitQ, 512–767 HNSW-RaBitQ, 768�
 | 1027 | `ivf_ssd_hnsw_routing` | IVF-SSD, HNSW | The [HNSW routing graph](#hnsw-routing-graph) of the routing vectors |
 | 1028 | `ivf_ssd_irq_sizes` | IVF-SSD, IRQ | `ex_bits` u32 = 8; reserved u32; `num_inner_clusters` × u64, the size of each inner cluster |
 | 1029 | `ivf_ssd_irq_routing` | IVF-SSD, IRQ | The [IRQ routing](#irq-routing): inner centroids, members, FastScan blocks and extra-bit records |
-| 1030 | `ivf_ssd_codes` | IVF-SSD | Per cluster in cluster order, `ceil(size / 32)` [FastScan blocks](#fastscan-blocks-version-1) of the first `mem_dim` coordinates |
+| 1030 | `ivf_ssd_codes` | IVF-SSD | Per cluster in cluster order, `ceil(size / 32)` [FastScan blocks](#fastscan-blocks-version-1) of the first `mem_dim` coordinates. Removed points have `add = +inf`; no release writes them yet |
 | 1031 | `ivf_ssd_ids` | IVF-SSD | Per point in cluster order, `id_bits`-wide IDs |
 
 An IVF file has exactly one routing section, the one that `ivf_params` names; a rerank section exactly when `code_bits > 1` or raw vectors are stored. An IVF-SSD file has the routing sections of the routing that `ivf_ssd_params` names and no others: none for flat, 1027 for HNSW, 1028 and 1029 for IRQ.
@@ -360,7 +360,14 @@ A SymphonyQG reader requires `id_bits = 32` and either raw vectors (`code_bits =
 
 An IVF-SSD index is the main file and its [companion](#companion-files) `<file>.ssd`. The main file holds the rotated encoding centers (`ivf_ssd_centroids`) and what search keeps in memory: the routing, the IDs and the one-bit codes of the first `mem_dim` rotated coordinates (`ivf_ssd_codes`).
 
-Each cluster stores its points in one order, shared by `ivf_ssd_codes`, `ivf_ssd_ids` and the companion: by distance to the cluster's encoding center in the original domain, computed in double precision over the `dim` coordinates (squared L2, or minus the dot product for inner product), then by ID. The FastScan blocks hold the sign bits of each point's first `mem_dim` coordinates, and their factors give an estimate of the distance over all `padded_dim` coordinates from those bits.
+Each cluster stores its points in one order, shared by `ivf_ssd_codes`, `ivf_ssd_ids` and the companion: by distance to the cluster's encoding center in the original domain, computed in double precision over the `dim` coordinates (squared L2, or minus the dot product for inner product), then by ID. The FastScan blocks hold the sign bits of each point's first `mem_dim` coordinates, and their factors give an estimate of the distance over all `padded_dim` coordinates from those bits:
+
+```text
+distance    = add + g_add + rescale * (sum of (b[i] - 0.5) * q[i] over i < mem_dim)
+lower bound = distance - error * |q - c|
+```
+
+Here `q` is the rotated query, `c` the cluster's rotated encoding center and `b[i]` the point's sign bit of coordinate `i`. For L2, `g_add` is `|q - c|^2` and the result is the squared distance; for inner product, `g_add` is `-<q, c>` and the result is `1 - <q, x>`. Both use all `padded_dim` coordinates. The lower bound holds with high probability.
 
 The routing vectors are the rotated encoding centers under L2 and their unit vectors under inner product, normalized as in [Metrics](#metrics). `load` builds flat routing from them, and can build another routing instead of the stored one.
 
@@ -424,7 +431,7 @@ A read unit spans `pages_per_read = ceil(record_bytes / 4096)` pages and holds `
 
 Clusters appear in cluster order. Each starts a new unit and uses the point order in the main file. Cluster `c` starts at data page `sum over c' < c of ceil(size(c') / records_per_read) * pages_per_read`. The same sum over all clusters gives `data_pages`. As with other [bulk data](#section-table), the data pages have no checksum.
 
-`build_id` is the FNV-1a hash of the following little-endian values in order, using the same constants as `fingerprint`.
+`build_id` only pairs the main file with its companion: readers compare the two copies and do not recompute them. Writers use the FNV-1a hash of the following little-endian values in order, with the same constants as `fingerprint`.
 
 1. `fingerprint`, `num_points`, `num_clusters` and `mem_dim` (u64 each).
 2. `code_bits` and `raw_type` (u32 each).

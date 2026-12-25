@@ -208,7 +208,9 @@ killed can leave such a file behind; it can be deleted when no save to that dire
 running. A replaced file keeps its permission
 bits, but not its owner or other hard links. Symbolic links and other non-regular
 destinations are written in place. IVF-RaBitQ writes one file that includes its HNSW
-routing graph.
+routing graph. IVF-SSD replaces two files, and a process killed between the two renames
+leaves a pair that no longer loads; [save it to a new name](ivf_ssd.md#persistence)
+instead.
 
 ## Shared index class contract
 

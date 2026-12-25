@@ -1,9 +1,10 @@
 # IVF-SSD
 
-Use `IvfSsdIndex` (RaBitQ-SSD) when quantized codes or raw vectors exceed
-available RAM. It keeps a prefix of each one-bit code in memory (by default, all of
-it) to estimate distances and prune candidates. The remaining candidates are reranked
-with the rest of their multi-bit codes or with their raw vectors, read from SSD.
+Use `IvfSsdIndex` when quantized codes or raw vectors exceed available RAM. It
+implements [RaBitQ-SSD](https://arxiv.org/abs/2610.02652): a prefix of each one-bit
+code stays in memory (by default, all of it) to estimate distances and prune
+candidates. The remaining candidates are reranked with the rest of their multi-bit
+codes or with their raw vectors, read from SSD.
 
 ## Installation
 
@@ -115,6 +116,12 @@ index.search(
 
 `save("ivf_ssd.index")` writes `ivf_ssd.index` and `ivf_ssd.index.ssd`. Keep
 the files together.
+
+Save to a new name instead of overwriting an index you still need. Existing files
+are replaced one after the other, and a process killed in between leaves a pair that
+no longer loads. If the `.ssd` path is a symbolic link, the file behind it is
+rewritten in place, and an index that has it open returns wrong results without an
+error.
 
 Reopen the index with `IvfSsdIndex::load("ivf_ssd.index")`. Set
 `IvfSsdLoadOptions::routing` to try another routing method without rebuilding the
