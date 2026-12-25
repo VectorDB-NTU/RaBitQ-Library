@@ -71,11 +71,10 @@ never silently allocate on the heap or spawn worker threads.
 CMake exposes `rabitqlib::core`, `rabitqlib::fastscan` (depending on core) and
 `rabitqlib::index` (depending on FastScan). No upward header, object or symbol dependencies
 are allowed. For core alone disable `RABITQ_BUILD_INDEX` and `RABITQ_BUILD_FASTSCAN`.
-`rabitqlib::ivf_ssd` depends on index and links libaio privately. The default,
-`RABITQ_BUILD_IVF_SSD=AUTO`, enables it on Linux when index is enabled and CMake
-finds libaio. Use `ON` to require it or `OFF` to omit it. Only this component installs
-its headers and `cmake/rabitqLibaio.cmake`. The installed package looks up libaio on
-the consumer's system because static linking requires it there too.
+`rabitqlib::ivf_ssd` depends on index and links libaio privately. It is off by default;
+`RABITQ_BUILD_IVF_SSD=ON` builds it on Linux. Only this component installs its headers and
+`cmake/rabitqLibaio.cmake`. The installed package looks up libaio on the consumer's system
+because static linking requires it there too.
 Install only enabled components and their dependencies; core-only installs exclude
 FastScan/index/clustering. No install contains the vendored hnswlib. Library sources and
 their tests include it only through `src/index/ivf/hnswlib.hpp`, which compiles it under the

@@ -8,7 +8,7 @@ if(rabitqlib_USE_OPENMP)
 endif()
 
 # Static IVF-SSD consumers also need libaio on the target system.
-set(rabitqlib_ivf_ssd_FOUND @RABITQ_IVF_SSD_BUILT@)
+set(rabitqlib_ivf_ssd_FOUND @RABITQ_BUILD_IVF_SSD@)
 if(rabitqlib_ivf_ssd_FOUND)
     include("${CMAKE_CURRENT_LIST_DIR}/rabitqLibaio.cmake")
     if(NOT TARGET rabitqlib::libaio)

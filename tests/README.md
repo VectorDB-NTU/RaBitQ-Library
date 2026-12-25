@@ -147,7 +147,7 @@ compiler: `Installed CMake consumer` (GCC), `Clang 23 (OpenMP ON)`,
 `Windows x86-64 (VS 2026)` and `Native Apple Silicon C++`. The other jobs skip them with
 `ctest -LE compile-failure`.
 
-The installed-consumer job omits IVF-SSD because it does not install libaio.
+The installed-consumer job tests the default build, without IVF-SSD.
 The Ubuntu native and Linux ARM64 jobs require the IVF-SSD tests to run without
 skips and check the component in their consumer builds. The sanitizer and static
 analysis jobs also cover IVF-SSD.

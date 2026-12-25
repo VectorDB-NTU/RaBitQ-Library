@@ -40,5 +40,5 @@ if [ -x ./bin/ivf_ssd_indexing ]; then
 
     ./bin/ivf_ssd_querying ./data/gist/ivf_ssd_4096_9.index ./data/gist/gist_query.fvecs ./data/gist/gist_groundtruth.ivecs
 else
-    echo "Skipping IVF-SSD: the build lacks the ivf_ssd component (Linux with the libaio development files)"
+    echo "Skipping IVF-SSD: configure with -DRABITQ_BUILD_IVF_SSD=ON to build it (Linux, libaio)"
 fi

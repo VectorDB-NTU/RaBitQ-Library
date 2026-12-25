@@ -289,7 +289,8 @@ jobs:
         run: |
           cmake -S tests/consumer -B build-source-consumer -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DRABITQ_SOURCE_DIR="$PWD" \
-            -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON -DRABITQ_EXPECT_IVF_SSD=ON
+            -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON \
+            -DRABITQ_BUILD_IVF_SSD=ON -DRABITQ_EXPECT_IVF_SSD=ON
           cmake --build build-source-consumer
           ctest --test-dir build-source-consumer --output-on-failure --no-tests=error
 

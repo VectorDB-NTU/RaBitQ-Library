@@ -11,8 +11,16 @@ IVF-SSD is available in C++. It requires Linux, libaio and a file system that
 supports `O_DIRECT`, such as ext4 or XFS.
 
 Install `libaio-dev` (`libaio-devel` on Fedora and RHEL),
-[build the library](../cpp_integration.md#build-the-library) and link
-[`rabitqlib::ivf_ssd`](../cpp_integration.md#choose-a-component).
+[get the source](../installation.md#get-the-source) and build the library with
+`RABITQ_BUILD_IVF_SSD=ON`:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRABITQ_BUILD_IVF_SSD=ON
+cmake --build build --parallel
+```
+
+Then link [`rabitqlib::ivf_ssd`](../cpp_integration.md#choose-a-component). This
+component links libaio, which is licensed under LGPL-2.1-or-later.
 
 ## Minimal workflow
 

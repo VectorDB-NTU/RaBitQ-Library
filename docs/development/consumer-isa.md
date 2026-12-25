@@ -22,9 +22,8 @@ empty:
 
 ## Requirements and compiled units
 
-It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake
-and GNU objdump. It covers IVF-SSD where libaio is installed, as in CI.
-The defaults are `g++-14`, `clang++-23`, `llvm-objdump-23` and
+It needs GCC 14, Clang 23 with OpenMP, `llvm-objdump` and `llvm-cxxfilt` from LLVM 23, CMake,
+GNU objdump and libaio. The defaults are `g++-14`, `clang++-23`, `llvm-objdump-23` and
 `llvm-cxxfilt-23`; `CONSUMER_ISA_GCC`, `CONSUMER_ISA_CLANG`, `CONSUMER_ISA_OBJDUMP` and
 `CONSUMER_ISA_CXXFILT` select other executables. The script configures portable
 (`RABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF`) Release builds with both compilers in `WORK_DIR`
