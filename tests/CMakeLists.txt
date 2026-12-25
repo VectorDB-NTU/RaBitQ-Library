@@ -396,7 +396,7 @@ if(RABITQ_BUILD_INDEX)
     gtest_discover_tests(ivf_index_allocation_test DISCOVERY_MODE PRE_TEST)
 
     if(RABITQ_IVF_SSD_BUILT)
-        # Isolated like the allocation tests: it wraps pwrite for the whole program.
+        # Isolated like the allocation tests: it wraps system calls for the whole program.
         add_executable(ivf_ssd_failure_test failures/ivf_ssd_failure_test.cpp)
         target_include_directories(ivf_ssd_failure_test PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/common
@@ -405,7 +405,8 @@ if(RABITQ_BUILD_INDEX)
             GTest::gtest_main
             rabitqlib::ivf_ssd
         )
-        target_link_options(ivf_ssd_failure_test PRIVATE -Wl,--wrap=pwrite)
+        target_link_options(ivf_ssd_failure_test PRIVATE
+            -Wl,--wrap=pwrite,--wrap=io_setup,--wrap=io_destroy)
         rabitq_configure_target(ivf_ssd_failure_test)
         gtest_discover_tests(ivf_ssd_failure_test DISCOVERY_MODE PRE_TEST)
     endif()

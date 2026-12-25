@@ -371,7 +371,7 @@ TEST(IvfSsdSearchTest, ContextIsRecreatedAfterAnError) {
         requests[i].offset = (kPages - 1 - i) * kPageBytes;
         requests[i].tag = static_cast<uint32_t>(i);
     }
-    context.open();
+    context.open(kMaxReadsInFlight);
     EXPECT_TRUE(context.is_open());
     context.submit(file.fd(), requests.data(), kMaxReadsInFlight);
     EXPECT_EQ(context.in_flight(), kMaxReadsInFlight);
@@ -412,7 +412,7 @@ TEST(IvfSsdSearchTest, ContextIsRecreatedAfterAnError) {
     context.reset();
     EXPECT_FALSE(context.is_open());
     EXPECT_EQ(context.in_flight(), 0U);
-    context.open();
+    context.open(1);
     requests[0].offset = 3 * kPageBytes;
     context.submit(file.fd(), requests.data(), 1);
     EXPECT_EQ(collect_reads(context, 1), (std::vector<uint32_t>{0}));
@@ -1397,7 +1397,7 @@ TEST(IvfSsdSearchTest, StatsAreOverwrittenPerQuery) {
     }
 }
 
-TEST(IvfSsdSearchTest, RoutingErrorsPropagateAndWorkersReturnToThePool) {
+TEST(IvfSsdSearchTest, RoutingErrorsPropagateAndDropTheFailedWorker) {
     RABITQ_SKIP_WITHOUT_DIRECT_IO();
     const Dataset data = make_dataset(120, 48, 12, 8, 12, false, 61);
     IndexSpec spec;
@@ -1409,7 +1409,7 @@ TEST(IvfSsdSearchTest, RoutingErrorsPropagateAndWorkersReturnToThePool) {
     EXPECT_THROW(
         static_cast<void>(run_search(index, data, kTopK, options)), std::runtime_error
     );
-    EXPECT_EQ(index.pool().idle_workers(), workers);
+    EXPECT_EQ(index.pool().idle_workers(), workers - 1);
     const std::vector<Expected> expected =
         index.expected_all(data, kTopK, index.num_clusters(), true);
     assert_lower_bounds_hold(expected);
@@ -1418,7 +1418,7 @@ TEST(IvfSsdSearchTest, RoutingErrorsPropagateAndWorkersReturnToThePool) {
 }
 
 // Deep queues let one worker fail while others still have reads in flight.
-TEST(IvfSsdSearchTest, ShortReadWithSeveralWorkersReturnsThemToThePool) {
+TEST(IvfSsdSearchTest, ShortReadWithSeveralWorkersDropsTheFailedOnes) {
     RABITQ_SKIP_WITHOUT_DIRECT_IO();
     const Dataset data = make_dataset(120, 48, 12, 8, 24, false, 101);
     IndexSpec spec;
@@ -1440,9 +1440,10 @@ TEST(IvfSsdSearchTest, ShortReadWithSeveralWorkersReturnsThemToThePool) {
                 std::string(error.what()).rfind("IVF-SSD short read at offset ", 0), 0U
             ) << error.what();
         }
-        EXPECT_EQ(index.pool().idle_workers(), workers);
+        EXPECT_LT(index.pool().idle_workers(), workers);
         index.restore_companion();
         expect_all_results(expected, run_search(index, data, kTopK, options), kTopK);
+        EXPECT_EQ(index.pool().idle_workers(), workers);
     }
 }
 

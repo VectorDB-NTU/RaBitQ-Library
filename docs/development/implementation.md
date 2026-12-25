@@ -87,7 +87,7 @@ keep no index data of their own, only a copy of the training parameters and an a
 IVF checks IDs against the stored count, not the live count, because all points may have
 been removed. Do not promise rollback for every index mutation. When changing these paths,
 keep the header comments true and test the documented post-failure state and subsequent
-reuse (`tests/failures/` covers allocation failures, and IVF-SSD write failures).
+reuse (`tests/failures/` covers allocation failures, and IVF-SSD I/O failures).
 
 Exceptions from parallel loops are captured inside each iteration and rethrown after all
 workers join. `rabitqlib.quant` (`FirstFailure` in `python_bindings/quant_bindings.cpp`)

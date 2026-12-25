@@ -73,8 +73,9 @@ class AioContext {
     AioContext(const AioContext&) = delete;
     AioContext& operator=(const AioContext&) = delete;
 
-    // Does nothing when the context is open.
-    void open();
+    // Open a context for up to `max_reads` reads in flight, at most kMaxReadsInFlight.
+    // Keeps an open context that is at least as large.
+    void open(size_t max_reads);
     // Whether this process opened the context.
     [[nodiscard]] bool is_open() const;
     void reset() noexcept;
@@ -82,7 +83,7 @@ class AioContext {
     // Reads submitted and not yet collected by poll().
     [[nodiscard]] size_t in_flight() const { return in_flight_; }
 
-    // Requires an open context and in_flight() + count <= kMaxReadsInFlight.
+    // Requires an open context with room for in_flight() + count reads.
     // Reset the context if submission throws.
     void submit(int fd, const ReadRequest* requests, size_t count);
 
@@ -93,7 +94,8 @@ class AioContext {
    private:
     struct Slots;  // iocb and io_event arrays, defined in aio.cpp
     io_context* context_ = nullptr;
-    pid_t owner_ = 0;  // the process that opened context_
+    pid_t owner_ = 0;       // the process that opened context_
+    size_t max_reads_ = 0;  // the size context_ was opened with
     std::unique_ptr<Slots> slots_;
     size_t in_flight_ = 0;
 };

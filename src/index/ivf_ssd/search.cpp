@@ -205,7 +205,10 @@ void PendingPages::compact() {
 // Page slots and candidate storage only grow.
 class SearchWorker {
    public:
-    explicit SearchWorker(const StoredIndex& index);
+    SearchWorker(const StoredIndex& index, size_t queue_depth);
+
+    // False after a query on this worker failed.
+    [[nodiscard]] bool has_context() const { return context_.is_open(); }
 
     template <class IdT>
     void search_one(
@@ -314,7 +317,7 @@ class SearchWorker {
     IdState<uint64_t> wide_;
 };
 
-SearchWorker::SearchWorker(const StoredIndex& index)
+SearchWorker::SearchWorker(const StoredIndex& index, size_t queue_depth)
     : records_per_read_(index.layout->records_per_read)
     , pages_per_read_(index.layout->pages_per_read)
     , read_bytes_(index.layout->read_bytes)
@@ -332,6 +335,7 @@ SearchWorker::SearchWorker(const StoredIndex& index)
     } else {
         grow_page_slots<uint64_t>(kInitialPageSlots);
     }
+    context_.open(queue_depth);
 }
 
 template <class IdT>
@@ -346,7 +350,7 @@ void SearchWorker::search_one(
     try {
         run_query<IdT>(index, settings, query, ids, distances, stats);
     } catch (...) {
-        // io_destroy waits for the reads still in flight, so their buffers can be reused.
+        // Wait for the reads still in flight. The pool drops a worker without a context.
         context_.reset();
         throw;
     }
@@ -369,7 +373,7 @@ void SearchWorker::run_query(
         layout.records_per_read == records_per_read_ && layout.read_bytes == read_bytes_
     );
 
-    context_.open();
+    context_.open(settings.queue_depth);
     reset_queue<IdT>();
 
     index.rotator->rotate(query, rotated_query_.data());
@@ -722,25 +726,26 @@ WorkerPool::Lease::~Lease() {
     }
 }
 
-WorkerPool::Lease WorkerPool::acquire(size_t count, const StoredIndex& index) {
+WorkerPool::Lease WorkerPool::acquire(
+    size_t count, const StoredIndex& index, size_t queue_depth
+) {
     std::vector<std::unique_ptr<SearchWorker>> taken;
     taken.reserve(count);
-    size_t missing = 0;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
-        const size_t reused = std::min(count, idle_.size());
-        missing = count - reused;
-        idle_.reserve(num_workers_ + missing);
-        num_workers_ += missing;
-        for (size_t i = 0; i < reused; ++i) {
+        while (taken.size() < count && !idle_.empty()) {
             taken.push_back(std::move(idle_.back()));
             idle_.pop_back();
         }
     }
-    // Return acquired workers even if a later allocation fails.
+    // Return acquired workers even if creating another one fails.
     Lease lease(*this, std::move(taken));
-    for (size_t i = 0; i < missing; ++i) {
-        lease.workers_.push_back(std::make_unique<SearchWorker>(index));
+    while (lease.workers_.size() < count) {
+        auto worker = std::make_unique<SearchWorker>(index, queue_depth);
+        const std::lock_guard<std::mutex> lock(mutex_);
+        idle_.reserve(num_workers_ + 1);
+        ++num_workers_;
+        lease.workers_.push_back(std::move(worker));
     }
     return lease;
 }
@@ -753,8 +758,12 @@ size_t WorkerPool::idle_workers() const {
 void WorkerPool::give_back(std::vector<std::unique_ptr<SearchWorker>>& workers) noexcept {
     const std::lock_guard<std::mutex> lock(mutex_);
     for (std::unique_ptr<SearchWorker>& worker : workers) {
-        if (worker != nullptr) {
+        // A worker without a context would fail again while idle workers hold every
+        // context the system allows.
+        if (worker->has_context()) {
             idle_.push_back(std::move(worker));
+        } else {
+            --num_workers_;
         }
     }
     workers.clear();
@@ -807,7 +816,8 @@ void search(
 ) {
     const QuerySettings settings =
         resolve_query_settings(options, k, num_queries, index.clusters->num_clusters());
-    WorkerPool::Lease lease = workers.acquire(settings.num_workers, index);
+    WorkerPool::Lease lease =
+        workers.acquire(settings.num_workers, index, settings.queue_depth);
     if (index.ids->bits() == 32) {
         search_queries<uint32_t>(
             index, lease, settings, queries, num_queries, ids, distances, stats

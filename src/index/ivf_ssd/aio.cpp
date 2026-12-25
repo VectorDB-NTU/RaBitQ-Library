@@ -162,18 +162,16 @@ AioContext::~AioContext() { reset(); }
 
 bool AioContext::is_open() const { return context_ != nullptr && owner_ == ::getpid(); }
 
-void AioContext::open() {
-    const pid_t self = ::getpid();
-    if (context_ != nullptr) {
-        if (owner_ == self) {
-            return;
-        }
-        // After fork(), only the parent can use or destroy its context.
-        context_ = nullptr;
+void AioContext::open(size_t max_reads) {
+    assert(max_reads != 0 && max_reads <= kMaxReadsInFlight && in_flight_ == 0);
+    if (is_open() && max_reads_ >= max_reads) {
+        return;
     }
+    reset();
     io_context_t context = nullptr;
-    // libaio returns the negated error code.
-    const int result = io_setup(static_cast<int>(kMaxReadsInFlight), &context);
+    // The kernel reserves max_reads events of the system-wide fs.aio-max-nr. libaio returns
+    // the negated error code.
+    const int result = io_setup(static_cast<int>(max_reads), &context);
     if (result < 0) {
         if (result == -EAGAIN) {
             throw std::runtime_error(
@@ -186,12 +184,12 @@ void AioContext::open() {
         );
     }
     context_ = context;
-    owner_ = self;
-    in_flight_ = 0;
-    slots_->busy.fill(false);
+    owner_ = ::getpid();
+    max_reads_ = max_reads;
 }
 
 void AioContext::reset() noexcept {
+    // After fork(), only the parent can use or destroy its context.
     if (is_open()) {
         // Wait for outstanding reads before reusing their buffers.
         io_destroy(context_);
@@ -202,7 +200,7 @@ void AioContext::reset() noexcept {
 }
 
 void AioContext::submit(int fd, const ReadRequest* requests, size_t count) {
-    assert(context_ != nullptr && count <= kMaxReadsInFlight - in_flight_);
+    assert(context_ != nullptr && count <= max_reads_ - in_flight_);
     for (size_t i = 0; i < count; ++i) {
         const uint32_t slot = requests[i].tag;
         assert(slot < kMaxReadsInFlight && !slots_->busy[slot]);

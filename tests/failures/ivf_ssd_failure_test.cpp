@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -19,11 +21,15 @@
 #include "direct_io.hpp"
 #include "ivf_ssd_test_data.hpp"
 #include "rabitqlib/index/ivf_ssd_index.hpp"
+#include "rabitqlib/index/types.hpp"
+#include "rabitqlib/utils/tools.hpp"
 #include "temp_file.hpp"
 
-// Isolate fault injection from other tests. The linker wraps pwrite for this executable,
-// and the replacement operator new affects the whole process. Aligned allocations
-// through std::aligned_alloc bypass it.
+struct io_context;  // libaio's context
+
+// Isolate fault injection from other tests. The linker wraps pwrite, io_setup and
+// io_destroy for this executable, and the replacement operator new affects the whole
+// process. Aligned allocations through std::aligned_alloc bypass it.
 namespace {
 std::atomic<bool> pwrite_armed{false};
 std::atomic<long> pwrites_before_failure{0};
@@ -68,6 +74,38 @@ class AllocationFailure {
     ~AllocationFailure() { allocation_armed = false; }
 };
 
+// The events of every open AIO context, with a limit that stands in for fs.aio-max-nr.
+struct AioEvents {
+    std::mutex mutex;
+    std::map<io_context*, long> contexts;
+    long reserved = 0;
+    long limit = 0;  // 0: no limit
+};
+
+AioEvents& aio_events() {
+    static AioEvents events;
+    return events;
+}
+
+long reserved_aio_events() {
+    const std::lock_guard<std::mutex> lock(aio_events().mutex);
+    return aio_events().reserved;
+}
+
+class AioLimit {
+   public:
+    explicit AioLimit(long limit) { set(limit); }
+    AioLimit(const AioLimit&) = delete;
+    AioLimit& operator=(const AioLimit&) = delete;
+    ~AioLimit() { set(0); }
+
+   private:
+    static void set(long limit) {
+        const std::lock_guard<std::mutex> lock(aio_events().mutex);
+        aio_events().limit = limit;
+    }
+};
+
 void maybe_fail_allocation() {
     if (allocation_armed && allocations_before_failure.fetch_sub(1) == 0) {
         allocation_armed = false;
@@ -84,6 +122,34 @@ extern "C" ssize_t __wrap_pwrite(int fd, const void* data, size_t size, off_t of
         return -1;
     }
     return __real_pwrite(fd, data, size, offset);
+}
+
+extern "C" int __real_io_setup(int num_events, io_context** context);
+extern "C" int __real_io_destroy(io_context* context);
+
+extern "C" int __wrap_io_setup(int num_events, io_context** context) {
+    AioEvents& events = aio_events();
+    const std::lock_guard<std::mutex> lock(events.mutex);
+    if (events.limit != 0 && events.reserved + num_events > events.limit) {
+        return -EAGAIN;
+    }
+    const int result = __real_io_setup(num_events, context);
+    if (result == 0) {
+        events.contexts[*context] = num_events;
+        events.reserved += num_events;
+    }
+    return result;
+}
+
+extern "C" int __wrap_io_destroy(io_context* context) {
+    {
+        AioEvents& events = aio_events();
+        const std::lock_guard<std::mutex> lock(events.mutex);
+        const auto entry = events.contexts.find(context);
+        events.reserved -= entry->second;
+        events.contexts.erase(entry);
+    }
+    return __real_io_destroy(context);
 }
 
 GTEST_NO_INLINE_ void* operator new(size_t size) {
@@ -119,6 +185,7 @@ using rabitq_test::ScratchParent;
 using rabitqlib::AddOptions;
 using rabitqlib::IvfSsdIndex;
 using rabitqlib::IvfSsdOptions;
+using rabitqlib::IvfSsdSearchOptions;
 
 constexpr size_t kDim = 100;
 constexpr size_t kNumClusters = 8;
@@ -312,6 +379,70 @@ TEST(IvfSsdFailureTest, FailureAfterWritingBeganLeavesTrainedEmptyIndex) {
     EXPECT_TRUE(succeeded);
     EXPECT_GT(failures, 0);
     RecordProperty("failed_writes", std::to_string(failures));
+}
+
+std::vector<rabitqlib::Id> nearest(
+    const IvfSsdIndex& index,
+    const std::vector<float>& queries,
+    size_t num_threads,
+    size_t queue_depth
+) {
+    constexpr size_t kTopK = 5;
+    const size_t num_queries = queries.size() / kDim;
+    IvfSsdSearchOptions options;
+    options.nprobe = kNumClusters;
+    options.drain_alpha = 1.0F;
+    options.num_threads = num_threads;
+    options.queue_depth = queue_depth;
+    std::vector<rabitqlib::Id> ids(num_queries * kTopK);
+    index.search(queries.data(), num_queries, kTopK, ids.data(), nullptr, options);
+    return ids;
+}
+
+TEST(IvfSsdFailureTest, ContextsReserveTheLargestQueueDepth) {
+    RABITQ_SKIP_WITHOUT_DIRECT_IO();
+    const std::vector<float> data = clustered(kNumPoints, 18);
+    const std::vector<float> queries = clustered(4, 19);
+    {
+        const rabitq_test::TempFile temp("ivf_ssd_failure_queue_depth");
+        const auto index = filled_index(index_options(), data, cluster_means(data));
+        index->save(temp.path().c_str());
+        const std::vector<rabitqlib::Id> expected = nearest(*index, queries, 1, 16);
+        EXPECT_EQ(reserved_aio_events(), 16);
+        EXPECT_EQ(nearest(*index, queries, 1, 3), expected);
+        EXPECT_EQ(reserved_aio_events(), 16);
+        EXPECT_EQ(nearest(*index, queries, 1, 40), expected);
+        EXPECT_EQ(reserved_aio_events(), 40);
+    }
+    EXPECT_EQ(reserved_aio_events(), 0);
+}
+
+// The first search takes the only context that the limit allows. A search that needs
+// another one fails, and must not keep the next search from using the first.
+TEST(IvfSsdFailureTest, SearchRecoversAfterReachingTheAioLimit) {
+    RABITQ_SKIP_WITHOUT_DIRECT_IO();
+    if (rabitqlib::default_threads() < 2) {
+        GTEST_SKIP() << "needs two threads";
+    }
+    constexpr size_t kMaxQueueDepth = 200;
+    const std::vector<float> data = clustered(kNumPoints, 20);
+    const std::vector<float> queries = clustered(16, 21);
+    const rabitq_test::TempFile temp("ivf_ssd_failure_aio_limit");
+    const auto index = filled_index(index_options(), data, cluster_means(data));
+    index->save(temp.path().c_str());
+    const AioLimit limit(kMaxQueueDepth);
+    const std::vector<rabitqlib::Id> expected = nearest(*index, queries, 1, kMaxQueueDepth);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        try {
+            static_cast<void>(nearest(*index, queries, 2, kMaxQueueDepth));
+            ADD_FAILURE() << "a search used more contexts than the limit allows";
+        } catch (const std::runtime_error& error) {
+            EXPECT_NE(
+                std::string(error.what()).find("raise fs.aio-max-nr"), std::string::npos
+            ) << error.what();
+        }
+        EXPECT_EQ(nearest(*index, queries, 1, kMaxQueueDepth), expected);
+    }
 }
 
 }  // namespace

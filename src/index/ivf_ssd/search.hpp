@@ -129,7 +129,8 @@ class WorkerPool {
         std::vector<std::unique_ptr<SearchWorker>> workers_;
     };
 
-    [[nodiscard]] Lease acquire(size_t count, const StoredIndex& index);
+    // Creates the workers that the pool lacks, each with a context for queue_depth reads.
+    [[nodiscard]] Lease acquire(size_t count, const StoredIndex& index, size_t queue_depth);
 
     [[nodiscard]] size_t idle_workers() const;
 
@@ -138,7 +139,8 @@ class WorkerPool {
 
     mutable std::mutex mutex_;
     std::vector<std::unique_ptr<SearchWorker>> idle_;
-    // Reserve space in idle_ for all workers so returning a lease never allocates.
+    // Idle workers and those on loan. idle_ has room for them all, so returning a lease
+    // never allocates.
     size_t num_workers_ = 0;
 };
 
