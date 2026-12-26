@@ -133,18 +133,34 @@ void expect_optimal_canonical_scale(
     EXPECT_GE(actual + kTolerance, optimum);
 }
 
-class RabitqRescaleBackendTest : public ::testing::TestWithParam<bool> {
+enum class RescaleBackend { Avx2, Avx512, Neon };
+
+class RabitqRescaleBackendTest : public ::testing::TestWithParam<RescaleBackend> {
    protected:
     void SetUp() override {
-        if (GetParam() ? !cpu::has_avx512_core() : !cpu::has_avx2()) {
+        bool available = false;
+        switch (GetParam()) {
+            case RescaleBackend::Avx2:
+                available = cpu::has_avx2();
+                break;
+            case RescaleBackend::Avx512:
+                available = cpu::has_avx512_core();
+                break;
+            case RescaleBackend::Neon:
+                available = cpu::has_neon();
+                break;
+        }
+        if (!available) {
             GTEST_SKIP() << "Requested SIMD backend is unavailable";
         }
     }
 
     RescaleSearch search() const {
 #if defined(__x86_64__) || defined(_M_X64)
-        return GetParam() ? simd::best_rescale_factor_avx512
-                          : simd::best_rescale_factor_avx2;
+        return GetParam() == RescaleBackend::Avx512 ? simd::best_rescale_factor_avx512
+                                                    : simd::best_rescale_factor_avx2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+        return simd::best_rescale_factor_neon;
 #else
         return simd::best_rescale_factor_generic;
 #endif
@@ -152,8 +168,11 @@ class RabitqRescaleBackendTest : public ::testing::TestWithParam<bool> {
 
     WorkspaceRescaleSearch workspace_search() const {
 #if defined(__x86_64__) || defined(_M_X64)
-        return GetParam() ? simd::best_rescale_factor_with_workspace_avx512
-                          : simd::best_rescale_factor_with_workspace_avx2;
+        return GetParam() == RescaleBackend::Avx512
+                   ? simd::best_rescale_factor_with_workspace_avx512
+                   : simd::best_rescale_factor_with_workspace_avx2;
+#elif defined(__aarch64__) || defined(_M_ARM64)
+        return simd::best_rescale_factor_with_workspace_neon;
 #else
         return simd::best_rescale_factor_with_workspace_generic;
 #endif
@@ -299,9 +318,17 @@ TEST_P(RabitqRescaleBackendTest, FallsBackWhenNearlyCollinearWinnersAreAmbiguous
 INSTANTIATE_TEST_SUITE_P(
     ExplicitSimd,
     RabitqRescaleBackendTest,
-    ::testing::Bool(),
-    [](const ::testing::TestParamInfo<bool>& info) {
-        return info.param ? "Avx512" : "Avx2";
+    ::testing::Values(RescaleBackend::Avx2, RescaleBackend::Avx512, RescaleBackend::Neon),
+    [](const ::testing::TestParamInfo<RescaleBackend>& info) {
+        switch (info.param) {
+            case RescaleBackend::Avx2:
+                return "Avx2";
+            case RescaleBackend::Avx512:
+                return "Avx512";
+            case RescaleBackend::Neon:
+                return "Neon";
+        }
+        return "Unknown";
     }
 );
 

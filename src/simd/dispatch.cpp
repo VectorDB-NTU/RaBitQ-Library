@@ -142,8 +142,11 @@ float l2norm_sqr(const float* a, size_t dim) {
 double best_rescale_factor(
     const float* magnitudes, size_t dim, int max_code, double start, double end
 ) {
-    static const auto kBestRescaleFactorFn = RABITQ_RESOLVE(
-        best_rescale_factor_avx512, best_rescale_factor_avx2, best_rescale_factor_generic
+    static const auto kBestRescaleFactorFn = RABITQ_RESOLVE_NEON(
+        best_rescale_factor_neon,
+        best_rescale_factor_avx512,
+        best_rescale_factor_avx2,
+        best_rescale_factor_generic
     );
 
     return kBestRescaleFactorFn(magnitudes, dim, max_code, start, end);
@@ -158,7 +161,8 @@ double best_rescale_factor_with_workspace(
     double* promoted,
     double* reciprocals
 ) {
-    static const auto kBestRescaleFactorWithWorkspaceFn = RABITQ_RESOLVE(
+    static const auto kBestRescaleFactorWithWorkspaceFn = RABITQ_RESOLVE_NEON(
+        best_rescale_factor_with_workspace_neon,
         best_rescale_factor_with_workspace_avx512,
         best_rescale_factor_with_workspace_avx2,
         best_rescale_factor_with_workspace_generic
