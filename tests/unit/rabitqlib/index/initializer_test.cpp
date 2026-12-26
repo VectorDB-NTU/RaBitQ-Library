@@ -321,6 +321,67 @@ TEST(IvfHnswInitializerTest, ConcurrentSearchesMatchSerialWithDifferentWindows) 
     }
 }
 
+TEST(IvfHnswInitializerTest, QueryWindowIsTwiceTheProbeCountAndAssignmentWindowIsWider) {
+    constexpr size_t kDim = 17;
+    constexpr size_t kCount = 1024;
+    constexpr size_t kNumQueries = 32;
+    std::mt19937 rng(42);
+    std::uniform_real_distribution<float> distribution(-1.0F, 1.0F);
+    std::vector<float> centroids(kCount * kDim);
+    for (auto& value : centroids) {
+        value = distribution(rng);
+    }
+    std::vector<float> queries(kNumQueries * kDim);
+    for (auto& value : queries) {
+        value = distribution(rng);
+    }
+    for (const auto metric : {METRIC_L2, METRIC_IP}) {
+        SCOPED_TRACE(static_cast<int>(metric));
+        HNSWInitializer initializer(kDim, kCount, metric);
+        initializer.add_vectors(centroids.data(), 1);
+        // Search a copy of the same graph with explicit windows.
+        std::stringstream stored;
+        initializer.write(stored);
+        CentroidL2Space l2_space(kDim);
+        CentroidIPSpace ip_space(kDim);
+        hnswlib::SpaceInterface<float>* space = &l2_space;
+        if (metric == METRIC_IP) {
+            space = &ip_space;
+        }
+        hnswlib::HierarchicalNSW<float> graph(space, kCount);
+        graph.loadIndex(stored, stored.str().size(), space, kCount);
+        for (size_t nprobe : {1U, 2U, 4U, 8U, 16U, 400U}) {
+            SCOPED_TRACE(nprobe);
+            for (size_t i = 0; i < kNumQueries; ++i) {
+                const float* query = queries.data() + i * kDim;
+                std::vector<AnnCandidate<float>> candidates;
+                initializer.centroids_distances(query, nprobe, candidates);
+                std::vector<PID> actual;
+                for (const auto& candidate : candidates) {
+                    actual.push_back(candidate.id);
+                }
+                auto result = graph.searchKnnWithEf(query, nprobe, 2 * nprobe);
+                std::vector<PID> expected;
+                while (!result.empty()) {
+                    expected.push_back(static_cast<PID>(result.top().second));
+                    result.pop();
+                }
+                // The output order is unspecified.
+                std::sort(actual.begin(), actual.end());
+                std::sort(expected.begin(), expected.end());
+                EXPECT_EQ(actual, expected);
+            }
+        }
+        // Assignment keeps a window of 768 centroids.
+        for (size_t i = 0; i < kNumQueries; ++i) {
+            const float* query = queries.data() + i * kDim;
+            const auto expected = graph.searchKnnWithEf(query, 1, 768);
+            ASSERT_EQ(expected.size(), 1U);
+            EXPECT_EQ(initializer.nearest_centroid(query), expected.top().second);
+        }
+    }
+}
+
 TEST(ParallelForTest, JoinsWorkersBeforeRethrowingFunctionException) {
     if (rabitqlib::resolve_num_threads(2) < 2) {
         GTEST_SKIP() << "Requires two available workers";

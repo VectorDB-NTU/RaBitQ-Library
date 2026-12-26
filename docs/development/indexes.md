@@ -8,7 +8,9 @@ Part of the [development reference](../development.md).
 The supported C++ index API is `IvfIndex`, `HnswIndex` and `SymqgIndex` in
 `include/rabitqlib/index/*_index.hpp`, with the names, defaults and behaviour of the Python
 classes, and their messages where those do not name Python values; the bindings wrap them.
-The classes they wrap, `ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and
+The `ivf_ssd` component adds `IvfSsdIndex`, which has no Python binding; its engine is
+private to `src/index/ivf_ssd/` and is not installed.
+The classes the others wrap, `ivf::IVF`, `hnsw::HierarchicalNSW`, `symqg::QuantizedGraph` and
 `QGBuilder`, are private since 0.10 (`src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg,symqg/symqg_builder}.hpp`), without
 documentation or a compatibility promise; the clustering sources use the graph classes, and
 tests and the IVF search hot-path benchmark include them through `src/index`. They are also
@@ -23,12 +25,12 @@ possible; add a forwarding overload when evolving an API compatibly. Index const
 and buffer changes must also preserve the [ID marker](#search-buffer-id-marker) and
 [borrowed-input lifetimes](#ownership-during-construction).
 
-The three classes share the [index class contract](../docs/index/usage.md#shared-index-class-contract):
+The four classes share the [index class contract](../docs/index/usage.md#shared-index-class-contract):
 thread counts, seed types, errors and null pointers. `tests/consumer/index_api_contract.cpp`
 checks its C++ types at compile time against the installed headers, and the
 `rabitqlib.VectorIndex` protocol (`python_bindings/__init__.py` and `__init__.pyi`, with
 conformance checks in `tests/python/typing/public_api.py`) types the shared Python
-members; change a shared member in all three classes and in both checks. A building
+members; change a shared member in all four classes and in both checks. A building
 operation takes `std::optional<size_t> num_threads` and resolves no value in the class, to
 0 or, for training, to `cp().num_threads`, never to the internal classes' default, which
 ignores `OMP_NUM_THREADS`. The constructor
@@ -68,8 +70,9 @@ shared validators while loading; only a file that cannot be opened throws a plai
 A change to stored records or rotator bytes also belongs in the release notes for downstream
 engines ([layout invariants](quantization.md#layout-invariants)). Do not silently reinterpret an old file. Every index writes index format 2
 ([`docs/formats.md`](../formats.md#index-format-2), container in `src/index/format/format2.*`); each
-index's format 2 reader and writer are in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_format.cpp`, and its readers
-of earlier layouts in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_legacy.cpp`. Change the format
+index's format 2 reader and writer are in `src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_format.cpp` or
+`src/index/ivf_ssd/persistence.cpp`, and its readers of earlier layouts in
+`src/index/{ivf/ivf,hnsw/hnsw,symqg/symqg}_legacy.cpp`. Change the format
 only by its [compatibility rules](../formats.md#compatibility-rules): an additive change appends
 header fields, adds sections, adds feature bits, or gives a nested blob's field a value that
 its readers reject when unknown (such as a new rotator `method`), and keeps `version = 2`, because every 0.9
@@ -107,7 +110,9 @@ Legacy quantized files and raw v1 files infer 64-dimension padding.
 `SearchBuffer` uses the top bit of `PID` as an internal checked marker. Real point IDs therefore
 must remain below `buffer::kSearchBufferMaxPointCount`. An empty result slot holds `kPidMax`
 inside; the supported index classes return it as `kNoId` (-1). Do not change `PID`, sentinel values, or
-checked-bit manipulation independently.
+checked-bit manipulation independently. IVF-SSD uses no marker in its result buffer.
+It uses 32-bit IDs up to 2^32 points and 64-bit IDs above that, and returns `kNoId`
+for empty slots.
 
 ## Ownership during construction
 

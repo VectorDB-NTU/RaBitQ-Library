@@ -38,7 +38,9 @@ Search text embeddings in a notebook, from sentences to results, or read the
 
 ## Choose your index
 
-All three indexes support L2, inner-product and cosine search, with save/load support.
+All four indexes support L2 and inner-product search, with save/load support.
+IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG also support cosine search. For data that does not
+fit in memory, use IVF-SSD (C++ on Linux only).
 Start with IVF-RaBitQ for the complete introductory example, then compare on your own data.
 
 <div class="feature-grid" markdown>
@@ -82,10 +84,22 @@ Combine batched neighbor scoring with raw or 4/8-bit vector storage.
 
 </div>
 
+<div class="feature-card" markdown>
+
+### [IVF-SSD](index/ivf_ssd.md)
+
+Scan a prefix of each one-bit code in memory to prune candidates. Rerank the
+remaining ones with the rest of each multi-bit code or raw vectors from SSD.
+
+**Updates:** rebuild to change the dataset.
+
+</div>
+
 </div>
 
 For input shapes, distance conventions, memory estimates, and threading, see
-[shared index contracts](index/usage.md).
+[shared index contracts](index/usage.md). IVF-SSD has
+[its own contracts](index/ivf_ssd.md#usage-contracts).
 
 ## Build on the library
 
@@ -118,4 +132,4 @@ on your own dataset when choosing an index.
 
 - [Algorithm overview](rabitq/rabitq.md) for the rotation, encoding, and scoring workflow.
 - [RaBitQ Library 0.10.1 release notes](releases/0.10.1.md) for the latest changes and upgrade guidance.
-- [Papers and citations](papers.md) for the original RaBitQ method, its multi-bit extension, and SymphonyQG.
+- [Papers and citations](papers.md) for the original RaBitQ method, its multi-bit extension, SymphonyQG, and RaBitQ-SSD.

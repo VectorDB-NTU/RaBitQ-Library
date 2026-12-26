@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(RABITQ_BUILD_FASTSCAN "Build batch scoring and FastScan SIMD kernels" ON)
 option(RABITQ_BUILD_INDEX "Build ANN indexes and clustering" ON)
+option(RABITQ_BUILD_IVF_SSD "Build the IVF-SSD index (requires Linux and libaio)" OFF)
 option(RABITQ_BUILD_SAMPLES "Build C++ sample programs" ON)
 option(RABITQ_BUILD_TESTS "Build C++ tests" OFF)
 option(RABITQ_BUILD_BENCHMARKS "Build component quantization and hot-path benchmarks" OFF)
@@ -50,6 +51,14 @@ if(RABITQ_BUILD_INDEX AND NOT RABITQ_BUILD_FASTSCAN)
     message(FATAL_ERROR "RABITQ_BUILD_INDEX requires RABITQ_BUILD_FASTSCAN=ON")
 endif()
 
+if(RABITQ_BUILD_IVF_SSD AND NOT RABITQ_BUILD_INDEX)
+    message(FATAL_ERROR "RABITQ_BUILD_IVF_SSD requires RABITQ_BUILD_INDEX=ON")
+endif()
+
+if(RABITQ_BUILD_IVF_SSD AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "RABITQ_BUILD_IVF_SSD requires Linux")
+endif()
+
 if(RABITQ_BUILD_PYTHON_BINDINGS AND NOT RABITQ_BUILD_INDEX)
     message(FATAL_ERROR "RABITQ_BUILD_PYTHON_BINDINGS requires RABITQ_BUILD_INDEX=ON")
 endif()
@@ -61,6 +70,14 @@ endif()
 if(RABITQ_USE_OPENMP)
     include(cmake/rabitqOpenMP.cmake)
     find_package(OpenMP REQUIRED COMPONENTS CXX)
+endif()
+
+if(RABITQ_BUILD_IVF_SSD)
+    include(cmake/rabitqLibaio.cmake)
+    if(NOT TARGET rabitqlib::libaio)
+        message(FATAL_ERROR
+            "RABITQ_BUILD_IVF_SSD requires libaio (package libaio-dev or libaio-devel)")
+    endif()
 endif()
 
 add_library(rabitq_compile_options INTERFACE)
@@ -347,6 +364,32 @@ if(RABITQ_BUILD_INDEX)
 
     list(APPEND RABITQ_INSTALL_TARGETS rabitq_index)
 endif()
+if(RABITQ_BUILD_IVF_SSD)
+    add_library(rabitq_ivf_ssd STATIC
+        src/index/ivf_ssd/aio.cpp
+        src/index/ivf_ssd/codec.cpp
+        src/index/ivf_ssd/collector.cpp
+        src/index/ivf_ssd/engine.cpp
+        src/index/ivf_ssd/irq.cpp
+        src/index/ivf_ssd/ivf_ssd_index.cpp
+        src/index/ivf_ssd/layout.cpp
+        src/index/ivf_ssd/persistence.cpp
+        src/index/ivf_ssd/routing.cpp
+        src/index/ivf_ssd/search.cpp
+        src/index/ivf_ssd/writer.cpp
+    )
+    add_library(rabitqlib::ivf_ssd ALIAS rabitq_ivf_ssd)
+    target_link_libraries(rabitq_ivf_ssd PUBLIC rabitq_index PRIVATE rabitqlib::libaio)
+    target_compile_definitions(rabitq_ivf_ssd PRIVATE
+        RABITQ_LIBRARY_VERSION="${PROJECT_VERSION}"
+    )
+    set_target_properties(rabitq_ivf_ssd PROPERTIES
+        EXPORT_NAME ivf_ssd
+        POSITION_INDEPENDENT_CODE ON
+    )
+    rabitq_configure_target(rabitq_ivf_ssd)
+    list(APPEND RABITQ_INSTALL_TARGETS rabitq_ivf_ssd)
+endif()
 set_target_properties(rabitq_compile_options PROPERTIES EXPORT_NAME compile_options)
 
 install(TARGETS ${RABITQ_INSTALL_TARGETS}
@@ -380,13 +423,21 @@ if(RABITQ_BUILD_FASTSCAN)
 endif()
 if(RABITQ_BUILD_INDEX)
     install(DIRECTORY include/rabitqlib/index include/rabitqlib/clustering
-        DESTINATION "${rabitq_include_dir}")
+        DESTINATION "${rabitq_include_dir}"
+        PATTERN "ivf_ssd_index.hpp" EXCLUDE
+        PATTERN "ivf_ssd" EXCLUDE)
     install(FILES include/rabitqlib/utils/io.hpp
         include/rabitqlib/utils/stopw.hpp DESTINATION "${rabitq_include_dir}/utils")
     # The library compiles the vendored hnswlib, and HNSW-RaBitQ derives from it;
     # its headers stay private, but its license ships with the binaries.
     install(FILES include/rabitqlib/third/hnswlib/LICENSE
         DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/rabitqlib" RENAME hnswlib-LICENSE)
+endif()
+if(RABITQ_BUILD_IVF_SSD)
+    install(FILES include/rabitqlib/index/ivf_ssd_index.hpp
+        DESTINATION "${rabitq_include_dir}/index")
+    install(DIRECTORY include/rabitqlib/index/ivf_ssd
+        DESTINATION "${rabitq_include_dir}/index")
 endif()
 
 set(rabitqlib_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/rabitqlib")
@@ -412,6 +463,10 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/rabitqlibConfigVersion.cmake"
     DESTINATION "${rabitqlib_cmake_dir}"
 )
+if(RABITQ_BUILD_IVF_SSD)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/cmake/rabitqLibaio.cmake"
+        DESTINATION "${rabitqlib_cmake_dir}")
+endif()
 
 if(RABITQ_BUILD_TESTS OR RABITQ_BUILD_BENCHMARKS)
     enable_testing()

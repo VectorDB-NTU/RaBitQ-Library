@@ -31,6 +31,10 @@ float euclidean_sqr_avx2(const float* a, const float* b, size_t dim) {
     return raw_float<FloatOperation::SquaredL2>(a, b, dim);
 }
 
+float euclidean_sqr_fxu8_avx2(const float* a, const uint8_t* b, size_t dim) {
+    return raw_float<FloatOperation::SquaredL2>(a, b, dim);
+}
+
 float dot_product_avx2(const float* a, const float* b, size_t dim) {
     return raw_float<FloatOperation::Dot>(a, b, dim);
 }

@@ -27,9 +27,9 @@ inline std::string process_unique(const std::string& name) {
 }
 
 // A file under the GoogleTest temporary directory that is removed, together with an IVF
-// HNSW sidecar written next to it, when the test leaves its scope, including after a
-// failed assertion. Leftovers from an interrupted earlier run of this process are
-// removed up front.
+// HNSW sidecar or an IVF-SSD companion written next to it, when the test leaves its
+// scope, including after a failed assertion. Leftovers from an interrupted earlier run of
+// this process are removed up front.
 class TempFile {
    public:
     explicit TempFile(const std::string& name)
@@ -50,6 +50,7 @@ class TempFile {
         std::error_code ignored;
         std::filesystem::remove(std::filesystem::u8path(path_), ignored);
         std::filesystem::remove(std::filesystem::u8path(path_ + ".hnsw"), ignored);
+        std::filesystem::remove(std::filesystem::u8path(path_ + ".ssd"), ignored);
     }
 };
 

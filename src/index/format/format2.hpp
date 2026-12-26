@@ -43,7 +43,7 @@ inline constexpr uint64_t kKnownIncompatFeatures = 0;
 inline constexpr uint64_t kKnownRoCompatFeatures = 0;
 inline constexpr uint64_t kKnownCompatFeatures = 0;
 
-enum class IndexKind : uint32_t { Ivf = 1, Hnsw = 2, SymphonyQg = 3 };
+enum class IndexKind : uint32_t { Ivf = 1, Hnsw = 2, SymphonyQg = 3, IvfSsd = 4 };
 enum class Metric : uint32_t { L2 = 1, InnerProduct = 2, Cosine = 3 };
 
 inline Metric header_metric(MetricType metric_type) {
@@ -102,8 +102,9 @@ inline void put_u64(uint8_t* out, uint64_t value) {
     return value;
 }
 
-// The section kind every index shares: its rotator blob.
+// The shared section kinds: every index's rotator blob, and IVF-SSD's companion table.
 inline constexpr uint32_t kRotatorSection = 1;
+inline constexpr uint32_t kCompanionsSection = 2;
 
 struct Header {
     uint64_t incompat_features = 0;

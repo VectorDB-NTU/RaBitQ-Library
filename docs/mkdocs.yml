@@ -55,6 +55,7 @@ nav:
       - IVF-RaBitQ: index/ivf.md
       - HNSW-RaBitQ: index/hnsw.md
       - SymphonyQG: index/qg.md
+      - IVF-SSD: index/ivf_ssd.md
   - Integrations:
       - txtai: integrations/txtai.md
       - Zvec: integrations/zvec.md

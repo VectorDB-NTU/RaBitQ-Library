@@ -193,7 +193,8 @@ auto routing = ivf.routing();  // resolved routing type
   for the retained candidates. Returned distances are exact for those centroids, but
   routing is approximate: pruning can miss a true nearest centroid.
 - `hnsw` searches a graph of float32 centroids approximately. It suits workloads
-  whose `nprobe` is much smaller than the cluster count. Graph construction can
+  whose `nprobe` is much smaller than the cluster count. A query searches the
+  graph with a window of `2 * nprobe` centroids. Graph construction can
   leave a few centroids unreachable, so points stored in those clusters are not
   returned at any `nprobe`, and an `nprobe` close to the cluster count raises an
   error instead of probing every cluster. Use `flat` or `flat_rabitq` when a
@@ -211,6 +212,11 @@ Compared with releases before 0.6.0, `auto` changes routing for 5,000–59,999
 clusters. The 5,000–19,999 range changes from exact to approximate selection.
 To retain the earlier policy when rebuilding, choose `flat` below 20,000 clusters
 and `hnsw` otherwise. Loading an old index preserves its historical routing.
+
+Releases up to 0.10.1 searched the `hnsw` graph with a window of at least 768
+centroids. With `nprobe` below 384, a query now visits fewer centroids and can
+lose some recall, also on an index saved by those releases. Raise `nprobe` to
+compensate.
 
 Routing is fixed for an index and is also used by `add` when cluster IDs are
 omitted. `routing()` (Python `routing`) reports the resolved type,

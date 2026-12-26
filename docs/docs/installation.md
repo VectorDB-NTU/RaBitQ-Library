@@ -12,6 +12,8 @@ For the first Python example, see [Quick Start](quick_start.md).
 | Windows x86-64 | AVX2 and FMA | CPython 3.11–3.14 |
 | macOS 14+ ARM64 (Apple Silicon) | NEON | CPython 3.11–3.14 |
 
+[IVF-SSD](index/ivf_ssd.md#installation) is available only on Linux, in C++.
+
 Source builds require a C++17 compiler and CMake 3.20 or newer. Full ANN/Python builds
 also require OpenMP; core/FastScan can disable it with `RABITQ_USE_OPENMP=OFF`.
 Windows uses MSVC (Visual Studio 2026 with the Desktop development with C++

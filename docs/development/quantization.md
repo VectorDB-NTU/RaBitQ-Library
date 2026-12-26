@@ -19,7 +19,7 @@ below and check those paths; broaden the audit if the shared contract changes.
 - SIMD pack, inner-product, and FastScan kernels;
 - query-side factors in `core/query.hpp` (`src/core/query.cpp`) and `fastscan/query.hpp`;
 - estimators in `core/estimator.hpp` and `fastscan/estimator.hpp`;
-- IVF-RaBitQ, HNSW-RaBitQ, and SymphonyQG consumers;
+- IVF-RaBitQ, HNSW-RaBitQ, SymphonyQG, and IVF-SSD consumers;
 - C++ tests for factor finiteness, reconstruction, sign convention, pack/unpack, and estimates.
 
 Estimator and scan changes must also preserve [removal semantics](indexes.md#removal-markers-and-search),
@@ -62,7 +62,8 @@ SymphonyQG supports raw storage (`quantization_bits == 0` in `QuantizedGraph`, `
 ## Rotation and padded dimensions
 
 Indexes quantize and search in the rotated, padded domain. FHT rotation, RaBitQKMeans, QGKMeans,
-SymphonyQG, IVF (all bit widths), and HNSW pad to multiples of 32. Packed extra-bit
+SymphonyQG, IVF (all bit widths), and HNSW pad to multiples of 32; IVF-SSD pads to multiples
+of 64, which its in-memory dimensions (`mem_dim`) also are. Packed extra-bit
 and sign codes retain the historical full 64-coordinate blocks and compact final
 32-coordinate tails. Binary query planes round their scratch storage up to
 whole uint64_t words; 32-coordinate padding keeps HNSW record strides PID-aligned. Callers
@@ -103,6 +104,6 @@ leaves an invalid value for the existing checks to reject.
 The normalization arithmetic and which centroids are normalized are part of the file format
 ([Metrics](../formats.md#metrics)); keep `cosine.hpp` and the `given` path of `set_centroids`
 consistent with it.
-Quantizers, FastScan, clustering and the IVF initializers keep rejecting it. Do not reuse
+Quantizers, FastScan, clustering, the IVF initializers and IVF-SSD reject it. Do not reuse
 an L2 norm/correction formula for IP merely because both paths compile. Test ordering and returned
 distance semantics separately.

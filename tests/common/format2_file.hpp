@@ -23,6 +23,8 @@ inline const std::vector<uint32_t> kIvfSections = {
     1, 256, 257, 258, 259, 260, 261, 262, 263};
 inline const std::vector<uint32_t> kHnswSections = {1, 512, 513, 514, 515, 516};
 inline const std::vector<uint32_t> kQgSections = {1, 768, 769, 770};
+inline const std::vector<uint32_t> kIvfSsdSections = {
+    1, 2, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031};
 
 // A whole format-2 file: the header and each known section with its bytes, in file order.
 struct Format2Contents {

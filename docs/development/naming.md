@@ -155,9 +155,10 @@ These rules apply to new and changed code; the listed exceptions predate them.
 - **Namespaces.** Internal code uses `<module>::detail` or an anonymous namespace.
   Existing public `*_impl` namespaces are compatibility names, not a pattern.
 - **Errors.** New messages read `"<Component> <text>"` with the component `HNSW`,
-  `IVF`, `QuantizedGraph`, `PiPNN`, `FastScan` or `FastScan high-accuracy`, no colon
-  after it and no trailing period. Core keeps identifier-first messages. The supported
-  `IvfIndex`, `HnswIndex` and `SymqgIndex` classes raise the messages Python shows:
+  `IVF`, `IVF-SSD`, `QuantizedGraph`, `PiPNN`, `FastScan` or `FastScan high-accuracy`,
+  no colon after it and no trailing period. Core keeps identifier-first messages. The
+  supported `IvfIndex`, `HnswIndex` and `SymqgIndex` classes raise the messages Python
+  shows, and `IvfSsdIndex` words its own the same way:
   most argument errors start with the lowercase parameter name and state errors with
   the class name. Some older index-file messages (for example `Invalid padded
   dimension in IVF index file`) are asserted by tests and keep their wording; changing

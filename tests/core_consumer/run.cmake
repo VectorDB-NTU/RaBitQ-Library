@@ -155,6 +155,13 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}"
 if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "requires RABITQ_BUILD_FASTSCAN=ON")
     message(FATAL_ERROR "Index without FastScan was not rejected clearly")
 endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}"
+    -B "${WORK_DIR}/invalid-ivf-ssd" -DRABITQ_BUILD_INDEX=OFF
+    -DRABITQ_BUILD_IVF_SSD=ON RESULT_VARIABLE result
+    OUTPUT_VARIABLE output ERROR_VARIABLE error)
+if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "RABITQ_BUILD_IVF_SSD requires RABITQ_BUILD_INDEX=ON")
+    message(FATAL_ERROR "IVF-SSD without the index was not rejected clearly")
+endif()
 if(NOT RABITQ_USE_OPENMP)
     execute_process(COMMAND "${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}"
         -B "${WORK_DIR}/invalid-openmp" -DRABITQ_BUILD_INDEX=ON

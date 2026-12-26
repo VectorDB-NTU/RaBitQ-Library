@@ -128,11 +128,11 @@ only sees `src/`, needs GNU binutils, and does not cover MSVC or ARM-only builds
 clang-tidy performs semantic checks and is kept separate from clang-format.
 The required baseline contains focused correctness, portability, and
 performance checks. Install the pinned analyzer and the dependencies needed to
-configure the core library and Python bindings. After enabling the LLVM 23 package
-repository (see [C++ formatting](#c-formatting)), run:
+configure the library, its IVF-SSD component and the Python bindings. After enabling the
+LLVM 23 package repository (see [C++ formatting](#c-formatting)), run:
 
 ```bash
-sudo apt-get install clang-23 clang-tidy-23 libomp-23-dev cmake ninja-build
+sudo apt-get install clang-23 clang-tidy-23 libomp-23-dev cmake ninja-build libaio-dev
 python -m pip install "numpy>=1.23" "pybind11>=2.12"
 ```
 
@@ -151,6 +151,7 @@ cmake -S . -B build-tidy -G Ninja \
     -DRABITQ_BUILD_SAMPLES=OFF \
     -DRABITQ_BUILD_TESTS=OFF \
     -DRABITQ_BUILD_PYTHON_BINDINGS=ON \
+    -DRABITQ_BUILD_IVF_SSD=ON \
     -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF \
     -DCMAKE_BUILD_TYPE=Release \
     -Dpybind11_DIR="$pybind11_DIR"

@@ -38,9 +38,10 @@ Public headers include four dispatch headers,
 `fastscan/detail/estimator_dispatch.hpp`, which declare dispatchers and one per-ISA
 function: `unpacking_excode_generic`, which the inline `unpacking_rabitqplus_code` in
 `core/pack_excode.hpp` calls directly and which has no dispatcher. All other per-ISA
-variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), and the matrix, rescale-search,
-LUT-preparation and HNSW search dispatchers, are declared in private headers, which the
-backend parity tests include: `src/simd/{space,rotator,pack_excode}_backends.hpp`,
+variants (`*_generic`, `*_avx2`, `*_avx512*`, `*_neon`), and the float-to-uint8 distance,
+matrix, rescale-search, LUT-preparation and HNSW search dispatchers, are declared in
+private headers, which the backend parity tests include:
+`src/simd/{space,rotator,pack_excode}_backends.hpp`,
 `src/simd/{matrix,quantization,warmup}_dispatch.hpp`,
 `src/fastscan/{estimator_backends,fastscan_simd,lut_prepare}.hpp` and
 `src/index/hnsw/hnsw_dispatch.hpp`. Do not add per-ISA declarations to installed headers.
@@ -54,10 +55,11 @@ implementations in `src/fastscan/`. HNSW-RaBitQ keeps its existing
 Select a cached function pointer through the private shared resolver in
 `src/simd/dispatch_resolver.hpp`. Core, FastScan and HNSW-RaBitQ have separate dispatch translation units.
 The x86 order is AVX-512, AVX2/FMA, then the portable generic implementation. ARM64
-selects NEON for raw float distances, FastScan, packed-code dot products (1–8 extra
-bits), masked sums, binary warmup, HNSW-RaBitQ search, and FHT/block and FHT/Kac rotation including
-sign flipping, query-bit transposition, uint8/uint16 scalar quantization, and
-FastScan LUT construction. Extra-code packing retains a portable scalar implementation.
+selects NEON for raw float and float-to-uint8 distances, FastScan, packed-code dot
+products (1–8 extra bits), masked sums, binary warmup, HNSW-RaBitQ search, and FHT/block
+and FHT/Kac rotation including sign flipping, query-bit transposition, uint8/uint16
+scalar quantization, and FastScan LUT construction. Extra-code packing retains a
+portable scalar implementation.
 Cache selection in thread-safe function-local statics, including tables; public calls must
 work before `main()` regardless of translation-unit initialization order. Public wrappers
 do not repeat feature checks.
@@ -215,7 +217,7 @@ them.
 The current first-party kernel audit is summarized below. Dispatching an index operation
 covers its arithmetic kernels, not every scalar loop in construction and search.
 
-**Raw float distances, norms, packed-code products**
+**Raw float and float-to-uint8 distances, norms, packed-code products**
 
 Runtime AVX2/AVX-512/NEON selection; portable generic fallback.
 

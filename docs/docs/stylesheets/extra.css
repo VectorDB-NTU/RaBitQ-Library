@@ -229,7 +229,7 @@ body { -webkit-font-smoothing: antialiased; }
 .hero .hero-platforms { margin: 0; color: var(--md-default-fg-color--light); font-size: .68rem; }
 .feature-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.8rem;
   margin: 0 0 2.4rem;
 }

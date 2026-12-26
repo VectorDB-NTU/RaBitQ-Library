@@ -122,6 +122,29 @@ def test_cpp_indexing_examples_reject_unknown_metric(tmp_path, example, args):
     assert not (tmp_path / "index").exists()
 
 
+@pytest.mark.parametrize(
+    "options,message",
+    [
+        (["dot"], "Metric type must be l2 or ip"),
+        (["l2", "ivf"], "Routing must be flat, hnsw or irq"),
+    ],
+)
+def test_cpp_ivf_ssd_indexing_rejects_invalid_arguments(tmp_path, options, message):
+    index = tmp_path / "index"
+    result = run_cpp("ivf_ssd_indexing", tmp_path / "data.fvecs", 4, 9, index, *options)
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert not index.exists()
+    assert not Path(f"{index}.ssd").exists()
+
+
+def test_cpp_ivf_ssd_querying_rejects_unknown_routing(tmp_path):
+    files = [tmp_path / name for name in ("index", "query.fvecs", "truth.ivecs")]
+    result = run_cpp("ivf_ssd_querying", *files, "ivf")
+    assert result.returncode == 1
+    assert "Routing must be flat, hnsw or irq" in result.stderr
+
+
 @pytest.mark.parametrize("method", ["qgkmeans", "rabitqkmeans"])
 def test_cpp_clustering_synthetic_demo(method):
     result = run_cpp(method)

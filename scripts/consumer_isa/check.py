@@ -203,6 +203,7 @@ def configure(work, jobs, compilers):
                 "-DCMAKE_BUILD_TYPE=Release",
                 "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
                 "-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF",
+                "-DRABITQ_BUILD_IVF_SSD=ON",
                 "-DRABITQ_BUILD_TESTS=OFF",
                 "-DRABITQ_BUILD_SAMPLES=OFF",
                 "-DRABITQ_BUILD_PYTHON_BINDINGS=OFF",

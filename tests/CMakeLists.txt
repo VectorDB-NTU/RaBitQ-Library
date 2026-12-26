@@ -33,6 +33,11 @@ else()
     list(FILTER UNIT_TESTS EXCLUDE REGEX "/(index|clustering)/")
     list(FILTER UNIT_TESTS EXCLUDE REGEX "/(neon_hnsw|thread_count|buffer|visited_set)_test[.]cpp$")
 endif()
+if(RABITQ_BUILD_IVF_SSD)
+    set(RABITQ_TEST_TARGET rabitqlib::ivf_ssd)
+else()
+    list(FILTER UNIT_TESTS EXCLUDE REGEX "/ivf_ssd(_index_test[.]cpp$|/)")
+endif()
 
 # add executables
 add_executable(rabitq_tests
@@ -329,6 +334,11 @@ if(RABITQ_BUILD_INDEX)
         add_test(NAME IndexVendoredSymbols COMMAND "${CMAKE_COMMAND}"
             "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_index>" -DCHECK=hnswlib
             -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
+        if(RABITQ_BUILD_IVF_SSD)
+            add_test(NAME IvfSsdVendoredSymbols COMMAND "${CMAKE_COMMAND}"
+                "-DNM=${CMAKE_NM}" "-DARCHIVE=$<TARGET_FILE:rabitq_ivf_ssd>" -DCHECK=hnswlib
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/check_vendored_symbols.cmake")
+        endif()
     endif()
 
     if(RABITQ_BUILD_SAMPLES)
@@ -385,6 +395,22 @@ if(RABITQ_BUILD_INDEX)
     rabitq_configure_target(ivf_index_allocation_test)
     gtest_discover_tests(ivf_index_allocation_test DISCOVERY_MODE PRE_TEST)
 
+    if(RABITQ_BUILD_IVF_SSD)
+        # Isolated like the allocation tests: it wraps system calls for the whole program.
+        add_executable(ivf_ssd_failure_test failures/ivf_ssd_failure_test.cpp)
+        target_include_directories(ivf_ssd_failure_test PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/common
+        )
+        target_link_libraries(ivf_ssd_failure_test PRIVATE
+            GTest::gtest_main
+            rabitqlib::ivf_ssd
+        )
+        target_link_options(ivf_ssd_failure_test PRIVATE
+            -Wl,--wrap=pwrite,--wrap=fstatvfs,--wrap=io_setup,--wrap=io_destroy)
+        rabitq_configure_target(ivf_ssd_failure_test)
+        gtest_discover_tests(ivf_ssd_failure_test DISCOVERY_MODE PRE_TEST)
+    endif()
+
 endif()
 
 # Message to verify files are found
@@ -407,6 +433,7 @@ if(RABITQ_BUILD_FASTSCAN)
 
     add_executable(modules_static_init dispatch/modules_static_init.cpp)
     target_link_libraries(modules_static_init PRIVATE ${RABITQ_TEST_TARGET})
+    target_include_directories(modules_static_init PRIVATE ${PROJECT_SOURCE_DIR}/src/simd)
     if(RABITQ_BUILD_INDEX)
         target_compile_definitions(modules_static_init PRIVATE RABITQ_TEST_INDEX)
         target_include_directories(modules_static_init PRIVATE ${PROJECT_SOURCE_DIR}/src/index)

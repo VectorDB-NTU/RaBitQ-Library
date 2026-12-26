@@ -62,6 +62,8 @@ const char* component(IndexKind kind) {
             return "HNSW";
         case IndexKind::SymphonyQg:
             return "QuantizedGraph";
+        case IndexKind::IvfSsd:
+            return "IVF-SSD";
     }
     return "Index";
 }
@@ -191,7 +193,7 @@ void write_file(
 ) {
     const std::string name = component(header.index_kind);
     const auto kind = static_cast<uint32_t>(header.index_kind);
-    if (kind < 1 || kind > 3) {
+    if (kind < 1 || kind > 4) {
         throw std::invalid_argument(
             name + " index file cannot have index kind " + std::to_string(kind)
         );

@@ -1618,8 +1618,7 @@ TEST(IvfAddTest, RoutesNewPointsWithHNSWCentroids) {
     index.add(second.data(), 1, nullptr, false, 2);
     ASSERT_EQ(index.max_elements(), 2U);
 
-    // The query is routed by the same rule, so it reaches the cluster that received the
-    // point.
+    // Routing is unambiguous, so the query reaches the cluster that received the point.
     std::array<PID, 1> result{kPidMax};
     std::array<float, 1> distance{};
     index.search(second.data(), 1, 1, result.data(), distance.data());

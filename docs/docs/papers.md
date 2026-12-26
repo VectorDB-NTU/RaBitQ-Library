@@ -1,6 +1,6 @@
 # Papers and citations
 
-Research behind RaBitQ-Library's quantization and graph-search implementations.
+Research behind RaBitQ-Library's quantization and search implementations.
 If you use this work, please cite the papers relevant to the method you use.
 
 ## Original RaBitQ
@@ -33,3 +33,13 @@ are implementation extensions. See the [SymphonyQG guide](index/qg.md).
 > Neighbor Search.” *Proceedings of the ACM on Management of Data* 3, 1,
 > Article 80 (February 2025), 26 pages.
 > [https://doi.org/10.1145/3709730](https://doi.org/10.1145/3709730).
+
+## RaBitQ-SSD
+
+Partitioned search with part of each code in memory and the rest, or the raw
+vectors, on SSD. See the [IVF-SSD guide](index/ivf_ssd.md).
+
+> Yuexuan Xu, Jianyang Gao, Michael Norris, Alibek Zhakubayev, Pankaj Singh,
+> Junjie Qi, Matthijs Douze, and Cheng Long. “RaBitQ-SSD: Split Codes and
+> Pipelined I/O for SSD-Resident Vector Search.” arXiv:2610.02652 (October 2026).
+> [https://arxiv.org/abs/2610.02652](https://arxiv.org/abs/2610.02652).

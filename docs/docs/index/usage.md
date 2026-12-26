@@ -2,6 +2,7 @@
 
 Shared input, count, concurrency and persistence conventions for IVF-RaBitQ, HNSW-RaBitQ and
 SymphonyQG. Start with the [Python quick start](../quick_start.md) for a complete example.
+For IVF-SSD, see its [usage contracts](ivf_ssd.md#usage-contracts).
 
 ## Input requirements
 
@@ -207,7 +208,9 @@ killed can leave such a file behind; it can be deleted when no save to that dire
 running. A replaced file keeps its permission
 bits, but not its owner or other hard links. Symbolic links and other non-regular
 destinations are written in place. IVF-RaBitQ writes one file that includes its HNSW
-routing graph.
+routing graph. IVF-SSD replaces two files, and a process killed between the two renames
+leaves a pair that no longer loads; [save it to a new name](ivf_ssd.md#persistence)
+instead.
 
 ## Shared index class contract
 
@@ -218,6 +221,11 @@ protocol types the members all three share: `len`, `dim`, `num_points`,
 `num_stored_points`, `is_trained`, `metric`, `nbits`, `seed`, `train`, `add`,
 `search` without its breadth argument, and `save`. It is a static type only;
 `isinstance` does not accept it.
+
+The C++ class [`IvfSsdIndex`](ivf_ssd.md#usage-contracts) follows the same rules,
+except that `save` changes the index and needs exclusive access. Its `save` and
+`load` also take a thread count, defaulting to every available CPU up to
+`OMP_NUM_THREADS`.
 
 **Thread counts.** Every `num_threads` argument has the same meaning:
 

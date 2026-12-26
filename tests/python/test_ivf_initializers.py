@@ -79,6 +79,36 @@ def test_hnsw_concurrent_routing_windows_match_serial(tmp_path, metric):
 
 
 @pytest.mark.parametrize("metric", ["l2", "ip"])
+def test_hnsw_add_assigns_points_to_their_nearest_centroids(tmp_path, metric):
+    clusters, dim, num_points = 1024, 65, 256
+    rng = np.random.default_rng(42)
+    centroids = rng.standard_normal((clusters, dim)).astype(np.float32)
+    # Each point lies close to one centroid, so its nearest centroid is unambiguous.
+    owners = rng.integers(clusters, size=num_points)
+    noise = 0.05 * rng.standard_normal((num_points, dim))
+    data = (centroids[owners] + noise).astype(np.float32)
+    scores = data @ centroids.T
+    if metric == "l2":
+        scores -= 0.5 * np.einsum("cd,cd->c", centroids, centroids)
+    nearest = np.argmax(scores, axis=1).astype(np.uint32)
+    index = IvfIndex(dim, clusters, nbits=32, metric=metric, routing="hnsw")
+    index.set_centroids(centroids, num_threads=1)
+    index.add(centroids[:1], cluster_ids=np.zeros(1, dtype=np.uint32), num_threads=1)
+    base = tmp_path / "base.index"
+    index.save(str(base))
+    saved = {}
+    for name, kwargs in (("routed", {}), ("nearest", {"cluster_ids": nearest})):
+        # Reloading gives both copies the same rotator and routing graph.
+        copy = IvfIndex.load(str(base))
+        copy.add(data, num_threads=2, **kwargs)
+        path = tmp_path / f"{name}.index"
+        copy.save(str(path))
+        saved[name] = path.read_bytes()
+    # The 768-centroid assignment window should find the nearest centers here.
+    assert saved["routed"] == saved["nearest"]
+
+
+@pytest.mark.parametrize("metric", ["l2", "ip"])
 @pytest.mark.parametrize("damage", ["entry", "neighbor", "level"])
 def test_hnsw_rejects_corrupt_routing_graph(tmp_path, metric, damage):
     count, dim = 64, 64

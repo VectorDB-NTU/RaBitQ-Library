@@ -64,7 +64,8 @@ Use `ctest --no-tests=error`, including filtered and installed-consumer runs.
 ## Project and code map
 
 C++17 quantization/ANN library with Python bindings (`rabitqlib`). Components depend in one
-direction: `index` → `fastscan` → `core`; core and FastScan support OpenMP OFF, ANN/Python require ON.
+direction: `ivf_ssd` (Linux, libaio) → `index` → `fastscan` → `core`; core and FastScan support
+OpenMP OFF, ANN/Python require ON.
 Stable float32 v1 API: `include/rabitqlib/core/api.hpp`. Implementations: `src/{core,simd,utils,fastscan,index,clustering}/`.
 Bindings: `python_bindings/`; tests: `tests/{unit,python}/`; site sources: `docs/docs/`.
 See the [full code map](docs/development/architecture.md#project-and-code-map) when locating unfamiliar code.

@@ -4,6 +4,7 @@
 
 #include "rabitqlib/fastscan/fastscan.hpp"
 #include "rabitqlib/fastscan/highacc_fastscan.hpp"
+#include "space_backends.hpp"
 #if defined(RABITQ_TEST_INDEX)
 #include "hnsw/hnsw.hpp"
 #endif
@@ -51,6 +52,22 @@ const bool kBeforeMain = [] {
         if (score != 16 * 0x0101) {
             return false;
         }
+    }
+    // 71 codes above 127, ending in a partial vector. Every partial sum is an integer
+    // below 2^24, so the float result is exact.
+    std::array<float, 71> values{};
+    std::array<uint8_t, 71> bytes{};
+    double expected_l2 = 0;
+    for (size_t i = 0; i < values.size(); ++i) {
+        values[i] = static_cast<float>(i % 11) - 5.0F;
+        bytes[i] = static_cast<uint8_t>(128 + i * 37 % 128);
+        const double diff = static_cast<double>(values[i]) - bytes[i];
+        expected_l2 += diff * diff;
+    }
+    const float l2 =
+        rabitqlib::simd::euclidean_sqr_fxu8(values.data(), bytes.data(), values.size());
+    if (l2 != expected_l2) {
+        return false;
     }
 #if defined(RABITQ_TEST_INDEX)
     rabitqlib::hnsw::HierarchicalNSW index(2, 64, 4, 2, 16, 42);

@@ -101,6 +101,17 @@ float euclidean_sqr(const float* a, const float* b, size_t dim) {
     return kEuclideanSqrFn(a, b, dim);
 }
 
+float euclidean_sqr_fxu8(const float* a, const uint8_t* b, size_t dim) {
+    static const auto kEuclideanSqrFxu8Fn = RABITQ_RESOLVE_NEON(
+        euclidean_sqr_fxu8_neon,
+        euclidean_sqr_fxu8_avx512,
+        euclidean_sqr_fxu8_avx2,
+        euclidean_sqr_fxu8_generic
+    );
+
+    return kEuclideanSqrFxu8Fn(a, b, dim);
+}
+
 float dot_product(const float* a, const float* b, size_t dim) {
     static const auto kDotProductFn = RABITQ_RESOLVE_NEON(
         dot_product_neon, dot_product_avx512, dot_product_avx2, dot_product_generic

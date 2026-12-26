@@ -78,16 +78,16 @@ ISA-flagged sources, where an inline definition could be compiled with their fla
 member whose move can throw still compiles but terminates the load. HNSW holds its entry-point mutex through a pointer for
 this.
 
-The supported index classes (`IvfIndex`, `HnswIndex`, `SymqgIndex`) document a failure
+The supported index classes (`IvfIndex`, `HnswIndex`, `SymqgIndex`, `IvfSsdIndex`) document a failure
 contract per operation in their headers. For example, a failed IVF `add` leaves the index
 unchanged, while a failed HNSW `add` may leave part of the batch in the index, which stays
-safe to search, save and destroy. The Python classes are bindings over these classes and
+safe to search, save and destroy. The Python classes are bindings over the first three classes and
 keep no index data of their own, only a copy of the training parameters and an access lock. Inside, the unsupported `construct` of
 `hnsw::HierarchicalNSW` can fail early, keeping the old index, or later, invalidating it.
 IVF checks IDs against the stored count, not the live count, because all points may have
 been removed. Do not promise rollback for every index mutation. When changing these paths,
 keep the header comments true and test the documented post-failure state and subsequent
-reuse (`tests/failures/` covers allocation failures).
+reuse (`tests/failures/` covers allocation failures, and IVF-SSD I/O failures).
 
 Exceptions from parallel loops are captured inside each iteration and rethrown after all
 workers join. `rabitqlib.quant` (`FirstFailure` in `python_bindings/quant_bindings.cpp`)

@@ -33,3 +33,12 @@ tar -xzvf ./data/gist/gist.tar.gz -C ./data
 ./bin/hnsw_rabitq_indexing ./data/gist/gist_base.fvecs ./data/gist/gist_centroids_16.fvecs ./data/gist/gist_clusterids_16.ivecs 16 200 5 ./data/gist/hnsw_5.index
 
 ./bin/hnsw_rabitq_querying ./data/gist/hnsw_5.index ./data/gist/gist_query.fvecs ./data/gist/gist_groundtruth.ivecs
+
+# Build and query an IVF-SSD index where the build has the ivf_ssd component.
+if [ -x ./bin/ivf_ssd_indexing ]; then
+    ./bin/ivf_ssd_indexing ./data/gist/gist_base.fvecs 4096 9 ./data/gist/ivf_ssd_4096_9.index
+
+    ./bin/ivf_ssd_querying ./data/gist/ivf_ssd_4096_9.index ./data/gist/gist_query.fvecs ./data/gist/gist_groundtruth.ivecs
+else
+    echo "Skipping IVF-SSD: configure with -DRABITQ_BUILD_IVF_SSD=ON to build it (Linux, libaio)"
+fi
