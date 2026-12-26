@@ -19,6 +19,9 @@ double best_rescale_factor_avx2(
 double best_rescale_factor_avx512(
     const float* magnitudes, size_t dim, int max_code, double start, double end
 );
+double best_rescale_factor_neon(
+    const float* magnitudes, size_t dim, int max_code, double start, double end
+);
 
 // Internal explicit scratch entry points; same kernels and exact fallback contract.
 double best_rescale_factor_with_workspace(
@@ -49,6 +52,15 @@ double best_rescale_factor_with_workspace_avx2(
     double* reciprocals
 );
 double best_rescale_factor_with_workspace_avx512(
+    const float* magnitudes,
+    size_t dim,
+    int max_code,
+    double start,
+    double end,
+    double* promoted,
+    double* reciprocals
+);
+double best_rescale_factor_with_workspace_neon(
     const float* magnitudes,
     size_t dim,
     int max_code,

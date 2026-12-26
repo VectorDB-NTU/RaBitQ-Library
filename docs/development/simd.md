@@ -58,8 +58,8 @@ The x86 order is AVX-512, AVX2/FMA, then the portable generic implementation. AR
 selects NEON for raw float and float-to-uint8 distances, FastScan, packed-code dot
 products (1–8 extra bits), masked sums, binary warmup, HNSW-RaBitQ search, and FHT/block
 and FHT/Kac rotation including sign flipping, query-bit transposition, uint8/uint16
-scalar quantization, and FastScan LUT construction. Extra-code packing retains a
-portable scalar implementation.
+scalar quantization, FastScan LUT construction, and the extra-bit rescale search.
+Extra-code packing retains a portable scalar implementation.
 Cache selection in thread-safe function-local statics, including tables; public calls must
 work before `main()` regardless of translation-unit initialization order. Public wrappers
 do not repeat feature checks.

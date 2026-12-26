@@ -219,6 +219,7 @@ if(RABITQ_TARGET_PROCESSOR MATCHES "^(x86_64|amd64)$")
     )
 elseif(RABITQ_TARGET_PROCESSOR MATCHES "^(arm64|aarch64)$")
     set(RABITQ_ARCH_SOURCES
+        src/simd/quantization_neon.cpp
         src/simd/space_neon.cpp
         src/simd/space_packed_neon.cpp
         src/simd/rotator_neon.cpp
