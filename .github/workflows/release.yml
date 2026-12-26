@@ -74,9 +74,9 @@ jobs:
         with:
           python-version: "3.14"
       - name: Build and test wheels
-        uses: pypa/cibuildwheel@v4.2.0
+        uses: pypa/cibuildwheel@v4.4.0
         env:
-          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp311-manylinux_x86_64 cp314-manylinux_x86_64' || 'cp311-manylinux_x86_64 cp312-manylinux_x86_64 cp313-manylinux_x86_64 cp314-manylinux_x86_64' }}
+          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp311-manylinux_x86_64 cp315-manylinux_x86_64' || 'cp311-manylinux_x86_64 cp312-manylinux_x86_64 cp313-manylinux_x86_64 cp314-manylinux_x86_64 cp315-manylinux_x86_64' }}
         with:
           output-dir: wheelhouse
       - name: Store wheel artifact
@@ -144,9 +144,9 @@ jobs:
       - name: Verify native ARM64 runner
         run: test "$(uname -m)" = aarch64
       - name: Build and test repaired wheels
-        uses: pypa/cibuildwheel@v4.2.0
+        uses: pypa/cibuildwheel@v4.4.0
         env:
-          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp311-manylinux_aarch64 cp314-manylinux_aarch64' || 'cp311-manylinux_aarch64 cp312-manylinux_aarch64 cp313-manylinux_aarch64 cp314-manylinux_aarch64' }}
+          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp311-manylinux_aarch64 cp315-manylinux_aarch64' || 'cp311-manylinux_aarch64 cp312-manylinux_aarch64 cp313-manylinux_aarch64 cp314-manylinux_aarch64 cp315-manylinux_aarch64' }}
         with:
           output-dir: wheelhouse
       - name: Store wheel artifact
@@ -157,7 +157,7 @@ jobs:
           if-no-files-found: error
 
   linux-arm64-wheels:
-    name: Linux ARM64 wheels (CPython 3.11–3.14)
+    name: Linux ARM64 wheels
     needs: [prepare, changes, linux-arm64-wheel-build]
     if: ${{ always() }}
     runs-on: ubuntu-latest
@@ -205,7 +205,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: ${{ fromJSON(github.event_name == 'pull_request' && '["cp311", "cp314"]' || '["cp311", "cp312", "cp313", "cp314"]') }}
+        abi: ${{ fromJSON(github.event_name == 'pull_request' && '["cp311", "cp315"]' || '["cp311", "cp312", "cp313", "cp314", "cp315"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -214,7 +214,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: Build and test wheels
-        uses: pypa/cibuildwheel@v4.2.0
+        uses: pypa/cibuildwheel@v4.4.0
         env:
           CIBW_BUILD: ${{ matrix.abi }}-win_amd64
         with:
@@ -297,9 +297,9 @@ jobs:
           path: build/wheel-openmp
           key: ${{ env.OPENMP_CACHE_KEY }}
       - name: Build and test wheels with bundled OpenMP
-        uses: pypa/cibuildwheel@v4.2.0
+        uses: pypa/cibuildwheel@v4.4.0
         env:
-          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp314-macosx_arm64' || 'cp311-macosx_arm64 cp312-macosx_arm64 cp313-macosx_arm64 cp314-macosx_arm64' }}
+          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp315-macosx_arm64' || 'cp311-macosx_arm64 cp312-macosx_arm64 cp313-macosx_arm64 cp314-macosx_arm64 cp315-macosx_arm64' }}
         with:
           output-dir: wheelhouse
       - name: Store wheel artifact
@@ -317,7 +317,7 @@ jobs:
 
   macos-wheels:
     # Preserve the protected check name; PRs test the newest ABI.
-    name: macOS arm64 wheels (CPython 3.11–3.14)
+    name: macOS arm64 wheels
     needs: [prepare, changes, macos-wheel-build]
     if: ${{ always() }}
     runs-on: ubuntu-latest

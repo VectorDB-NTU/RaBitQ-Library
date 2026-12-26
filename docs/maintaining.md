@@ -126,7 +126,7 @@ Changes to Python tests or examples build no wheels, so they need no macOS runne
 source-install jobs run the same Python suite as the wheel jobs, on Linux and Windows
 with Python 3.11. `Python Windows x86-64 (VS 2026)` is skipped, which satisfies its
 required check, on pull requests that build wheels: the Windows wheel jobs then compile
-the same sources and run the same suite. macOS, Linux ARM64 and Python 3.14 test such a change with the next
+the same sources and run the same suite. macOS, Linux ARM64 and Python 3.15 test such a change with the next
 pull request that selects wheels, and before a release is published.
 
 Releases and manual wheel builds always run the full wheel build. A routing edit
