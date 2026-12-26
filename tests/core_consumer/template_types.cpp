@@ -19,13 +19,6 @@
 #include "rabitqlib/utils/packed.hpp"
 #include "rabitqlib/utils/space.hpp"
 
-// The accepted set includes deprecated helpers.
-#if defined(_MSC_VER) && !defined(__clang__)
-#pragma warning(disable : 4996)
-#else
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-
 using namespace rabitqlib;
 
 namespace {
@@ -168,7 +161,6 @@ void accepted_template_types() {
     uint16_t u16[64] = {};
     uint32_t u32[64] = {};
     uint64_t u64[1] = {};
-    int i32[64] = {};
     float flo = 0;
     float fhi = 0;
     double dlo = 0;
@@ -201,18 +193,6 @@ void accepted_template_types() {
     (void)all_finite<double>(d, 64);
     (void)detail::random_gaussian_matrix<float>(2, 2, 1U);
     (void)detail::random_gaussian_matrix<double>(2, 2);
-    vec_rescale<float>(f, 64, 2.0F);
-    vec_rescale<double>(d, 64, 2.0);
-    (void)normalize_vec<float>(f, f, f, 1.0F, 64);
-    (void)normalize_vec<double>(d, d, d, 1.0, 64);
-    (void)excode_ipimpl::ip_fxi<float, uint8_t>(f, u8, 64);
-    (void)excode_ipimpl::ip_fxi<float, uint16_t>(f, u16, 64);
-    (void)excode_ipimpl::ip_fxi<float, uint32_t>(f, u32, 64);
-    (void)excode_ipimpl::ip_fxi<float, int>(f, i32, 64);
-    (void)excode_ipimpl::ip_fxi<double, uint8_t>(d, u8, 64);
-    (void)excode_ipimpl::ip_fxi<double, uint16_t>(d, u16, 64);
-    (void)excode_ipimpl::ip_fxi<double, uint32_t>(d, u32, 64);
-    (void)excode_ipimpl::ip_fxi<double, int>(d, i32, 64);
 }
 
 #if defined(RABITQ_TYPE_CASE_euclidean_sqr)
@@ -247,16 +227,6 @@ void rejected() {
     int v[1] = {};
     (void)compute_centroid(v, 1, 1, 1);
 }
-#elif defined(RABITQ_TYPE_CASE_vec_rescale)
-void rejected() {
-    long double v[1] = {};
-    vec_rescale(v, 1, 2.0L);
-}
-#elif defined(RABITQ_TYPE_CASE_normalize_vec)
-void rejected() {
-    long double v[1] = {};
-    (void)normalize_vec(v, v, v, 1.0L, 1);
-}
 #elif defined(RABITQ_TYPE_CASE_all_finite)
 void rejected() {
     long double v[1] = {};
@@ -287,18 +257,6 @@ void rejected() {
     float v[1] = {};
     uint64_t c[1] = {};
     scalar_quantize(c, v, 1, 0.0F, 1.0F);
-}
-#elif defined(RABITQ_TYPE_CASE_ip_fxi_float_type)
-void rejected() {
-    long double q[1] = {};
-    int c[1] = {};
-    (void)excode_ipimpl::ip_fxi(q, c, 1);
-}
-#elif defined(RABITQ_TYPE_CASE_ip_fxi_code_type)
-void rejected() {
-    float q[1] = {};
-    int16_t c[1] = {};
-    (void)excode_ipimpl::ip_fxi(q, c, 1);
 }
 #elif defined(RABITQ_TYPE_CASE_compact_one_bit_code_type)
 void rejected() {

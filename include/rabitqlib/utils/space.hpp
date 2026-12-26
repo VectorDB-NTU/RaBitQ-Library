@@ -23,9 +23,6 @@
 
 namespace rabitqlib {
 
-[[deprecated("unused by RaBitQ-Library and scheduled for removal; use std::memcpy")]]
-uint64_t load_unaligned_u64(const void* data);
-
 namespace scalar_impl {
 // Rounds half away from zero. T is uint8_t, uint16_t or uint32_t.
 template <typename T>
@@ -80,21 +77,6 @@ void scalar_quantize_optimized(
     }
 }
 }  // namespace scalar_impl
-
-// T is float or double.
-template <typename T>
-void vec_rescale(T*, size_t, T) {
-    static_assert(
-        rabitqlib::detail::kUnsupportedType<T>, "vec_rescale supports only float and double"
-    );
-}
-
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] void
-vec_rescale<float>(float* data, size_t dim, float val);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] void
-vec_rescale<double>(double* data, size_t dim, double val);
 
 // float32 calls the runtime-selected kernels; double is compiled in the library.
 template <typename T>
@@ -169,35 +151,6 @@ inline float dot_product<float>(
 template <>
 double dot_product<double>(
     const double* __restrict__ vec0, const double* __restrict__ vec1, size_t dim
-);
-
-// T is float or double.
-template <typename T>
-T normalize_vec(const T* __restrict__, const T* __restrict__, T*, T, size_t) {
-    static_assert(
-        rabitqlib::detail::kUnsupportedType<T>,
-        "normalize_vec supports only float and double"
-    );
-    return T{};
-}
-
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] float
-normalize_vec<float>(
-    const float* __restrict__ vec,
-    const float* __restrict__ centroid,
-    float* res,
-    float dist2c,
-    size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] double
-normalize_vec<double>(
-    const double* __restrict__ vec,
-    const double* __restrict__ centroid,
-    double* res,
-    double dist2c,
-    size_t dim
 );
 
 // Pack 0/1 data into words without requiring the destination byte storage to
@@ -308,69 +261,11 @@ float ip64_fxu6_avx(
 float ip64_fxu7_avx(
     const float* __restrict__ query, const uint8_t* __restrict__ compact_code, size_t dim
 );
-
-// Inner product between float type and int type vectors. TF is float or double; TI
-// is uint8_t, uint16_t, uint32_t or int.
-template <typename TF, typename TI>
-TF ip_fxi(const TF* __restrict__, const TI* __restrict__, size_t) {
-    static_assert(
-        rabitqlib::detail::kUnsupportedType<TF, TI>,
-        "ip_fxi supports only float or double with uint8_t, uint16_t, uint32_t or int"
-    );
-    return TF{};
-}
-
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] float
-ip_fxi<float, uint8_t>(
-    const float* __restrict__ vec0, const uint8_t* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] float
-ip_fxi<float, uint16_t>(
-    const float* __restrict__ vec0, const uint16_t* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] float
-ip_fxi<float, uint32_t>(
-    const float* __restrict__ vec0, const uint32_t* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] float
-ip_fxi<float, int>(
-    const float* __restrict__ vec0, const int* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] double
-ip_fxi<double, uint8_t>(
-    const double* __restrict__ vec0, const uint8_t* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] double
-ip_fxi<double, uint16_t>(
-    const double* __restrict__ vec0, const uint16_t* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] double
-ip_fxi<double, uint32_t>(
-    const double* __restrict__ vec0, const uint32_t* __restrict__ vec1, size_t dim
-);
-template <>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] double
-ip_fxi<double, int>(
-    const double* __restrict__ vec0, const int* __restrict__ vec1, size_t dim
-);
 }  // namespace excode_ipimpl
 
 using ex_ipfunc = float (*)(const float*, const uint8_t*, size_t);
 
 ex_ipfunc select_excode_ipfunc(size_t ex_bits);
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]]
-uint32_t reverse_bits(uint32_t n);
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]]
-uint64_t reverse_bits_u64(uint64_t n);
 
 // padded_dim is a multiple of 32. Transposed queries need ceil(padded_dim / 64) * b_query
 // uint64_t words, including a zero-extended final partial word in each bit plane.
@@ -384,28 +279,4 @@ void new_transpose_bin_512(
 
 float mask_ip_x0_q(const float* query, const uint8_t* data, size_t padded_dim);
 float mask_ip_x0_q(const float* query, const uint64_t* data, size_t padded_dim);
-
-[[deprecated("scheduled for removal; use mask_ip_x0_q")]]
-float mask_ip_x0_q_old(const float* query, const uint64_t* data, size_t padded_dim);
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]]
-float ip_x0_q(
-    const uint64_t* data,
-    const uint64_t* query,
-    float delta,
-    float vl,
-    size_t padded_dim,
-    size_t b_query
-);
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]]
-uint32_t ip_bin_bin(const uint64_t* q, const uint64_t* d, size_t padded_dim);
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]]
-uint32_t ip_byte_bin(
-    const uint64_t* q, const uint64_t* d, size_t padded_dim, size_t b_query
-);
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]]
-size_t popcount(const uint64_t* __restrict__ d, size_t length);
 }  // namespace rabitqlib
