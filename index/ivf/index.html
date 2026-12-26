@@ -1791,6 +1791,8 @@
       
         
       
+        
+      
     
     
     
@@ -2204,6 +2206,34 @@
     
   
     SymphonyQG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ivf_ssd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IVF-SSD
   
 
     
@@ -3047,7 +3077,8 @@ reranking.</p>
   for the retained candidates. Returned distances are exact for those centroids, but
   routing is approximate: pruning can miss a true nearest centroid.</li>
 <li><code>hnsw</code> searches a graph of float32 centroids approximately. It suits workloads
-  whose <code>nprobe</code> is much smaller than the cluster count. Graph construction can
+  whose <code>nprobe</code> is much smaller than the cluster count. A query searches the
+  graph with a window of <code>2 * nprobe</code> centroids. Graph construction can
   leave a few centroids unreachable, so points stored in those clusters are not
   returned at any <code>nprobe</code>, and an <code>nprobe</code> close to the cluster count raises an
   error instead of probing every cluster. Use <code>flat</code> or <code>flat_rabitq</code> when a
@@ -3064,6 +3095,10 @@ latency on your workload, and use an explicit routing to override <code>auto</co
 clusters. The 5,000–19,999 range changes from exact to approximate selection.
 To retain the earlier policy when rebuilding, choose <code>flat</code> below 20,000 clusters
 and <code>hnsw</code> otherwise. Loading an old index preserves its historical routing.</p>
+<p>Releases up to 0.10.1 searched the <code>hnsw</code> graph with a window of at least 768
+centroids. With <code>nprobe</code> below 384, a query now visits fewer centroids and can
+lose some recall, also on an index saved by those releases. Raise <code>nprobe</code> to
+compensate.</p>
 <p>Routing is fixed for an index and is also used by <code>add</code> when cluster IDs are
 omitted. <code>routing()</code> (Python <code>routing</code>) reports the resolved type,
 including after loading; loading never re-runs the current <code>auto</code> policy for a

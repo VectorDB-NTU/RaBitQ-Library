@@ -1791,6 +1791,8 @@
       
         
       
+        
+      
     
     
     
@@ -2059,6 +2061,34 @@
     
   
     SymphonyQG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ivf_ssd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IVF-SSD
   
 
     
@@ -2565,7 +2595,8 @@
 
 <h1 id="index-usage-contracts">Index usage contracts<a class="headerlink" href="#index-usage-contracts" title="Permanent link">&para;</a></h1>
 <p>Shared input, count, concurrency and persistence conventions for IVF-RaBitQ, HNSW-RaBitQ and
-SymphonyQG. Start with the <a href="../../quick_start/">Python quick start</a> for a complete example.</p>
+SymphonyQG. Start with the <a href="../../quick_start/">Python quick start</a> for a complete example.
+For IVF-SSD, see its <a href="../ivf_ssd/#usage-contracts">usage contracts</a>.</p>
 <h2 id="input-requirements">Input requirements<a class="headerlink" href="#input-requirements" title="Permanent link">&para;</a></h2>
 <p><code>IvfIndex</code>, <code>HnswIndex</code>, and <code>SymqgIndex</code> accept data and query arrays with shape
 <code>(count, dim)</code>, converted to contiguous float32; the C++ classes of the same names
@@ -2790,7 +2821,9 @@ killed can leave such a file behind; it can be deleted when no save to that dire
 running. A replaced file keeps its permission
 bits, but not its owner or other hard links. Symbolic links and other non-regular
 destinations are written in place. IVF-RaBitQ writes one file that includes its HNSW
-routing graph.</p>
+routing graph. IVF-SSD replaces two files, and a process killed between the two renames
+leaves a pair that no longer loads; <a href="../ivf_ssd/#persistence">save it to a new name</a>
+instead.</p>
 <h2 id="shared-index-class-contract">Shared index class contract<a class="headerlink" href="#shared-index-class-contract" title="Permanent link">&para;</a></h2>
 <p><code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code> follow these rules in C++
 (<code>rabitqlib/index/*_index.hpp</code>) and in Python. A compile-time test checks the C++
@@ -2799,6 +2832,10 @@ protocol types the members all three share: <code>len</code>, <code>dim</code>, 
 <code>num_stored_points</code>, <code>is_trained</code>, <code>metric</code>, <code>nbits</code>, <code>seed</code>, <code>train</code>, <code>add</code>,
 <code>search</code> without its breadth argument, and <code>save</code>. It is a static type only;
 <code>isinstance</code> does not accept it.</p>
+<p>The C++ class <a href="../ivf_ssd/#usage-contracts"><code>IvfSsdIndex</code></a> follows the same rules,
+except that <code>save</code> changes the index and needs exclusive access. Its <code>save</code> and
+<code>load</code> also take a thread count, defaulting to every available CPU up to
+<code>OMP_NUM_THREADS</code>.</p>
 <p><strong>Thread counts.</strong> Every <code>num_threads</code> argument has the same meaning:</p>
 <table>
 <thead>

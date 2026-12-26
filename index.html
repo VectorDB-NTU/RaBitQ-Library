@@ -362,6 +362,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ivf-ssd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IVF-SSD
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1930,6 +1941,8 @@
       
         
       
+        
+      
     
     
     
@@ -2074,6 +2087,34 @@
     
   
     SymphonyQG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="index/ivf_ssd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IVF-SSD
   
 
     
@@ -2523,6 +2564,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#ivf-ssd" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IVF-SSD
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2619,7 +2671,9 @@ Search text embeddings in a notebook, from sentences to results, or read the
 <a href="text_embeddings/">text embeddings guide</a>.</p>
 </div>
 <h2 id="choose-your-index">Choose your index<a class="headerlink" href="#choose-your-index" title="Permanent link">&para;</a></h2>
-<p>All three indexes support L2, inner-product and cosine search, with save/load support.
+<p>All four indexes support L2 and inner-product search, with save/load support.
+IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG also support cosine search. For data that does not
+fit in memory, use IVF-SSD (C++ on Linux only).
 Start with IVF-RaBitQ for the complete introductory example, then compare on your own data.</p>
 <div class="feature-grid">
 <div class="feature-card">
@@ -2643,9 +2697,16 @@ Combine batched neighbor scoring with raw or 4/8-bit vector storage.</p>
 <p><strong>Updates:</strong> rebuild to change the dataset.</p>
 <p><strong>GIST1M, 8-bit:</strong> 5,115 QPS at 94.9% Recall@10; 4.84 GiB index.</p>
 </div>
+<div class="feature-card">
+<h3 id="ivf-ssd"><a href="index/ivf_ssd/">IVF-SSD</a><a class="headerlink" href="#ivf-ssd" title="Permanent link">&para;</a></h3>
+<p>Scan a prefix of each one-bit code in memory to prune candidates. Rerank the
+remaining ones with the rest of each multi-bit code or raw vectors from SSD.</p>
+<p><strong>Updates:</strong> rebuild to change the dataset.</p>
+</div>
 </div>
 <p>For input shapes, distance conventions, memory estimates, and threading, see
-<a href="index/usage/">shared index contracts</a>.</p>
+<a href="index/usage/">shared index contracts</a>. IVF-SSD has
+<a href="index/ivf_ssd/#usage-contracts">its own contracts</a>.</p>
 <h2 id="build-on-the-library">Build on the library<a class="headerlink" href="#build-on-the-library" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Bring your own storage:</strong> use the <a href="rabitq/core_api/">stable C++ core API</a>
@@ -2675,7 +2736,7 @@ on your own dataset when choosing an index.</p>
 <ul>
 <li><a href="rabitq/rabitq/">Algorithm overview</a> for the rotation, encoding, and scoring workflow.</li>
 <li><a href="releases/0.10.1/">RaBitQ Library 0.10.1 release notes</a> for the latest changes and upgrade guidance.</li>
-<li><a href="papers/">Papers and citations</a> for the original RaBitQ method, its multi-bit extension, and SymphonyQG.</li>
+<li><a href="papers/">Papers and citations</a> for the original RaBitQ method, its multi-bit extension, SymphonyQG, and RaBitQ-SSD.</li>
 </ul>
 
 
