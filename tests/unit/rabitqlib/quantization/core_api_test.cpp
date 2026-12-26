@@ -35,8 +35,7 @@ struct Workspace {
     api::Buffer view() { return {storage.data(), bytes}; }
 };
 
-// Reference inner product of a float query and unpacked codes, in place of the
-// deprecated excode_ipimpl::ip_fxi.
+// Reference inner product of a float query and unpacked codes.
 float reference_ip(const float* query, const uint16_t* codes, size_t dim) {
     float sum = 0;
     for (size_t i = 0; i < dim; ++i) {

@@ -145,7 +145,6 @@ set(RABITQ_CORE_SOURCES
     src/utils/input_checks.cpp
     src/utils/space.cpp
     src/utils/thread_count.cpp
-    src/utils/warmup_space.cpp
     src/simd/dispatch.cpp
     src/simd/space_generic.cpp
     src/simd/quantization_generic.cpp

@@ -105,11 +105,8 @@ code whose error message users compare across runs.
 Share an existing calculation in its owning module rather than copying it into
 each caller or ISA backend. QG batch correction lives in the private
 `src/fastscan/qg_estimator.hpp`; callers explicitly select the accumulator
-compatible with the prepared LUT. Scalar word-interleaved binary query scoring
-(`detail::ip_x0_q_impl`, used only by deprecated helpers) is compiled once in
-`src/utils/warmup_space.cpp`; its layout is distinct from the 512-coordinate warmup
-layout. Retain translation-unit-local linkage for shared implementation bodies
-compiled under different ISA flags.
+compatible with the prepared LUT. Retain translation-unit-local linkage for shared
+implementation bodies compiled under different ISA flags.
 
 Prefer standard value copying and existing size/layout helpers over new wrappers
 or cached values derivable from authoritative state. Preserve arithmetic order,

@@ -15,12 +15,13 @@ objects define. ``add`` records:
   group  "core" (OpenMP off) or "omp" (indexes and clustering need OpenMP).
   fn     target name used in reports; probes with the same name count once.
 
-There are 68 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
+There are 59 targets: the 83 of the 2026-12-03 inline-function inventory, less the 9
 whose functions moved to src/core/rabitq_impl_internal.hpp, the 2 of
 one_bit_batch_code, which moved to src/fastscan/encoder_internal.hpp,
 clustering::detail::l2norm_sqr_f64, sample_training_points, exact_assign and
 euclidean_sqr_f64, which moved to src/clustering/kmeans_internal.hpp, and
-HNSWInitializer, which moved to src/index/ivf/ivf_initializer.hpp, in 0.10:
+HNSWInitializer, which moved to src/index/ivf/ivf_initializer.hpp, in 0.10, and less
+the 9 of the helpers that 0.11 removed from utils/space.hpp and utils/warmup_space.hpp:
 consumers can no longer name them. One target the inventory did not list was added in
 0.10: one_bit_compact_codes with Parallel = true.
 Functions that no probe reaches are seen only through the automatic coverage
@@ -182,13 +183,6 @@ add(
 )
 for T in ["float", "double"]:
     add(
-        f"normalize_vec_{T}",
-        f"{T} probe(const {T}* v,const {T}* c,{T}* r,{T} d,size_t n){{ return rabitqlib::normalize_vec<{T}>(v,c,r,d,n); }}",
-        f"void* probe_addr(){{ return (void*)&rabitqlib::normalize_vec<{T}>; }}",
-        r"normalize_vec<",
-        fn=f"normalize_vec<{T}>",
-    )
-    add(
         f"data_range_{T}",
         f"void probe(const {T}* v,size_t n,{T}& lo,{T}& hi){{ rabitqlib::data_range<{T}>(v,n,lo,hi); }}",
         f"void* probe_addr(){{ return (void*)&rabitqlib::data_range<{T}>; }}",
@@ -201,13 +195,6 @@ for T in ["float", "double"]:
         f"void* probe_addr(){{ return (void*)&rabitqlib::compute_centroid<{T}>; }}",
         r"compute_centroid<",
         fn=f"compute_centroid<{T}>",
-    )
-    add(
-        f"vec_rescale_{T}",
-        f"void probe({T}* v,size_t n,{T} s){{ rabitqlib::vec_rescale<{T}>(v,n,s); }}",
-        f"void* probe_addr(){{ return (void*)&rabitqlib::vec_rescale<{T}>; }}",
-        r"vec_rescale<",
-        fn=f"vec_rescale<{T}>",
     )
     add(
         f"euclidean_sqr_{T}",
@@ -239,41 +226,6 @@ for T in ["uint8_t", "uint16_t", "uint32_t"]:
         r"scalar_quantize_normal<",
         fn=f"scalar_impl::scalar_quantize_normal<{T}>",
     )
-add(
-    "ip_bin_bin",
-    "uint32_t probe(const uint64_t* q,const uint64_t* d,size_t n){ return rabitqlib::ip_bin_bin(q,d,n); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::ip_bin_bin; }",
-    r"ip_bin_bin\(",
-    fn="ip_bin_bin (static)",
-)
-add(
-    "ip_byte_bin",
-    "uint32_t probe(const uint64_t* q,const uint64_t* d,size_t n,size_t b){ return rabitqlib::ip_byte_bin(q,d,n,b); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::ip_byte_bin; }",
-    r"ip_byte_bin\(",
-    fn="ip_byte_bin (static)",
-)
-add(
-    "popcount",
-    "size_t probe(const uint64_t* d,size_t n){ return rabitqlib::popcount(d,n); }",
-    "void* probe_addr(){ return (void*)static_cast<size_t(*)(const uint64_t*,size_t)>(&rabitqlib::popcount); }",
-    r"popcount\(",
-    fn="popcount (static)",
-)
-add(
-    "ip_x0_q_impl",
-    "float probe(const uint64_t* d,const uint64_t* q,float dl,float vl,size_t n,size_t b){ return rabitqlib::detail::ip_x0_q_impl(d,q,dl,vl,n,b); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::detail::ip_x0_q_impl; }",
-    r"ip_x0_q_impl\(",
-    fn="detail::ip_x0_q_impl (static)",
-)
-add(
-    "warmup_ip_x0_q_4",
-    "float probe(const uint64_t* d,const uint64_t* q,float dl,float vl,size_t n){ return rabitqlib::warmup_ip_x0_q<4>(d,q,dl,vl,n); }",
-    "void* probe_addr(){ return (void*)&rabitqlib::warmup_ip_x0_q<4>; }",
-    r"warmup_ip_x0_q<",
-    fn="warmup_ip_x0_q<4>",
-)
 add(
     "all_finite",
     "bool probe(const float* v,size_t n){ return rabitqlib::all_finite(v,n); }",

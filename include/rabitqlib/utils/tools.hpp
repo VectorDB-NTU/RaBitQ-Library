@@ -2,52 +2,10 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
-#include <functional>
 #include <limits>
-#include <random>
-#include <thread>
 #include <type_traits>
 
 namespace rabitqlib {
-template <typename T>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] inline void
-assert_integral() {
-    static_assert(
-        std::is_integral_v<T>,
-        "Template type T must be an integral type (int, long, unsigned, etc.)."
-    );
-}
-
-template <typename T>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] inline void
-assert_floating() {
-    static_assert(
-        std::is_floating_point_v<T>,
-        "Template type T must be a floating-point type (float, double, long double)."
-    );
-}
-
-// Generate a thread-safe random integer in the inclusive range [min, max].
-template <typename T>
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] inline T rand_integer(
-    T min, T max
-) {
-    static thread_local std::mt19937 generator = [] {
-        std::random_device rd;
-        const size_t thread_hash = std::hash<std::thread::id>()(std::this_thread::get_id());
-        std::seed_seq seed{
-            rd(),
-            rd(),
-            static_cast<uint32_t>(thread_hash),
-            static_cast<uint32_t>(thread_hash >> 32U),
-        };
-        return std::mt19937(seed);
-    }();
-    std::uniform_int_distribution<T> distribution(min, max);
-    return distribution(generator);
-}
-
 template <typename T>
 constexpr T div_round_up(T x, T divisor) {
     static_assert(std::is_integral_v<T>, "T must be an integral type");
@@ -62,14 +20,6 @@ constexpr size_t round_up_to_multiple(size_t val, size_t multiple_of) {
     return multiple_of * div_round_up(val, multiple_of);
 }
 
-template <typename T>
-[[deprecated(
-    "unused by RaBitQ-Library and scheduled for removal; use round_up_to_multiple"
-)]] constexpr T
-round_up_to_multiple_of(size_t x, size_t multiple_of) {
-    return round_up_to_multiple(x, multiple_of);
-}
-
 inline size_t floor_log2(size_t x) {
     size_t ret = 0;
     while (x > 1) {
@@ -82,11 +32,6 @@ inline size_t floor_log2(size_t x) {
 inline size_t ceil_log2(size_t x) {
     size_t ret = floor_log2(x);
     return (size_t{1} << ret) < x ? ret + 1 : ret;
-}
-
-[[deprecated("unused by RaBitQ-Library and scheduled for removal")]] inline bool
-is_powerof2(size_t n) {
-    return n > 0 && (n & (n - 1)) == 0;
 }
 
 // Available logical CPUs in the calling context, with a hardware-count fallback.
