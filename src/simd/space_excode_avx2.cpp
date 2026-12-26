@@ -43,26 +43,32 @@ inline void contribute_ip_signed(
 float ip16_fxu1_avx2(
     const float* __restrict__ query, const uint8_t* __restrict__ compact_code, size_t dim
 ) {
-    float result = 0;
-    __m256 sum = _mm256_setzero_ps();
+    __m256 sum0 = _mm256_setzero_ps(), sum1 = sum0, sum2 = sum0, sum3 = sum0;
 
     const __m256i bitmask = _mm256_setr_epi32(1, 2, 4, 8, 16, 32, 64, 128);
+    const auto accumulate_byte = [&](__m256 sum, const float* q_ptr, uint8_t byte) {
+        const __m256 q = _mm256_loadu_ps(q_ptr);
+        const __m256i byte_v = _mm256_set1_epi32(byte);
+        const __m256i isolated = _mm256_and_si256(byte_v, bitmask);
+        const __m256i mask = _mm256_cmpeq_epi32(isolated, bitmask);
+        return _mm256_add_ps(sum, _mm256_and_ps(q, _mm256_castsi256_ps(mask)));
+    };
 
-    for (size_t i = 0; i < dim; i += 8) {
-        __m256 q = _mm256_loadu_ps(query);
-
-        __m256i byte_v = _mm256_set1_epi32(*compact_code);
-        __m256i isolated = _mm256_and_si256(byte_v, bitmask);
-        __m256i mask = _mm256_cmpeq_epi32(isolated, bitmask);
-        __m256 masked = _mm256_and_ps(q, _mm256_castsi256_ps(mask));
-
-        sum = _mm256_add_ps(sum, masked);
-        query += 8;
+    size_t i = 0;
+    for (; i + 32 <= dim; i += 32) {
+        sum0 = accumulate_byte(sum0, query + i, compact_code[0]);
+        sum1 = accumulate_byte(sum1, query + i + 8, compact_code[1]);
+        sum2 = accumulate_byte(sum2, query + i + 16, compact_code[2]);
+        sum3 = accumulate_byte(sum3, query + i + 24, compact_code[3]);
+        compact_code += 4;
+    }
+    for (; i < dim; i += 8) {
+        sum0 = accumulate_byte(sum0, query + i, *compact_code);
         ++compact_code;
     }
-    result = detail::reduce_add_avx2(sum);
-
-    return result;
+    return detail::reduce_add_avx2(
+        _mm256_add_ps(_mm256_add_ps(sum0, sum1), _mm256_add_ps(sum2, sum3))
+    );
 }
 
 float ip64_fxu2_avx2(
@@ -151,25 +157,30 @@ float ip64_fxu3_avx2(
 float ip16_fxu4_avx2(
     const float* __restrict__ query, const uint8_t* __restrict__ compact_code, size_t dim
 ) {
-    __m256 sum0 = _mm256_setzero_ps();
-    __m256 sum1 = _mm256_setzero_ps();
+    __m256 sum0 = _mm256_setzero_ps(), sum1 = sum0, sum2 = sum0, sum3 = sum0;
+    const __m128i mask = _mm_set1_epi8(0x0f);
 
-    float result = 0.0F;
-    constexpr int64_t kMask = 0x0f0f0f0f0f0f0f0f;
-    for (size_t i = 0; i < dim; i += 16) {
-        int64_t compact;
-        std::memcpy(&compact, compact_code, sizeof(compact));
-        int64_t code0 = compact & kMask;
-        int64_t code1 = (compact >> 4) & kMask;
-
-        __m128i c8 = _mm_set_epi64x(code1, code0);
-        contribute_ip_signed(c8, &query[i], sum0, sum1);
-
+    size_t i = 0;
+    for (; i + 32 <= dim; i += 32) {
+        const __m128i compact =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(compact_code));
+        const __m128i lo = _mm_and_si128(compact, mask);
+        const __m128i hi = _mm_and_si128(_mm_srli_epi16(compact, 4), mask);
+        contribute_ip_signed(_mm_unpacklo_epi64(lo, hi), &query[i], sum0, sum1);
+        contribute_ip_signed(_mm_unpackhi_epi64(lo, hi), &query[i + 16], sum2, sum3);
+        compact_code += 16;
+    }
+    for (; i < dim; i += 16) {
+        const __m128i compact =
+            _mm_loadl_epi64(reinterpret_cast<const __m128i*>(compact_code));
+        const __m128i lo = _mm_and_si128(compact, mask);
+        const __m128i hi = _mm_and_si128(_mm_srli_epi16(compact, 4), mask);
+        contribute_ip_signed(_mm_unpacklo_epi64(lo, hi), &query[i], sum0, sum1);
         compact_code += 8;
     }
-    result = detail::reduce_add_avx2(_mm256_add_ps(sum0, sum1));
-
-    return result;
+    return detail::reduce_add_avx2(
+        _mm256_add_ps(_mm256_add_ps(sum0, sum1), _mm256_add_ps(sum2, sum3))
+    );
 }
 
 float ip64_fxu5_avx2(
@@ -330,14 +341,24 @@ float ip64_fxu7_avx2(
 float ip16_fxu8_avx2(
     const float* __restrict__ query, const uint8_t* __restrict__ compact_code, size_t dim
 ) {
-    __m256 sum0 = _mm256_setzero_ps();
-    __m256 sum1 = _mm256_setzero_ps();
-    for (size_t i = 0; i < dim; i += 16) {
-        __m128i c8 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(compact_code));
+    __m256 sum0 = _mm256_setzero_ps(), sum1 = sum0, sum2 = sum0, sum3 = sum0;
+    size_t i = 0;
+    for (; i + 32 <= dim; i += 32) {
+        const __m128i c0 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(compact_code));
+        const __m128i c1 =
+            _mm_loadu_si128(reinterpret_cast<const __m128i*>(compact_code + 16));
+        contribute_ip(c0, &query[i], sum0, sum1);
+        contribute_ip(c1, &query[i + 16], sum2, sum3);
+        compact_code += 32;
+    }
+    for (; i < dim; i += 16) {
+        const __m128i c8 = _mm_loadu_si128(reinterpret_cast<const __m128i*>(compact_code));
         contribute_ip(c8, &query[i], sum0, sum1);
         compact_code += 16;
     }
-    return detail::reduce_add_avx2(_mm256_add_ps(sum0, sum1));
+    return detail::reduce_add_avx2(
+        _mm256_add_ps(_mm256_add_ps(sum0, sum1), _mm256_add_ps(sum2, sum3))
+    );
 }
 
 }  // namespace rabitqlib::simd::excode_ipimpl
