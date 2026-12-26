@@ -213,16 +213,11 @@ class WorkflowContractsTest(unittest.TestCase):
         artifacts = set()
         verdicts = set()
         for prefix, tag, check_name, pr_abis in (
-            ("linux", "manylinux_x86_64", "Linux x86-64 wheels", (311, 314)),
-            (
-                "linux-arm64",
-                "manylinux_aarch64",
-                "Linux ARM64 wheels (CPython 3.11–3.14)",
-                (311, 314),
-            ),
-            ("windows", "win_amd64", "Windows x86-64 wheels", (311, 314)),
+            ("linux", "manylinux_x86_64", "Linux x86-64 wheels", (311, 315)),
+            ("linux-arm64", "manylinux_aarch64", "Linux ARM64 wheels", (311, 315)),
+            ("windows", "win_amd64", "Windows x86-64 wheels", (311, 315)),
             # macOS runners are scarce, so pull requests build one ABI there.
-            ("macos", "macosx_arm64", "macOS arm64 wheels (CPython 3.11–3.14)", (314,)),
+            ("macos", "macosx_arm64", "macOS arm64 wheels", (315,)),
         ):
             with self.subTest(platform=prefix):
                 build = job(workflow, f"{prefix}-wheel-build")
@@ -233,8 +228,8 @@ class WorkflowContractsTest(unittest.TestCase):
                 }
                 for event, abis in (
                     ("pull_request", pr_abis),
-                    ("push", (311, 312, 313, 314)),
-                    ("schedule", (311, 312, 313, 314)),
+                    ("push", (311, 312, 313, 314, 315)),
+                    ("schedule", (311, 312, 313, 314, 315)),
                 ):
                     selected = set()
                     for patterns_text, artifact in selections(build, event):
@@ -443,7 +438,7 @@ class WorkflowContractsTest(unittest.TestCase):
                 for identifier in wheels["build"].split()
                 if fnmatch.fnmatchcase(identifier, override["select"])
             },
-            {f"cp{abi}-manylinux_x86_64" for abi in (311, 312, 313, 314)},
+            {f"cp{abi}-manylinux_x86_64" for abi in (311, 312, 313, 314, 315)},
         )
         self.assertIn(
             "--ignore={project}/tests/python/test_benchmark_protocol.py",
