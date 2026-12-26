@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <ios>
 #include <limits>
@@ -268,7 +269,7 @@ HeaderPage make_header_page(
 }
 
 std::ofstream open_main_file(const std::string& path) {
-    std::ofstream output(io_impl::filesystem_path(path), std::ios::binary);
+    std::ofstream output(io_impl::filesystem_path(path), std::ios::binary | std::ios::app);
     if (!output.is_open()) {
         throw std::runtime_error("IVF-SSD cannot open index file for writing: " + path);
     }
@@ -276,7 +277,9 @@ std::ofstream open_main_file(const std::string& path) {
     return output;
 }
 
-void write_main_file(std::ofstream& output, const MainFileContents& contents) {
+void write_main_file(
+    const std::string& path, std::ofstream& output, const MainFileContents& contents
+) {
     const Layout& layout = *contents.layout;
     const ClusterTable& clusters = *contents.clusters;
     const IdArray& ids = *contents.ids;
@@ -341,6 +344,12 @@ void write_main_file(std::ofstream& output, const MainFileContents& contents) {
          }}
     );
 
+    // Only a link leads to a file with contents. A new file may lack owner write
+    // permission, which truncating by path needs.
+    const std::filesystem::path file = io_impl::filesystem_path(path);
+    if (std::filesystem::is_regular_file(file) && std::filesystem::file_size(file) != 0) {
+        std::filesystem::resize_file(file, 0);
+    }
     f2::write_file(output, header, sections, RABITQ_LIBRARY_VERSION);
     output.close();
 }

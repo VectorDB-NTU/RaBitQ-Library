@@ -102,11 +102,15 @@ struct MainFileContents {
     CompanionEntry companion;
 };
 
-// Create or empty the main file. Throws std::runtime_error on failure.
+// Open the main file for write_main_file, creating it if needed and keeping any contents.
+// Throws std::runtime_error on failure.
 [[nodiscard]] std::ofstream open_main_file(const std::string& path);
 
-// Write and close the main file. Throws std::runtime_error on failure.
-void write_main_file(std::ofstream& output, const MainFileContents& contents);
+// Replace the contents of the main file, which open_main_file opened at `path`, and close
+// it. Throws std::runtime_error on failure.
+void write_main_file(
+    const std::string& path, std::ofstream& output, const MainFileContents& contents
+);
 
 struct LoadedIndex {
     MetricType metric = METRIC_L2;

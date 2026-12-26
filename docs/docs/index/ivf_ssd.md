@@ -101,6 +101,11 @@ or `1 - dot` when `IvfSsdOptions::metric` is `METRIC_IP`. For cosine similarity,
 normalize data and queries and use `METRIC_IP`. Distances are estimates for 2–9
 bits and exact for 32.
 
+Each search thread reserves `queue_depth` (16 by default) events of the system-wide
+limit `fs.aio-max-nr`. The index keeps the largest reservation of each thread for
+later searches. If a search reports that the limit is reached, destroy indexes you no
+longer need or raise the limit; lowering `queue_depth` does not release events.
+
 Read completion order can affect results. Measure recall with the thread count
 you plan to use (`num_threads` is 1 by default) and track SSD pages per query.
 

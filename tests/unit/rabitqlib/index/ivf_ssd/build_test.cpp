@@ -646,6 +646,15 @@ TEST(IvfSsdBuildTest, FailedAddRollsBackToTheMark) {
         for (size_t bucket = 0; bucket < collector.num_buckets(); ++bucket) {
             EXPECT_EQ(collector.bucket_bytes(bucket), mark.bucket_lengths[bucket]);
         }
+        if (files) {
+            // The rejected records take no space.
+            uint64_t file_bytes = 0;
+            for (const auto& entry :
+                 std::filesystem::directory_iterator(collector.scratch_dir())) {
+                file_bytes += entry.file_size();
+            }
+            EXPECT_EQ(file_bytes, 60 * records.record_bytes);
+        }
         add_rows(collector, kept, 60, kept.size() - 60, 17, 2);
 
         const Built built = build(collector, layout, std::nullopt, 32, 2);
@@ -708,6 +717,10 @@ TEST(IvfSsdBuildTest, PlanGroupsConsecutiveBucketsWithinTheGroupMemory) {
     EXPECT_EQ(plan.groups[1].first_cluster, 2U);
     EXPECT_EQ(plan.groups[1].end_cluster, 3U);
     EXPECT_EQ(plan.groups[1].record_bytes, 12 * record_bytes);
+    EXPECT_EQ(plan.groups[0].split_bytes, 23 * record_bytes);
+    for (size_t g = 1; g < plan.groups.size(); ++g) {
+        EXPECT_EQ(plan.groups[g].split_bytes, 0U);
+    }
     EXPECT_EQ(plan.groups[2].end_cluster, 9U);
     EXPECT_EQ(
         plan.groups[3].end_cluster, collector.first_cluster(collector.bucket_of(4000))
@@ -1035,6 +1048,18 @@ TEST(IvfSsdBuildTest, SpaceNeededCountsReleasedGroups) {
     // main file.
     EXPECT_EQ(needed(pages / 8, true), total - (3 * pages / 8));
     EXPECT_EQ(needed(6 * kPageBytes, true), kPageBytes + pages + (4 * kPageBytes));
+
+    // Clusters 1 and 2 share a bucket too large for one group. Its records are copied
+    // before cluster 1 is written, and the bucket is deleted after cluster 2.
+    SavePlan split;
+    split.groups.push_back({0, 1, 2 * pages});
+    split.groups.push_back({1, 2, 2 * pages, 4 * pages});
+    split.groups.push_back({2, 3, 2 * pages});
+    EXPECT_EQ(space_needed(table, split, main_bytes, false), total);
+    EXPECT_EQ(
+        space_needed(table, split, main_bytes, true),
+        kPageBytes + (2 * pages) + (4 * pages) - (2 * pages)
+    );
 }
 
 TEST(IvfSsdBuildTest, SixtyFourBitStorageKeepsIdsAboveTwoToThe32) {

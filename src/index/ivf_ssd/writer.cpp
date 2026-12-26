@@ -346,7 +346,7 @@ SavePlan plan_save(const Collector& collector, std::optional<uint64_t> group_byt
                 plan.groups.push_back(*current);
                 current.reset();
             }
-            SavePlan::Group part{first, first, 0};
+            SavePlan::Group part{first, first, 0, bytes};
             for (size_t cluster = first; cluster < end; ++cluster) {
                 const uint64_t cluster_bytes = counts[cluster] * record_bytes;
                 if (part.record_bytes + cluster_bytes > limit) {
@@ -387,15 +387,36 @@ uint64_t space_needed(
         return total;
     }
     uint64_t needed = 0;
+    uint64_t written = 0;
+    uint64_t copied = 0;
     uint64_t freed = 0;
+    const auto add_peak = [&] {
+        const uint64_t used = written + copied;
+        needed = std::max(needed, used - std::min(used, freed));
+    };
+    uint64_t split_bytes = 0;  // size of the last split bucket
+    uint64_t split_left = 0;   // bytes of its parts not yet released
     for (const SavePlan::Group& group : plan.groups) {
-        const uint64_t written = group.end_cluster == clusters.num_clusters()
-                                     ? companion_bytes(clusters)
-                                     : page_offset(clusters.first_pages[group.end_cluster]);
-        needed = std::max(needed, written - std::min(written, freed));
+        if (group.split_bytes != 0) {
+            split_bytes = group.split_bytes;
+            split_left = split_bytes;
+            copied += split_bytes;
+            add_peak();
+        }
+        written = group.end_cluster == clusters.num_clusters()
+                      ? companion_bytes(clusters)
+                      : page_offset(clusters.first_pages[group.end_cluster]);
+        add_peak();
         freed += group.record_bytes;
+        if (split_left != 0) {
+            split_left -= group.record_bytes;
+            // The bucket itself is deleted after its last part.
+            freed += split_left == 0 ? split_bytes : 0;
+        }
     }
-    return std::max(needed, total - std::min(total, freed));
+    written = total;
+    add_peak();
+    return needed;
 }
 
 BuiltLists build_lists(

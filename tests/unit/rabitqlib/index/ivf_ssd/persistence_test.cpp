@@ -160,7 +160,7 @@ struct MainFile {
         contents.params = params;
         contents.companion = companion;
         std::ofstream output = open_main_file(path);
-        write_main_file(output, contents);
+        write_main_file(path, output, contents);
     }
 };
 

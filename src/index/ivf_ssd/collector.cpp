@@ -239,6 +239,21 @@ void Collector::rollback(const Mark& mark) noexcept {
         mark.cluster_counts.begin(), mark.cluster_counts.end(), cluster_counts_.begin()
     );
     free_stage();
+    if (scratch_dir_.empty()) {
+        return;
+    }
+    for (size_t bucket = 0; bucket < num_buckets(); ++bucket) {
+        try {
+            // Buckets without records may have no file.
+            std::error_code ignored;
+            std::filesystem::resize_file(
+                io_impl::filesystem_path(bucket_path(bucket)),
+                bucket_lengths_[bucket],
+                ignored
+            );
+        } catch (...) {  // NOLINT(bugprone-empty-catch): reads stop at the length.
+        }
+    }
 }
 
 void Collector::set_stage_bytes(size_t stage_bytes) {

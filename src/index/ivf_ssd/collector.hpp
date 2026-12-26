@@ -82,8 +82,8 @@ class Collector {
 
     // Requires no staged records.
     [[nodiscard]] Mark mark() const;
-    // Discard staged records and restore counts and lengths. Ignore any trailing
-    // file bytes beyond the restored lengths.
+    // Discard staged records and restore counts and lengths. Cut the scratch files to the
+    // restored lengths to free their space; bytes left by a failure to do so are ignored.
     void rollback(const Mark& mark) noexcept;
     // Flush threshold for scratch files. Requires no staged records.
     void set_stage_bytes(size_t stage_bytes);
@@ -157,6 +157,8 @@ struct SavePlan {
         size_t first_cluster = 0;
         size_t end_cluster = 0;  // one past the last cluster
         uint64_t record_bytes = 0;
+        // On the first group of a split bucket, the size of that bucket; otherwise 0.
+        uint64_t split_bytes = 0;
     };
     std::vector<Group> groups;
     uint64_t group_bytes = 0;  // the limit on record_bytes
@@ -169,8 +171,8 @@ struct SavePlan {
 );
 
 // Free space needed to write the companion and main_bytes of the main file. With
-// frees_scratch, the scratch files are on the same file system and each group's records
-// make room once its pages are written.
+// frees_scratch, the scratch files are on the same file system: each group's records make
+// room once its pages are written, and the copy of a split bucket takes room.
 [[nodiscard]] uint64_t space_needed(
     const ClusterTable& clusters,
     const SavePlan& plan,

@@ -60,7 +60,9 @@ struct IvfSsdSearchOptions {
     // High-accuracy FastScan (HACC) of the in-memory codes; false selects standard
     // FastScan.
     bool high_accuracy = true;
-    // Reads each worker keeps in flight, from 1 to 200.
+    // Reads each worker keeps in flight, from 1 to 200. Each worker reserves this many
+    // events of the system-wide limit fs.aio-max-nr and keeps the most it has reserved
+    // until the index is destroyed.
     size_t queue_depth = 16;
     // From 0 to 1. After the last scan, once the result list is full, skip pending
     // reads whose lower bound exceeds the distance at rank drain_alpha * k (rounded

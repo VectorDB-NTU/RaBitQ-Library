@@ -446,6 +446,34 @@ TEST(IvfSsdFailureTest, LackOfSpaceKeepsThePoints) {
     }
 }
 
+// A symbolic link is written in place, so the index behind it must stay as it is until the
+// main file is written.
+TEST(IvfSsdFailureTest, RefusedSaveKeepsTheIndexBehindALink) {
+    RABITQ_SKIP_WITHOUT_DIRECT_IO();
+    const std::vector<float> data = clustered(kNumPoints, 23);
+    const std::vector<float> means = cluster_means(data);
+    const rabitq_test::TempFile target("ivf_ssd_failure_link_target");
+    const rabitq_test::TempFile link("ivf_ssd_failure_link");
+    std::filesystem::create_symlink(target.path(), link.path());
+    filled_index(index_options(), data, means)->save(link.path().c_str());
+
+    // Another seed gives a main file with other contents.
+    IvfSsdOptions options = index_options();
+    options.seed = *options.seed + 1;
+    const auto index = filled_index(options, data, means);
+    {
+        const FreeSpace space(0);
+        EXPECT_THROW(index->save(link.path().c_str()), std::runtime_error);
+    }
+    EXPECT_EQ(IvfSsdIndex::load(link.path().c_str()).num_points(), kNumPoints);
+
+    const rabitq_test::TempFile expected("ivf_ssd_failure_link_reference");
+    filled_index(options, data, means)->save(expected.path().c_str());
+    index->save(link.path().c_str());
+    EXPECT_TRUE(std::filesystem::is_symlink(link.path()));
+    EXPECT_TRUE(same_files(link.path(), expected.path()));
+}
+
 std::vector<rabitqlib::Id> nearest(
     const IvfSsdIndex& index,
     const std::vector<float>& queries,

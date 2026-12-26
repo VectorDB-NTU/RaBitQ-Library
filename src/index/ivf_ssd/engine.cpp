@@ -748,7 +748,7 @@ void IvfSsd::save(const std::string& filename, size_t num_threads) {
                     contents.params.build_id = built.build_id;
                     contents.companion.size = companion_bytes(clusters);
                     contents.companion.fingerprint = fingerprint;
-                    write_main_file(main_file, contents);
+                    write_main_file(main_path, main_file, contents);
                 }
             );
         });
