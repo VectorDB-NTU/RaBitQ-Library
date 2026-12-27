@@ -277,8 +277,9 @@ These changes come without an error:
   example `remove([3, True])`. 0.10 read `True` as ID 1, so this call also removed point 1.
   The check covers `remove`, `cluster_ids` in `add`, and `indices` in `rabitqlib.quant`.
 - An `IvfIndex` with `routing="hnsw"` can return different neighbors and lose recall when
-  `nprobe` is below 384, without an error. This includes indexes that `routing="auto"`
-  resolved to HNSW, from 60,000 clusters, and indexes saved by earlier releases. Raise
+  `nprobe` is below 384, without an error. The default `nprobe` is below 384 for fewer than
+  6,136 clusters. This includes indexes that `routing="auto"` resolved to HNSW, from 60,000
+  clusters, and indexes saved by earlier releases; check `index.routing`. Raise
   `nprobe` to compensate; the [0.11 notes](releases/0.11.0.md#ivf-rabitq-with-hnsw-routing)
   give measured values.
 

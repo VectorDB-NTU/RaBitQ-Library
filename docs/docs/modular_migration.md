@@ -33,12 +33,13 @@ component. No installed header is removed or renamed. To upgrade a C++ program f
     | | `assert_integral`, `assert_floating`, `rand_integer`, `is_powerof2` | No replacement |
 
 4. Include the standard headers you use. `core/rotator.hpp`, `core/estimator.hpp`,
-   `utils/space.hpp` and `utils/tools.hpp` no longer bring in `<array>`, `<functional>` and
-   `<thread>`; all but `core/rotator.hpp` also no longer bring in `<random>`, and the two
-   `utils` headers no longer bring in `<string>`. This was checked with GCC 14; other
+   `utils/space.hpp` and `utils/tools.hpp` no longer bring in `<array>`, `<functional>`,
+   `<thread>` and `<unordered_map>`; all but `core/rotator.hpp` also lose `<numeric>` and
+   `<random>`; the two `utils` headers lose `<string>`; and `utils/tools.hpp` also loses
+   `<cmath>`, `<cstdint>` and `<vector>`. These are the common ones, found with GCC 14; other
    standard libraries may differ.
-5. If you search an `IvfIndex` with HNSW routing at an `nprobe` below 384, measure recall
-   again: see [centroid routing](index/ivf.md#centroid-routing).
+5. If you search an `IvfIndex` with HNSW routing at an `nprobe` below 384, or at the default
+   with fewer than 6,136 clusters, measure recall again: see [centroid routing](index/ivf.md#centroid-routing).
 
 To use [IVF-SSD](index/ivf_ssd.md), build the library with `RABITQ_BUILD_IVF_SSD=ON` and
 link `rabitqlib::ivf_ssd`. See the [0.11 notes](releases/0.11.0.md) for every change.
