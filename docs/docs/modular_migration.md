@@ -1,7 +1,8 @@
 # C++ migration guide
 
-This guide collects the C++ changes since 0.7. [From 0.9 to 0.10](#from-09-to-010) lists
-the steps for 0.10; the sections after it describe the move from 0.6.0 to 0.7.0 (see the
+This guide collects the C++ changes since 0.7. [From 0.10 to 0.11](#from-010-to-011) and
+[From 0.9 to 0.10](#from-09-to-010) list the steps for these releases; the sections after
+them describe the move from 0.6.0 to 0.7.0 (see the
 [0.7.0 release overview](releases/0.7.0.md)) and how later releases changed them.
 
 The former full-library CMake alias and forwarding header paths are removed.
@@ -9,6 +10,38 @@ Version 0.7.0 introduces the stable float32 core API v1, reusing the existing
 quantization algorithms and code interpretation. Persisted index formats remain
 compatible with 0.6.0. Index count semantics are unified as described below.
 Rebuild C++ consumers against 0.7.0; no cross-version C++ binary ABI is promised.
+
+## From 0.10 to 0.11
+
+0.11 removes the helpers that 0.10 deprecated and adds the optional `rabitqlib::ivf_ssd`
+component. No installed header is removed or renamed. To upgrade a C++ program from 0.10:
+
+1. Change `find_package(rabitqlib 0.10)` to `0.11`; the package accepts only its own minor
+   version.
+2. Rebuild every object file that includes RaBitQ-Library headers. No binary compatibility
+   is promised.
+3. Replace the removed functions. 0.10.1 marks each of them `[[deprecated]]`, so a build
+   against it shows every use.
+
+    | Header | Removed | Use instead |
+    | --- | --- | --- |
+    | `utils/space.hpp` | `load_unaligned_u64` | `std::memcpy` |
+    | | `mask_ip_x0_q_old` | `mask_ip_x0_q`, with the same arguments |
+    | | `vec_rescale`, `normalize_vec`, `excode_ipimpl::ip_fxi`, `reverse_bits`, `reverse_bits_u64`, `ip_x0_q`, `ip_bin_bin`, `ip_byte_bin`, `popcount` | No replacement |
+    | `utils/warmup_space.hpp` | `warmup_ip_x0_q<BQuery>` | No replacement; `warmup_ip_x0_q_512` reads a different query layout |
+    | `utils/tools.hpp` | `round_up_to_multiple_of<T>` | `round_up_to_multiple`, which returns `size_t` instead of `T` |
+    | | `assert_integral`, `assert_floating`, `rand_integer`, `is_powerof2` | No replacement |
+
+4. Include the standard headers you use. `core/rotator.hpp`, `core/estimator.hpp`,
+   `utils/space.hpp` and `utils/tools.hpp` no longer bring in `<array>`, `<functional>` and
+   `<thread>`; all but `core/rotator.hpp` also no longer bring in `<random>`, and the two
+   `utils` headers no longer bring in `<string>`. This was checked with GCC 14; other
+   standard libraries may differ.
+5. If you search an `IvfIndex` with HNSW routing at an `nprobe` below 384, measure recall
+   again: see [centroid routing](index/ivf.md#centroid-routing).
+
+To use [IVF-SSD](index/ivf_ssd.md), build the library with `RABITQ_BUILD_IVF_SSD=ON` and
+link `rabitqlib::ivf_ssd`. See the [0.11 notes](releases/0.11.0.md) for every change.
 
 ## From 0.9 to 0.10
 
@@ -56,6 +89,7 @@ Replace `rabitqlib::rabitqlib` with the smallest component needed:
 | `rabitqlib::core` | Encoding, single-vector estimation, rotation and packing | Numerical helpers and essential SIMD |
 | `rabitqlib::fastscan` | Batch layouts, packing/encoding adapters and FastScan/HACC scoring | core |
 | `rabitqlib::index` | IVF-RaBitQ, HNSW-RaBitQ, SymphonyQG and clustering | fastscan and core |
+| `rabitqlib::ivf_ssd` | IVF-SSD, since 0.11; Linux only, off by default (`RABITQ_BUILD_IVF_SSD`) | index and libaio |
 | `rabitqlib::python` | Existing Python ANN extension; build-tree alias only | index |
 
 The old implementation target `rabitq_headers` is also removed. C++ libraries remain

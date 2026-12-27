@@ -1,8 +1,8 @@
 # C++ integration
 
 The core, FastScan and index targets and the stable core v1 API are introduced in 0.7.0.
-First [get the source](installation.md#get-the-source). To upgrade from 0.9, see
-[From 0.9 to 0.10](modular_migration.md#from-09-to-010) in the migration guide.
+First [get the source](installation.md#get-the-source). To upgrade from 0.10, see
+[From 0.10 to 0.11](modular_migration.md#from-010-to-011) in the migration guide.
 
 ## Choose a component
 

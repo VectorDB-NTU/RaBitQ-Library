@@ -109,7 +109,7 @@ Both FHT methods map a vector of `dim` float32 values, zero-padded to `n = padde
 
 ## Index files, format 2
 
-> **Status:** 0.9 is the first release that writes format 2 (#211, #212). IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG read and write it, including the cosine metric; the container is `src/index/format/format2.*`. IVF-SSD reads and writes it with a companion file (`src/index/ivf_ssd/`). No release has written IVF-SSD files yet, so their parts of this specification may change until one does.
+> **Status:** 0.9 is the first release that writes format 2 (#211, #212). IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG read and write it, including the cosine metric; the container is `src/index/format/format2.*`. IVF-SSD reads and writes it with a companion file (`src/index/ivf_ssd/`). 0.11 is the first release that writes IVF-SSD files.
 
 Format 2 is one container for IVF-RaBitQ, HNSW-RaBitQ, SymphonyQG and IVF-SSD, the SSD-resident IVF index from RaBitQ-SSD. It replaces the per-index layouts: IVF-RaBitQ `RABQIDX1` version 2 (readers also accept version 1, which no release wrote), its raw-vector layout `RBFQRAW1` and its unversioned layout, the unversioned HNSW-RaBitQ layout, SymphonyQG's quantized version 1 and its raw layout, and the unversioned hnswlib sidecar `<file>.hnsw` of IVF-RaBitQ. Every released layout stays readable (see [Earlier layouts](#earlier-layouts)); `save` always writes format 2.
 

@@ -4,7 +4,7 @@
 
 <p>
   <a href="https://pypi.org/project/rabitqlib/"><img alt="PyPI" src="https://img.shields.io/pypi/v/rabitqlib.svg?cacheSeconds=300"></a>
-  <a href="https://pypi.org/project/rabitqlib/"><img alt="Python versions" src="https://img.shields.io/badge/python-3.11--3.14-3776AB.svg?logo=python&amp;logoColor=white"></a>
+  <a href="https://pypi.org/project/rabitqlib/"><img alt="Python versions" src="https://img.shields.io/badge/python-3.11--3.15-3776AB.svg?logo=python&amp;logoColor=white"></a>
   <a href="https://vectordb-ntu.github.io/RaBitQ-Library/"><img alt="Documentation" src="https://github.com/VectorDB-NTU/RaBitQ-Library/actions/workflows/docs.yml/badge.svg"></a>
   <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
 </p>
@@ -55,7 +55,7 @@ settings, and limitations.
 python -m pip install --upgrade "rabitqlib>=0.11.0"
 ```
 
-Wheels support CPython 3.11–3.14 on Linux x86-64/ARM64, Windows x86-64,
+Wheels support CPython 3.11–3.15 on Linux x86-64/ARM64, Windows x86-64,
 and macOS 14+ ARM64. x86-64 requires AVX2/FMA and optionally uses
 AVX-512; ARM64 uses NEON. See [platform requirements and source installation](https://vectordb-ntu.github.io/RaBitQ-Library/installation/#requirements).
 
@@ -82,9 +82,10 @@ distance, with smaller values first. Without `nprobe`, search probes
 `num_clusters / 16` clusters (at least one); probe more for higher recall.
 Quantization remains approximate even when all clusters are probed.
 The [complete quick start](https://vectordb-ntu.github.io/RaBitQ-Library/quick_start/) explains result handling,
-measures recall while varying `nprobe`, and shows save/load. Code written for
-0.9 runs on 0.10 with one exception, but 0.9 cannot read the indexes 0.10 creates; see the
-[migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/#from-09-to-010).
+measures recall while varying `nprobe`, and shows save/load. When upgrading from 0.10,
+check two changes: IVF-RaBitQ with HNSW routing can lose recall at a small `nprobe`, and
+booleans in ID lists are rejected; see the
+[migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/#from-010-to-011).
 
 For other indexes, see the [HNSW-RaBitQ](https://vectordb-ntu.github.io/RaBitQ-Library/index/hnsw/#minimal-workflow) and
 [SymphonyQG](https://vectordb-ntu.github.io/RaBitQ-Library/index/qg/#minimal-workflow) examples.
@@ -212,7 +213,7 @@ listed above.
 
 - [Documentation](https://vectordb-ntu.github.io/RaBitQ-Library/) and [algorithm overview](https://vectordb-ntu.github.io/RaBitQ-Library/rabitq/rabitq/).
 - [Papers and citations](https://vectordb-ntu.github.io/RaBitQ-Library/papers/) for the research behind the library.
-- [Release notes](https://github.com/VectorDB-NTU/RaBitQ-Library/releases), the [Python migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/) and the [C++ migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/modular_migration/#from-09-to-010).
+- [Release notes](https://github.com/VectorDB-NTU/RaBitQ-Library/releases), the [Python migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/python_migration/) and the [C++ migration guide](https://vectordb-ntu.github.io/RaBitQ-Library/modular_migration/#from-010-to-011).
 - [GPU implementation](https://github.com/Stardust-SJF/cuvs_rabitq/tree/cuvs_ivf_rabitq) in cuVS.
 
 ## Contributing

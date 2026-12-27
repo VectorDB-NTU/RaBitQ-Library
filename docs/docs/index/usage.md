@@ -292,12 +292,15 @@ which records the construction seed. See the
 
 Which release can read a file depends on the direction:
 
-| File | Read by 0.10 | Read by 0.9 | Read by 0.8 and earlier |
+| File | Read by 0.10 and 0.11 | Read by 0.9 | Read by 0.8 and earlier |
 | --- | --- | --- | --- |
 | Saved by 0.8 or earlier | Yes | Yes | See each index's format notes |
 | Saved by 0.9 | Yes | Yes | No: format 2 |
-| An earlier file loaded and saved again by 0.10 | Yes | Yes: it keeps its FHT/Kac or matrix rotation | No: format 2 |
-| A new index created by 0.10 | Yes | No: `unknown rotator method 3` | No: format 2 |
+| An earlier file loaded and saved again by 0.10 or 0.11 | Yes | Yes: it keeps its FHT/Kac or matrix rotation | No: format 2 |
+| A new index created by 0.10 or 0.11 | Yes | No: `unknown rotator method 3` | No: format 2 |
+
+[IVF-SSD](ivf_ssd.md) files, a main file and its `.ssd` companion, are new in 0.11: earlier
+releases reject them with an error, and so do the other index classes.
 
 New indexes use the FHT/block rotation, which index files and `rabitqlib.quant` blobs
 store as rotator method 3 and which 0.9 rejects with `FormatError`. Preserving old

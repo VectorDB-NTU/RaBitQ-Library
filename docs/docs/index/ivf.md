@@ -145,10 +145,9 @@ const auto cluster_ids = read_vecs<rabitqlib::PID>(cluster_ids_file);
 ```
 
 The [complete indexing example](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/ivf_rabitq_indexing.cpp)
-adds argument parsing and the surrounding program. It loads the files with
-`rabitqlib/utils/io.hpp` and the internal Eigen aliases in `rabitqlib/core/detail/eigen.hpp`,
-and times them with `rabitqlib/utils/stopw.hpp`; these are internal helpers that the
-examples also use, not part of the supported API.
+adds argument parsing and the surrounding program. It loads the files with the examples' own
+`sample/cpp/vecs_example.hpp` and times the build with `rabitqlib/utils/stopw.hpp`, an
+internal helper that is not part of the supported API.
 
 Then create the index with the vector dimension, the number of clusters and the
 total bits per dimension: 1 through 9, or 32 to store raw float32 vectors for
@@ -216,7 +215,8 @@ and `hnsw` otherwise. Loading an old index preserves its historical routing.
 Releases up to 0.10.1 searched the `hnsw` graph with a window of at least 768
 centroids. With `nprobe` below 384, a query now visits fewer centroids and can
 lose some recall, also on an index saved by those releases. Raise `nprobe` to
-compensate.
+compensate; the [0.11 notes](../releases/0.11.0.md#ivf-rabitq-with-hnsw-routing) give
+measured values.
 
 Routing is fixed for an index and is also used by `add` when cluster IDs are
 omitted. `routing()` (Python `routing`) reports the resolved type,

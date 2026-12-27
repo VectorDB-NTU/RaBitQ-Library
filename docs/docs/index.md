@@ -131,5 +131,5 @@ on your own dataset when choosing an index.
 ## Explore further
 
 - [Algorithm overview](rabitq/rabitq.md) for the rotation, encoding, and scoring workflow.
-- [RaBitQ Library 0.10.1 release notes](releases/0.10.1.md) for the latest changes and upgrade guidance.
+- [RaBitQ Library 0.11.0 release notes](releases/0.11.0.md) for the latest changes and upgrade guidance.
 - [Papers and citations](papers.md) for the original RaBitQ method, its multi-bit extension, SymphonyQG, and RaBitQ-SSD.
