@@ -52,7 +52,7 @@ settings, and limitations.
 ### Python
 
 ```bash
-python -m pip install --upgrade "rabitqlib>=0.10.1"
+python -m pip install --upgrade "rabitqlib>=0.11.0"
 ```
 
 Wheels support CPython 3.11–3.14 on Linux x86-64/ARM64, Windows x86-64,
@@ -133,9 +133,9 @@ source references.
 
 ### News
 
+- **v0.11.0:** IVF-SSD index (C++, Linux) and Python 3.15 wheels; removes the C++ helpers that 0.10 deprecated ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.11.0/)).
 - **v0.10.1:** reproducible multi-threaded SymphonyQG builds ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.1/)).
 - **v0.10.0:** `QGEMeans` clustering and a new default rotation; 0.9 cannot read the new indexes ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.10.0/)).
-- **v0.9.0:** cosine metric, `int64` IDs and C++ index classes that match the Python API ([notes](https://vectordb-ntu.github.io/RaBitQ-Library/releases/0.9.0/)).
 
 Earlier versions: [all releases](https://github.com/VectorDB-NTU/RaBitQ-Library/releases).
 

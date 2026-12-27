@@ -24,7 +24,7 @@ your own <span class="nowrap">C++</span> search engine.</p>
 </div>
 
 ```bash
-python -m pip install "rabitqlib>=0.10.1"
+python -m pip install "rabitqlib>=0.11.0"
 ```
 
 [Installation and supported platforms](installation.md) ·

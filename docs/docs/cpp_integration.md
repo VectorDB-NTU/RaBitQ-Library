@@ -92,12 +92,12 @@ The core example is built as the `core_example` CMake target. For the GIST bench
 
 The [core quantization v1 API](rabitq/core_api.md) has a C++ source-compatibility contract.
 Other C++ APIs may evolve, and no cross-version C++ binary ABI is promised.
-Pin the `v0.10.1` release and include RaBitQ-Library as a Git submodule:
+Pin the `v0.11.0` release and include RaBitQ-Library as a Git submodule:
 
 ```bash
 git submodule add https://github.com/VectorDB-NTU/RaBitQ-Library.git third_party/rabitqlib
 git submodule update --init --recursive
-git -C third_party/rabitqlib checkout v0.10.1
+git -C third_party/rabitqlib checkout v0.11.0
 git add third_party/rabitqlib
 ```
 
@@ -182,10 +182,10 @@ target_link_libraries(my_program PRIVATE rabitqlib::ivf_ssd)
 ```
 
 To require a release, pass its version, for example
-`find_package(rabitqlib 0.10 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
+`find_package(rabitqlib 0.11 CONFIG REQUIRED)`. Before 1.0 a minor release may break the
 API, so only the same minor release, at or above a requested patch, satisfies the request:
-0.10.x does, 0.9 and 0.11 do not. A version range must stay within one minor release, for
-example `0.10...<0.11`.
+0.11.x does, 0.10 and 0.12 do not. A version range must stay within one minor release, for
+example `0.11...<0.12`.
 
 From your application's source directory, point CMake to the library installation.
 
