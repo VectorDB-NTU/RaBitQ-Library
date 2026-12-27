@@ -20,6 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-clang
+      - name: Install libaio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio-dev
       # Vendored Eigen offsets a null pointer in its AVX-512 matrix product without
       # reading it. Only this check, and only in Eigen's own functions, is off.
       - name: Ignore pointer offsets in vendored Eigen
@@ -30,6 +34,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=clang++-23
           -DRABITQ_BUILD_SAMPLES=OFF
           -DRABITQ_BUILD_TESTS=ON
+          -DRABITQ_BUILD_IVF_SSD=ON
           -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           -DRABITQ_ENABLE_SANITIZERS=ON
           -DCMAKE_BUILD_TYPE=Debug
@@ -38,6 +43,7 @@ jobs:
         run: cmake --build build-sanitizers --parallel 4
       - name: Test
         env:
+          RABITQ_REQUIRE_DIRECT_IO: "1"
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: >-
@@ -51,6 +57,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-clang
+      - name: Install libaio
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libaio-dev
       # See tests/README.md#threadsanitizer for the scope and the options.
       - name: Configure
         run: >-
@@ -59,6 +69,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug
           "-DCMAKE_CXX_FLAGS_DEBUG=-O1 -g"
           -DRABITQ_ENABLE_TSAN=ON
+          -DRABITQ_BUILD_IVF_SSD=ON
           -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           -DRABITQ_BUILD_TESTS=ON
           -DRABITQ_BUILD_SAMPLES=OFF
@@ -70,3 +81,12 @@ jobs:
         run: >-
           ctest --test-dir build-tsan --output-on-failure --no-tests=error
           -R '^ConcurrentSearchTest\.'
+      # These tests also run OpenMP regions, which TSan understands only through Archer.
+      - name: Test IVF-SSD
+        env:
+          RABITQ_REQUIRE_DIRECT_IO: "1"
+          OMP_TOOL_LIBRARIES: /usr/lib/llvm-23/lib/libarcher.so
+          TSAN_OPTIONS: detect_deadlocks=0:ignore_noninstrumented_modules=1
+        run: >-
+          ctest --test-dir build-tsan --output-on-failure --no-tests=error --parallel 4
+          -R 'IvfSsd'
