@@ -125,6 +125,17 @@ layout of the table does not depend on the instruction set.
   `core/provisional/quantize.hpp` and `fastscan/provisional/quantize.hpp`), which follows
   the Python module and may change in any minor release.
 
+## Changes in 0.11
+
+No listed member, signature or data layout changes. Two source-level changes can still stop
+a program from compiling:
+
+- `core/rotator.hpp`, `core/estimator.hpp` and `utils/space.hpp` bring in fewer standard
+  headers, among them `<array>`, `<functional>` and `<thread>`. Include the ones you use.
+- The helpers that 0.10 deprecated in `utils/space.hpp`, `utils/warmup_space.hpp` and
+  `utils/tools.hpp`, none of them listed here, are removed; the
+  [migration guide](../modular_migration.md#from-010-to-011) names replacements.
+
 ## Changes in 0.10
 
 Changes to listed members:

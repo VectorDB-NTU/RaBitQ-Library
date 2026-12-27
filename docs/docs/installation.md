@@ -1,16 +1,16 @@
 # Installation
 
-Platform requirements and source installation for RaBitQ Library **0.10.1**.
+Platform requirements and source installation for RaBitQ Library **0.11.0**.
 For the first Python example, see [Quick Start](quick_start.md).
 
 ## Requirements
 
 | Platform | CPU baseline | Python wheel targets |
 | --- | --- | --- |
-| Linux x86-64 | AVX2 and FMA | CPython 3.11–3.14 |
-| Linux ARM64 (AArch64) | NEON | CPython 3.11–3.14 |
-| Windows x86-64 | AVX2 and FMA | CPython 3.11–3.14 |
-| macOS 14+ ARM64 (Apple Silicon) | NEON | CPython 3.11–3.14 |
+| Linux x86-64 | AVX2 and FMA | CPython 3.11–3.15 |
+| Linux ARM64 (AArch64) | NEON | CPython 3.11–3.15 |
+| Windows x86-64 | AVX2 and FMA | CPython 3.11–3.15 |
+| macOS 14+ ARM64 (Apple Silicon) | NEON | CPython 3.11–3.15 |
 
 [IVF-SSD](index/ivf_ssd.md#installation) is available only on Linux, in C++.
 
@@ -42,13 +42,14 @@ build can use scalar kernels without the FastScan CPU baseline.
 ## Python wheels
 
 ```bash
-python -m pip install "rabitqlib>=0.10.1"
+python -m pip install "rabitqlib>=0.11.0"
 ```
 
-To upgrade from 0.9, see the [migration guide](python_migration.md#from-09-to-010) and the
-[0.10.0 release notes](releases/0.10.0.md). C++ programs: see
-[From 0.9 to 0.10](modular_migration.md#from-09-to-010) (install into an empty prefix and
-rebuild). For changes from 0.6.0, see the [0.7.0 upgrade notes](releases/0.7.0.md).
+To upgrade from 0.10, see the [migration guide](python_migration.md#from-010-to-011) and the
+[0.11.0 release notes](releases/0.11.0.md). C++ programs: see
+[From 0.10 to 0.11](modular_migration.md#from-010-to-011). From an earlier release, follow the
+sections for each version in between; for changes from 0.6.0, see the
+[0.7.0 upgrade notes](releases/0.7.0.md).
 
 Wheels target the platforms above and require no compiler or CMake.
 Every wheel bundles its OpenMP runtime (GNU OpenMP on Linux, LLVM OpenMP on
@@ -66,11 +67,11 @@ importing those classes. Array shapes and parameter ranges are still checked at 
 
 ## Get the source
 
-For Python source builds or C++ use, obtain the 0.10.1 checkout once. With Git
+For Python source builds or C++ use, obtain the 0.11.0 checkout once. With Git
 installed, run:
 
 ```bash
-git clone --branch v0.10.1 --depth 1 https://github.com/VectorDB-NTU/RaBitQ-Library.git
+git clone --branch v0.11.0 --depth 1 https://github.com/VectorDB-NTU/RaBitQ-Library.git
 cd RaBitQ-Library
 ```
 

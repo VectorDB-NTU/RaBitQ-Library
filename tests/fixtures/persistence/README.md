@@ -38,6 +38,8 @@ The [v0.9.0](v0.9.0/README.md) set freezes index format 2 as its first release w
 for every index type and metric, including cosine, and every section kind 0.9 writes.
 The [v0.10.0](v0.10.0/README.md) set freezes the FHT/block rotator, which 0.10 writes into
 new indexes, in the same cases without the matrix rotator.
+The [v0.11.0](v0.11.0/README.md) set freezes the IVF-SSD files, a main file and its `.ssd`
+companion, as their first release wrote them.
 The [v0.7.2](v0.7.2/README.md) file is an HNSW-RaBitQ index saved before training,
 which the C++ API of releases before 0.8 could write and later releases refuse to.
 The [pre-ivf-per-cluster-storage](pre-ivf-per-cluster-storage/README.md) set, written by a
@@ -80,4 +82,6 @@ target_include_directories(generate_fixtures PRIVATE "${RABITQ_HISTORICAL_SOURCE
 
 and includes `ivf.hpp`, `qg.hpp` and `qg_builder.hpp` by those names. `rabitqlib::index`
 is a static library, so the generator links these classes like the supported ones.
+From 0.11 these headers are grouped by index, as `src/index/ivf/ivf.hpp`,
+`src/index/symqg/symqg.hpp` and `src/index/symqg/symqg_builder.hpp`.
 Generators for earlier releases keep their installed include paths.

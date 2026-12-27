@@ -13,7 +13,8 @@ attribute `AttributeError`.
 If your code already uses the 0.8 forms, go to
 [From 0.8 to 0.9](#from-08-to-09): 0.9 renames some of them. Code that runs on 0.9
 runs on 0.10, with one exception that
-[From 0.9 to 0.10](#from-09-to-010) describes with the other changes. 0.8.5 accepts both
+[From 0.9 to 0.10](#from-09-to-010) describes with the other changes, and code that runs on
+0.10 runs on 0.11, apart from one [input check](#from-010-to-011). 0.8.5 accepts both
 spellings, so you can make every change on 0.8.5, with its warnings as a guide,
 before upgrading.
 
@@ -267,3 +268,22 @@ These changes come without an error:
 `HnswIndex.shrink_to_fit`, and the `rabitqlib.VectorIndex` protocol for type annotations;
 `from rabitqlib import *` also imports `QGEMeans`, `QGEMeansParameters` and `VectorIndex`. See the
 [0.10 notes](releases/0.10.0.md) for every change.
+
+## From 0.10 to 0.11
+
+0.11 removes and renames nothing in Python. Two changes can affect existing code:
+
+- Sequences of IDs or indices that mix booleans with integers now raise `ValueError`, for
+  example `remove([3, True])`. 0.10 read `True` as ID 1, so this call also removed point 1.
+  The check covers `remove`, `cluster_ids` in `add`, and `indices` in `rabitqlib.quant`.
+- An `IvfIndex` with `routing="hnsw"` can return different neighbors and lose recall when
+  `nprobe` is below 384, without an error. The default `nprobe` is below 384 for fewer than
+  6,136 clusters. This includes indexes that `routing="auto"` resolved to HNSW, from 60,000
+  clusters, and indexes saved by earlier releases; check `index.routing`. Raise
+  `nprobe` to compensate; the [0.11 notes](releases/0.11.0.md#ivf-rabitq-with-hnsw-routing)
+  give measured values.
+
+Index files work in both directions between 0.10 and 0.11; see
+[index file compatibility](index/usage.md#index-file-compatibility). `repr()` of
+`RaBitQKMeans`, `QGKMeans` and `QGEMeans` now shows their main settings, and wheels support
+CPython 3.15. The IVF-SSD index of 0.11 is available only in C++.

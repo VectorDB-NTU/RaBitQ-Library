@@ -2,7 +2,7 @@
 
 Go from a list of texts to a saved index, then choose the index, `nbits` and search
 settings by measuring recall on your own queries. This guide uses Python and
-**0.10.1**.
+**0.11.0**.
 
 To run the same workflow now on a public dataset, open the notebook, which needs no GPU:
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/VectorDB-NTU/RaBitQ-Library/blob/main/sample/python/semantic_search.ipynb)
@@ -10,7 +10,7 @@ To run the same workflow now on a public dataset, open the notebook, which needs
 ## Embed the texts
 
 ```bash
-python -m pip install "rabitqlib>=0.10.1" "sentence-transformers>=5"
+python -m pip install "rabitqlib>=0.11.0" "sentence-transformers>=5"
 ```
 
 Here `texts` is the list of strings to search, and `test_queries` is a list of

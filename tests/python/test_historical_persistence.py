@@ -49,7 +49,7 @@ def test_fixture_hashes_match_pinned_manifest():
             ), filename
     expected = {
         path.relative_to(FIXTURES).as_posix()
-        for suffix in ("*.index", "*.hnsw", "*.expected")
+        for suffix in ("*.index", "*.hnsw", "*.ssd", "*.expected")
         for path in FIXTURES.rglob(suffix)
     }
     assert expected

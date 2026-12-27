@@ -283,21 +283,24 @@ naming the class; `add` checks its data before the row count of a first `add`.
 
 ## Index file compatibility
 
-The compatibility suite loads frozen files written by v0.5.2, v0.7.2, v0.8.3, v0.9.0 and
-v0.10.0, compares search IDs and distances, and verifies save/load migration and
-rejection of truncated or unsupported versions. Every index saves in
+The compatibility suite loads frozen files written by v0.5.2, v0.7.2, v0.8.3, v0.9.0,
+v0.10.0 and, for IVF-SSD, v0.11.0, compares search IDs and distances, and verifies
+save/load migration and rejection of truncated or unsupported versions. Every index saves in
 [index format 2](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2),
 which records the construction seed. See the
 [fixture provenance and coverage](https://github.com/VectorDB-NTU/RaBitQ-Library/tree/main/tests/fixtures/persistence).
 
 Which release can read a file depends on the direction:
 
-| File | Read by 0.10 | Read by 0.9 | Read by 0.8 and earlier |
+| File | Read by 0.10 and 0.11 | Read by 0.9 | Read by 0.8 and earlier |
 | --- | --- | --- | --- |
 | Saved by 0.8 or earlier | Yes | Yes | See each index's format notes |
 | Saved by 0.9 | Yes | Yes | No: format 2 |
-| An earlier file loaded and saved again by 0.10 | Yes | Yes: it keeps its FHT/Kac or matrix rotation | No: format 2 |
-| A new index created by 0.10 | Yes | No: `unknown rotator method 3` | No: format 2 |
+| An earlier file loaded and saved again by 0.10 or 0.11 | Yes | Yes: it keeps its FHT/Kac or matrix rotation | No: format 2 |
+| A new index created by 0.10 or 0.11 | Yes | No: `unknown rotator method 3` | No: format 2 |
+
+[IVF-SSD](ivf_ssd.md) files, a main file and its `.ssd` companion, are new in 0.11: earlier
+releases reject them with an error, and so do the other index classes.
 
 New indexes use the FHT/block rotation, which index files and `rabitqlib.quant` blobs
 store as rotator method 3 and which 0.9 rejects with `FormatError`. Preserving old
