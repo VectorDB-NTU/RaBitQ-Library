@@ -164,8 +164,7 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(
         FrozenCase{
             "ssd2_flat_ip", 2, METRIC_IP, Routing::Flat, 128, format2::RawType::None},
-        FrozenCase{
-            "ssd5_hnsw_ip", 5, METRIC_IP, Routing::HNSW, 64, format2::RawType::None},
+        FrozenCase{"ssd5_hnsw_ip", 5, METRIC_IP, Routing::HNSW, 64, format2::RawType::None},
         FrozenCase{"ssd9_irq_l2", 9, METRIC_L2, Routing::IRQ, 64, format2::RawType::None},
         FrozenCase{
             "ssd32_hnsw_l2", 32, METRIC_L2, Routing::HNSW, 64, format2::RawType::Float32},

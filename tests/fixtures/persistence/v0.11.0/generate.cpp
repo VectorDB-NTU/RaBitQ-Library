@@ -122,7 +122,9 @@ int main(int argc, char** argv) {
     write_case<float>(directory, {"ssd2_flat_ip", 2, METRIC_IP, Routing::Flat, 128}, false);
     write_case<float>(directory, {"ssd5_hnsw_ip", 5, METRIC_IP, Routing::HNSW, 64}, false);
     write_case<float>(directory, {"ssd9_irq_l2", 9, METRIC_L2, Routing::IRQ, 64}, false);
-    write_case<float>(directory, {"ssd32_hnsw_l2", 32, METRIC_L2, Routing::HNSW, 64}, false);
+    write_case<float>(
+        directory, {"ssd32_hnsw_l2", 32, METRIC_L2, Routing::HNSW, 64}, false
+    );
     write_case<uint8_t>(
         directory, {"ssd32_uint8_irq_ip", 32, METRIC_IP, Routing::IRQ, 64}, true
     );
