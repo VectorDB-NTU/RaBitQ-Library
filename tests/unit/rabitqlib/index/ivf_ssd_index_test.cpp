@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -15,6 +16,8 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <tuple>
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
@@ -571,6 +574,59 @@ TEST(IvfSsdIndexTest, SaveAndLoadKeepSettingsSeedAndResults) {
         EXPECT_EQ(actual.ids, expected.ids);
         EXPECT_EQ(actual.distances, expected.distances);
     }
+}
+
+TEST(IvfSsdIndexTest, ConcurrentSearchesMatchASerialSearch) {
+    RABITQ_SKIP_WITHOUT_DIRECT_IO();
+    constexpr size_t kCallers = 4;
+    // Request every point so I/O order cannot affect pruning.
+    const std::vector<float> data = clustered(kNumPoints, 31);
+    const std::vector<float> queries = clustered(8, 32);
+    IvfSsdIndex built(kDim, kNumClusters, options_with(Routing::IRQ));
+    built.add(data.data(), kNumPoints, threads(2));
+    const rabitq_test::TempFile temp("ivf-ssd-index-concurrent");
+    built.save(temp.path().c_str(), 2);
+
+    // The order in which reads finish decides the order of equal distances.
+    const auto sorted_rows = [](const Results& results) {
+        std::vector<std::tuple<size_t, float, Id>> rows;
+        rows.reserve(results.ids.size());
+        for (size_t i = 0; i < results.ids.size(); ++i) {
+            rows.emplace_back(i / kNumPoints, results.distances[i], results.ids[i]);
+        }
+        std::sort(rows.begin(), rows.end());
+        return rows;
+    };
+    const Results expected = search(built, queries, kNumPoints, every_cluster(built));
+    const auto expected_rows = sorted_rows(expected);
+
+    // The first searches of the loaded index already run concurrently.
+    const IvfSsdIndex index = IvfSsdIndex::load(temp.path().c_str());
+    std::promise<void> start;
+    const std::shared_future<void> ready = start.get_future().share();
+    std::vector<char> matched(kCallers, 0);
+    std::vector<std::thread> callers;
+    callers.reserve(kCallers);
+    for (size_t caller = 0; caller < kCallers; ++caller) {
+        callers.emplace_back([&, caller] {
+            IvfSsdSearchOptions options = every_cluster(index);
+            options.num_threads = 1 + (caller % 2);
+            options.queue_depth = caller < 2 ? 4 : 16;
+            ready.wait();
+            bool ok = true;
+            for (size_t round = 0; round < 4; ++round) {
+                const Results actual = search(index, queries, kNumPoints, options);
+                ok = ok && actual.distances == expected.distances &&
+                     sorted_rows(actual) == expected_rows;
+            }
+            matched[caller] = ok ? 1 : 0;
+        });
+    }
+    start.set_value();
+    for (std::thread& caller : callers) {
+        caller.join();
+    }
+    EXPECT_EQ(matched, std::vector<char>(kCallers, 1));
 }
 
 TEST(IvfSsdIndexTest, SearchFindsTheTrueNeighbours) {

@@ -173,29 +173,39 @@ dimension and storage layout.
 
 The [weekly checks](../docs/maintaining.md#weekly-checks) run ThreadSanitizer; pull
 requests do not. To check that concurrent const searches of one
-HNSW index or SymphonyQG graph do not race, build the tests with
-`RABITQ_ENABLE_TSAN=ON` and run only the `ConcurrentSearchTest` cases:
+HNSW index, SymphonyQG graph or IVF-SSD index do not race, build the tests with
+`RABITQ_ENABLE_TSAN=ON` and run the `ConcurrentSearchTest` and IVF-SSD cases:
 
 ```bash
 cmake -S . -B build-tsan -G Ninja -DCMAKE_CXX_COMPILER=clang++-23 \
   -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS_DEBUG=-O1 -g" \
   -DRABITQ_ENABLE_TSAN=ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF \
-  -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=OFF
+  -DRABITQ_BUILD_IVF_SSD=ON -DRABITQ_BUILD_TESTS=ON -DRABITQ_BUILD_SAMPLES=OFF
 cmake --build build-tsan --parallel --target rabitq_tests
 TSAN_OPTIONS=detect_deadlocks=0 ctest --no-tests=error --test-dir build-tsan \
   -R '^ConcurrentSearchTest\.' --output-on-failure
+RABITQ_REQUIRE_DIRECT_IO=1 OMP_TOOL_LIBRARIES=/usr/lib/llvm-23/lib/libarcher.so \
+  TSAN_OPTIONS=detect_deadlocks=0:ignore_noninstrumented_modules=1 \
+  ctest --no-tests=error --test-dir build-tsan -R IvfSsd --output-on-failure
 ```
 
-These tests search from several `std::thread`s with one search thread each, so
-no OpenMP region runs; the OpenMP runtime is not instrumented, and other tests
-would report races inside it. `detect_deadlocks=0` turns off lock-order reports:
+The `ConcurrentSearchTest` cases search from several `std::thread`s with one search
+thread each, so no OpenMP region runs. The IVF-SSD cases also build and search with
+OpenMP. The OpenMP runtime is not instrumented, so without LLVM's Archer tool, which
+describes its synchronization, TSan reports false races in the library's own parallel
+loops. `OMP_TOOL_LIBRARIES` loads Archer, which `libomp-23-dev` installs; a wrong path
+gives no message, but `ARCHER_OPTIONS=verbose=1` prints a line when Archer is active.
+`ignore_noninstrumented_modules=1` hides reports from inside the runtime. Build only
+`rabitq_tests`: the allocation-failure tests replace `operator new`, which does not link
+with TSan. TSan does not see the kernel's writes into read buffers.
+
+`detect_deadlocks=0` turns off lock-order reports:
 HNSW insertion takes node mutexes in orders that TSan flags, although the
 [insertion-lock protocol](../docs/development/indexes.md#hnsw-insertion-locks) prevents
 cycles. Data races are still reported. The option supports only Clang and GCC
 and cannot be combined with `RABITQ_ENABLE_SANITIZERS` or the Python bindings.
-Concurrent `QGKMeans` assignment also shares one centroid graph between threads,
-but it always runs OpenMP regions and is not covered here; checking it would need
-an OpenMP runtime TSan understands, such as LLVM's libomp with its Archer tool.
+Concurrent `QGKMeans` assignment also shares one centroid graph between threads and is
+not covered here; checking it would need Archer too.
 
 ## Python tests
 
