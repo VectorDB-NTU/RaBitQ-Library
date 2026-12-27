@@ -45,5 +45,5 @@ cmake --build build/fixtures/v0.11.0-generator --target generate_fixtures
 
 Run it with a new output directory, on a file system that supports `O_DIRECT`, and
 `OMP_NUM_THREADS=1`. Two runs on the producer in the manifest write identical bytes;
-another compiler or ISA may change the results. Each index, its companion and its
+another compiler or SIMD level may change them: with AVX2 kernels the index files differ. Each index, its companion and its
 `.expected` file belong together. Record new hashes in the manifest before adopting them.

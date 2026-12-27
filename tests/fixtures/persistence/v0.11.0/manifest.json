@@ -2,7 +2,7 @@
   "source_tag": "v0.11.0",
   "source_commit": "56c551a2c4556da6e89cf1a74979e169a283a25e",
   "writer": "tests/fixtures/persistence/v0.11.0/generate.cpp",
-  "producer": "Linux x86-64, g++ 14.3.0, Release, one thread, native optimization OFF",
+  "producer": "Linux x86-64, g++ 14.3.0, Release, one thread, native optimization OFF, AVX-512 kernels (Xeon Gold 6418H)",
   "byte_order": "little",
   "size_t_bytes": 8,
   "sha256": {

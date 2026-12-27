@@ -104,8 +104,10 @@ TEST_P(IvfSsdFrozenFilesTest, LoadsAndSearchesWithRecordedResults) {
     EXPECT_EQ(index.num_points(), count);
     EXPECT_EQ(index.num_stored_points(), count);
 
+    // The lower limit covers a few steps of the quantized lookup table, up to 3.7e-4 each
+    // here, so that a table entry may round the other way.
     const auto tolerance = [](float reference) {
-        return 2e-4F * std::max(1.0F, std::abs(reference));
+        return 2e-4F * std::max(10.0F, std::abs(reference));
     };
     std::vector<Id> ids(nq * count);
     std::vector<float> distances(nq * count);
