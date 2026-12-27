@@ -67,6 +67,7 @@ set_source_files_properties(unit/rabitqlib/index/historical_persistence_test.cpp
     unit/rabitqlib/index/ivf_index_test.cpp
     unit/rabitqlib/index/hnsw_index_test.cpp
     unit/rabitqlib/index/hnsw_test.cpp
+    unit/rabitqlib/index/ivf_ssd/frozen_files_test.cpp
     unit/rabitqlib/index/symqg_index_test.cpp
     PROPERTIES COMPILE_DEFINITIONS
     "RABITQ_TEST_FIXTURE_ROOT=\"${CMAKE_CURRENT_SOURCE_DIR}/fixtures/persistence\"")

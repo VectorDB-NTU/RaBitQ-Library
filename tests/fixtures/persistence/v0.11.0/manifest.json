@@ -1,0 +1,25 @@
+{
+  "source_tag": "v0.11.0",
+  "source_commit": "56c551a2c4556da6e89cf1a74979e169a283a25e",
+  "writer": "tests/fixtures/persistence/v0.11.0/generate.cpp",
+  "producer": "Linux x86-64, g++ 14.3.0, Release, one thread, native optimization OFF",
+  "byte_order": "little",
+  "size_t_bytes": 8,
+  "sha256": {
+    "v0.11.0/ssd2_flat_ip.expected": "2b3c7fa56fecc59cb9c7fb15991bd976e60d568dacdd6549eeaa7ef62d0b3dab",
+    "v0.11.0/ssd2_flat_ip.index": "e9831547f15c3d9555aebb1f23e7a18a2c341034ae55b9927c41e5d375d494a7",
+    "v0.11.0/ssd2_flat_ip.index.ssd": "439368031a51f0b589dae6c7eb105cf40f1743edad8a38de5692a573dda76a97",
+    "v0.11.0/ssd32_hnsw_l2.expected": "3ed2f204c10ec9fbbd76f5ca1a7b0282ce6d2e385dda01d1c73a87ef0e488b9a",
+    "v0.11.0/ssd32_hnsw_l2.index": "fe8d10735d44cfe11a9c7044fbe77d4c644c88924c6bd51dd2017231a93e9151",
+    "v0.11.0/ssd32_hnsw_l2.index.ssd": "47df962415fef90ec68d263b92bb2987c362ade82640e5d7e66c0755c7d6a9ff",
+    "v0.11.0/ssd32_uint8_irq_ip.expected": "cc3d34a64e08d0474722555a53f7a2d77cccf87db09758c7d55b53f39e94f2bf",
+    "v0.11.0/ssd32_uint8_irq_ip.index": "143c7ae358433f4fd40fe58a87a1543965ad94437759419b57010236ab0df561",
+    "v0.11.0/ssd32_uint8_irq_ip.index.ssd": "1039702375319680c238a30f961239a8c302ad50fa62ff898c27fc8b5823abfc",
+    "v0.11.0/ssd5_hnsw_ip.expected": "a496d8767b338c01d02d0ba83ed0535ac8d1e1de14927d397d3d95f763db4d78",
+    "v0.11.0/ssd5_hnsw_ip.index": "589fb8bffbf8ec41e98c10cca704355fcde4fe90373560ddf772282546680e1b",
+    "v0.11.0/ssd5_hnsw_ip.index.ssd": "ff7caaea6a1f63aff79b11981e51da31218b32d8033662d1f330d3ce11904623",
+    "v0.11.0/ssd9_irq_l2.expected": "79a759c1d887e65b8999df8722b09d23817bd7ece2b11c6d6f47104486cbf105",
+    "v0.11.0/ssd9_irq_l2.index": "e4ec8f99b46b92863896943ec32b34681fc3efcb1282a952fe6de93d66778c1f",
+    "v0.11.0/ssd9_irq_l2.index.ssd": "200801eb57c997bea482711489ce364b40884d395862377022164ef088df60cc"
+  }
+}

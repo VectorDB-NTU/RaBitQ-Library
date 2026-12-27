@@ -1,4 +1,5 @@
 *.index -text
 *.hnsw -text
+*.ssd -text
 *.expected text eol=lf
 manifest.json text eol=lf
