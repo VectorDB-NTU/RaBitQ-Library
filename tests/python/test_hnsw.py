@@ -748,3 +748,28 @@ def test_huge_ef_is_clamped_to_the_stored_point_count():
     ids, distances = index.search(data[:3], k=5, ef_search=2**40)
     np.testing.assert_array_equal(ids, exhaustive_ids)
     np.testing.assert_array_equal(distances, exhaustive_distances)
+
+
+def test_repeated_vectors_keep_the_graph_searchable():
+    # Copies of one vector never prune each other. When every copy linked to the same
+    # earliest copies, a search that entered the group could not leave it, whatever its
+    # ef_search. One seeded add on one thread is reproducible.
+    copies, k = 100, 10
+    rng = np.random.default_rng(3)
+    data = rng.standard_normal((1000, DIM), dtype=np.float32)
+    data[:copies] = data[0]
+    queries = rng.standard_normal((100, DIM), dtype=np.float32)
+    index = HnswIndex(DIM, num_clusters=4, seed=3)
+    index.add(data, num_threads=1)
+
+    ids, _ = index.search(queries, k=k, ef_search=200)
+    assert np.all(ids >= 0)
+    exact = ((queries[:, np.newaxis, :] - data[np.newaxis, :, :]) ** 2).sum(axis=2)
+    kth = np.partition(exact, k - 1, axis=1)[:, k - 1 : k]
+    # The copies are interchangeable: a result counts when it is within the k-th distance.
+    recall = np.mean(np.take_along_axis(exact, ids, axis=1) <= kth)
+    assert recall >= 0.9, f"Recall {recall:.3f} too low"
+
+    # A search for the repeated vector itself returns all of its copies.
+    found, _ = index.search(data[:1], k=copies, ef_search=200)
+    assert sorted(found[0].tolist()) == list(range(copies))
