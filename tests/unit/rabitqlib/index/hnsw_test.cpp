@@ -216,6 +216,24 @@ TEST(HnswPruningTest, ScoresNewAndExistingNeighborsWithTheSameQuery) {
     EXPECT_EQ(HnswTestAccess::connect(index, kIncoming), std::vector<PID>{kIncoming});
 }
 
+TEST(HnswPruningTest, EqualDistancesKeepTheLargestIds) {
+    constexpr size_t kDim = 64;
+    constexpr size_t kCount = 6;
+    constexpr PID kIncoming = kCount - 1;
+    std::vector<float> data(kCount * kDim, 1.0F);
+    std::vector<float> centroid(kDim, 0.0F);
+    std::vector<PID> clusters(kCount, 0);
+    HierarchicalNSW index(kCount, kDim, 1, 2, 10);
+    index.construct(1, centroid.data(), kCount, data.data(), clusters.data(), 1, false);
+    ASSERT_EQ(
+        HnswTestAccess::distance(index, 1, 0), HnswTestAccess::distance(index, kIncoming, 0)
+    );
+
+    // Node 0 has room for four of its five equally close neighbors, 1 through 5. As in
+    // hnswlib it drops the oldest one, so a new copy of a vector stays linked.
+    EXPECT_EQ(HnswTestAccess::connect(index, kIncoming), (std::vector<PID>{5, 4, 3, 2}));
+}
+
 TEST(HnswConfigurationTest, RejectsUnsupportedMetric) {
     EXPECT_THROW(
         (HierarchicalNSW(8, 64, 1, 2, 10, 100, static_cast<MetricType>(255))),
@@ -792,6 +810,95 @@ TEST(HnswAddTest, ParallelAddKeepsLabelsAndTheGraph) {
     const auto results = index.search(fixture.data.data(), kTotal, 1, kTotal, 1);
     for (size_t i = 0; i < kTotal; ++i) {
         EXPECT_EQ(results[i][0].second, i);
+    }
+}
+
+// Copies of one vector fill each other's link lists. If every copy links to the same
+// earliest ones, a search that enters the group cannot leave it, whatever its ef_search.
+TEST(HnswAddTest, RepeatedVectorsKeepTheGraphSearchable) {
+    constexpr size_t kDim = AddFixture::kDim;
+    constexpr size_t kCount = 1000, kCopies = 100, kQueries = 100, kTopK = 10;
+    AddFixture fixture(kCount + kQueries, 7);
+    auto& data = fixture.data;
+    for (size_t i = 1; i < kCopies; ++i) {
+        std::copy_n(data.data(), kDim, data.data() + (i * kDim));
+    }
+    const auto unit = rabitq_test::normalized_rows(data, kDim);
+
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        const float* rows = metric == METRIC_COSINE ? unit.data() : data.data();
+        const auto exact_distance = [&](size_t query, size_t id) {
+            const float* x = rows + ((kCount + query) * kDim);
+            const float* y = rows + (id * kDim);
+            return metric == METRIC_L2 ? euclidean_sqr(x, y, kDim)
+                                       : -dot_product(x, y, kDim);
+        };
+        // One batch links by the exact vectors, later batches by the stored codes.
+        for (const size_t batch : {kCount, kCount / 4}) {
+            SCOPED_TRACE(
+                ::testing::Message()
+                << "metric " << static_cast<int>(metric) << " batch " << batch
+            );
+            HnswOptions options;
+            options.metric = metric;
+            options.num_clusters = 4;
+            options.seed = 7;
+            HnswIndex index(kDim, options);
+            AddOptions add_options;
+            add_options.num_threads = 1;
+            for (size_t first = 0; first < kCount; first += batch) {
+                index.add(data.data() + (first * kDim), batch, add_options);
+            }
+
+            GraphSearchOptions search_options;
+            search_options.ef_search = 200;
+            std::vector<Id> ids(kQueries * kTopK);
+            std::vector<float> distances(ids.size());
+            index.search(
+                data.data() + (kCount * kDim),
+                kQueries,
+                kTopK,
+                ids.data(),
+                distances.data(),
+                search_options
+            );
+            size_t hits = 0;
+            for (size_t query = 0; query < kQueries; ++query) {
+                std::vector<float> exact(kCount);
+                for (size_t id = 0; id < kCount; ++id) {
+                    exact[id] = exact_distance(query, id);
+                }
+                auto sorted = exact;
+                std::sort(sorted.begin(), sorted.end());
+                for (size_t i = 0; i < kTopK; ++i) {
+                    const Id id = ids[(query * kTopK) + i];
+                    const bool hit = id >= 0 && static_cast<size_t>(id) < kCount &&
+                                     exact[static_cast<size_t>(id)] <= sorted[kTopK - 1];
+                    hits += hit ? 1U : 0U;
+                }
+            }
+            // Never below 0.96 in local runs with 1,000 other seeds.
+            EXPECT_GE(static_cast<double>(hits) / static_cast<double>(ids.size()), 0.9);
+
+            // A search for the repeated vector itself returns all of its copies.
+            std::vector<Id> copies(kCopies);
+            std::vector<float> copy_distances(kCopies);
+            index.search(
+                data.data(),
+                1,
+                kCopies,
+                copies.data(),
+                copy_distances.data(),
+                search_options
+            );
+            size_t found_copies = 0;
+            for (const Id id : copies) {
+                if (id != kNoId && id < static_cast<Id>(kCopies)) {
+                    ++found_copies;
+                }
+            }
+            EXPECT_EQ(found_copies, kCopies);
+        }
     }
 }
 

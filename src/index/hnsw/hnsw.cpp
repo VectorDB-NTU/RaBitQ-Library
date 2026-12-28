@@ -541,7 +541,15 @@ void prune_neighbors(
         return;
     }
 
-    minheap<std::pair<float, PID>> closest_first;
+    // Closest first and, at equal distance, larger ID first, as in hnswlib. Smaller IDs
+    // first would link every copy of a repeated vector to the same few earliest copies.
+    using Candidate = std::pair<float, PID>;
+    struct Farther {
+        bool operator()(const Candidate& a, const Candidate& b) const noexcept {
+            return a.first > b.first || (a.first == b.first && a.second < b.second);
+        }
+    };
+    std::priority_queue<Candidate, std::vector<Candidate>, Farther> closest_first;
     std::vector<std::pair<float, PID>> selected;
     while (!top_candidates.empty()) {
         closest_first.emplace(top_candidates.top());
