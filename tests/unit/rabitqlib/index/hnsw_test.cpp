@@ -56,22 +56,49 @@ struct HnswTestAccess {
         );
     }
 
+    // Store the codes of a vector that is already in the rotated domain.
+    static void store_codes(HierarchicalNSW& index, PID id, const float* rotated) {
+        const auto* centroid =
+            reinterpret_cast<const float*>(index.centroids_memory_.get());
+        quant::quantize_split_single(
+            rotated,
+            centroid,
+            index.padded_dim_,
+            index.ex_bits_,
+            index.bin_data(id),
+            index.ex_data(id),
+            index.metric_.kernel()
+        );
+    }
+
     static float distance(const HierarchicalNSW& index, PID target, PID query) {
         detail::QuantQuery cached;
         return index.quantized_distance(target, query, cached);
     }
 
-    static std::vector<PID> connect(HierarchicalNSW& index, PID incoming) {
+    // Fill the base-layer list of node 0 with nodes 1, 2, ... and link incoming to node 0,
+    // scoring with the stored codes or, given the rows of the points, with those. Returns
+    // the pruned list of node 0.
+    static std::vector<PID> connect(
+        HierarchicalNSW& index, PID incoming, const float* exact_rows = nullptr
+    ) {
         PID* neighbors = index.level0_links(0);
         index.set_link_count(neighbors, index.base_layer_max_degree_);
         for (size_t i = 0; i < index.base_layer_max_degree_; ++i) {
             neighbors[i + 1] = static_cast<PID>(i + 1);
         }
         std::fill_n(index.level0_links(incoming), index.base_layer_max_degree_ + 1, PID{0});
-        detail::QuantQuery cached;
         maxheap<std::pair<float, PID>> candidates;
-        candidates.emplace(index.quantized_distance(0, incoming, cached), 0);
-        index.mutually_connect_quant(incoming, candidates, 0, cached);
+        if (exact_rows != nullptr) {
+            index.construction_data_ = exact_rows;
+            candidates.emplace(index.raw_distance(0, incoming), 0);
+            index.mutually_connect_new_element(incoming, candidates, 0);
+            index.construction_data_ = nullptr;
+        } else {
+            detail::QuantQuery cached;
+            candidates.emplace(index.quantized_distance(0, incoming, cached), 0);
+            index.mutually_connect_quant(incoming, candidates, 0, cached);
+        }
         return {neighbors + 1, neighbors + 1 + index.link_count(neighbors)};
     }
 
@@ -216,22 +243,247 @@ TEST(HnswPruningTest, ScoresNewAndExistingNeighborsWithTheSameQuery) {
     EXPECT_EQ(HnswTestAccess::connect(index, kIncoming), std::vector<PID>{kIncoming});
 }
 
-TEST(HnswPruningTest, EqualDistancesKeepTheLargestIds) {
-    constexpr size_t kDim = 64;
-    constexpr size_t kCount = 6;
-    constexpr PID kIncoming = kCount - 1;
-    std::vector<float> data(kCount * kDim, 1.0F);
-    std::vector<float> centroid(kDim, 0.0F);
-    std::vector<PID> clusters(kCount, 0);
-    HierarchicalNSW index(kCount, kDim, 1, 2, 10);
-    index.construct(1, centroid.data(), kCount, data.data(), clusters.data(), 1, false);
-    ASSERT_EQ(
-        HnswTestAccess::distance(index, 1, 0), HnswTestAccess::distance(index, kIncoming, 0)
-    );
+// Six points with M = 2: the base-layer list of node 0 has room for four of its five
+// neighbors 1 through 5. The rows are scored as they are, so cosine needs unit rows.
+struct PruningFixture {
+    static constexpr size_t kDim = 64;
+    static constexpr PID kCount = 6;
+    std::vector<float> rows = std::vector<float>(kCount * kDim, 0.0F);
+    std::vector<float> centroids = std::vector<float>(kDim, 0.0F);
+    std::vector<PID> clusters = std::vector<PID>(kCount, 0);
+    std::vector<PID> removed;
+    size_t nbits = 7;
 
-    // Node 0 has room for four of its five equally close neighbors, 1 through 5. As in
-    // hnswlib it drops the oldest one, so a new copy of a vector stays linked.
-    EXPECT_EQ(HnswTestAccess::connect(index, kIncoming), (std::vector<PID>{5, 4, 3, 2}));
+    // Make every point a copy of one vector: of unit length for cosine and of length 2
+    // otherwise, so that the inner product distance 1 - 4 between copies is not 0.
+    void fill_with_copies(MetricType metric) {
+        std::fill(rows.begin(), rows.end(), metric == METRIC_COSINE ? 0.125F : 0.25F);
+    }
+
+    float& at(PID id, size_t coordinate) { return rows[(id * kDim) + coordinate]; }
+
+    [[nodiscard]] std::vector<PID> neighbors_of_0(MetricType metric, bool exact) const {
+        std::vector<PID> cluster_ids = clusters;
+        HierarchicalNSW index(kCount, kDim, nbits, 2, 10, 100, metric);
+        index.construct(
+            centroids.size() / kDim,
+            centroids.data(),
+            kCount,
+            rows.data(),
+            cluster_ids.data(),
+            1,
+            false
+        );
+        if (!removed.empty()) {
+            index.remove(removed.data(), removed.size());
+        }
+        return HnswTestAccess::connect(index, kCount - 1, exact ? rows.data() : nullptr);
+    }
+};
+
+TEST(HnswPruningTest, EqualDistancesKeepTheLargestIds) {
+    // As in hnswlib the newest neighbors come first, so a new copy of a vector stays
+    // linked. Node 5 is kept, then half of the list (two) of the neighbors that coincide
+    // with it.
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        PruningFixture fixture;
+        fixture.fill_with_copies(metric);
+        for (const bool exact : {true, false}) {
+            SCOPED_TRACE(
+                ::testing::Message()
+                << "metric " << static_cast<int>(metric) << " exact " << exact
+            );
+            EXPECT_EQ(fixture.neighbors_of_0(metric, exact), (std::vector<PID>{5, 4, 3}));
+        }
+    }
+}
+
+TEST(HnswPruningTest, StoredCopiesCoincideWithAndWithoutExData) {
+    // One bit leaves no ex data to compare. Marking a copy removed changes neither its
+    // codes nor its centroid.
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        for (const size_t nbits : {1U, 2U, 9U}) {
+            for (const bool remove : {false, true}) {
+                SCOPED_TRACE(
+                    ::testing::Message() << "metric " << static_cast<int>(metric)
+                                         << " nbits " << nbits << " remove " << remove
+                );
+                PruningFixture fixture;
+                fixture.nbits = nbits;
+                fixture.fill_with_copies(metric);
+                if (remove) {
+                    fixture.removed = {4};
+                }
+                EXPECT_EQ(
+                    fixture.neighbors_of_0(metric, false), (std::vector<PID>{5, 4, 3})
+                );
+            }
+        }
+    }
+}
+
+TEST(HnswPruningTest, SignedZerosCoincide) {
+    // Rows that differ only in the sign of their zeros are equal, not bytewise equal.
+    PruningFixture fixture;
+    for (PID id = 0; id < PruningFixture::kCount; ++id) {
+        for (size_t i = 0; i < PruningFixture::kDim; ++i) {
+            fixture.at(id, i) = id % 2 == 0 ? 0.0F : -0.0F;
+        }
+        fixture.at(id, 0) = 1.0F;
+    }
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        SCOPED_TRACE(::testing::Message() << "metric " << static_cast<int>(metric));
+        EXPECT_EQ(fixture.neighbors_of_0(metric, true), (std::vector<PID>{5, 4, 3}));
+    }
+}
+
+TEST(HnswPruningTest, CopiesOfAnotherVectorPruneEachOther) {
+    // Nodes 1 through 5 are copies of one vector and node 0 is orthogonal to it, so the
+    // copies are closer to each other than to node 0 and the newest prunes the others.
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        PruningFixture fixture;
+        fixture.fill_with_copies(metric);
+        for (size_t i = 0; i < PruningFixture::kDim / 2; ++i) {
+            fixture.at(0, i) *= -1.0F;
+        }
+        for (const size_t nbits : {1U, 7U}) {
+            fixture.nbits = nbits;
+            for (const bool exact : {true, false}) {
+                SCOPED_TRACE(
+                    ::testing::Message() << "metric " << static_cast<int>(metric)
+                                         << " nbits " << nbits << " exact " << exact
+                );
+                EXPECT_EQ(fixture.neighbors_of_0(metric, exact), std::vector<PID>{5});
+            }
+        }
+    }
+}
+
+TEST(HnswPruningTest, PrunedCopiesDoNotCountTowardTheCap) {
+    // Under inner product, nodes 3 through 5 are closer to each other than to node 0, but
+    // nodes 1 and 2, which are farther from it, are not. Pruning 3 and 4 must leave the
+    // cap (two) for node 1.
+    PruningFixture fixture;
+    for (size_t i = 0; i < PruningFixture::kDim; ++i) {
+        const bool first_half = i < PruningFixture::kDim / 2;
+        fixture.at(0, i) = 0.25F;
+        for (const PID id : {3U, 4U, 5U}) {
+            fixture.at(id, i) = first_half ? 0.5F : 0.0F;
+        }
+        for (const PID id : {1U, 2U}) {
+            fixture.at(id, i) = first_half ? 0.0F : 0.125F;
+        }
+    }
+    for (const bool exact : {true, false}) {
+        SCOPED_TRACE(::testing::Message() << "exact " << exact);
+        EXPECT_EQ(fixture.neighbors_of_0(METRIC_IP, exact), (std::vector<PID>{2, 1, 5}));
+    }
+}
+
+TEST(HnswPruningTest, EqualCodesInDifferentClustersDoNotCoincide) {
+    // Each point is its own centroid, so all residuals are zero and all codes are equal.
+    // Node 0 is the origin, halfway between odd and even nodes, which are opposite.
+    PruningFixture fixture;
+    fixture.centroids.assign(3 * PruningFixture::kDim, 0.0F);
+    for (size_t i = 0; i < PruningFixture::kDim; ++i) {
+        fixture.centroids[PruningFixture::kDim + i] = 0.25F;
+        fixture.centroids[(2 * PruningFixture::kDim) + i] = -0.25F;
+        for (PID id = 1; id < PruningFixture::kCount; ++id) {
+            fixture.at(id, i) = id % 2 == 1 ? 0.25F : -0.25F;
+        }
+    }
+    fixture.clusters = {0, 1, 2, 1, 2, 1};
+    for (const MetricType metric : {METRIC_L2, METRIC_IP}) {
+        for (const size_t nbits : {1U, 7U}) {
+            SCOPED_TRACE(
+                ::testing::Message()
+                << "metric " << static_cast<int>(metric) << " nbits " << nbits
+            );
+            fixture.nbits = nbits;
+            EXPECT_EQ(fixture.neighbors_of_0(metric, false), (std::vector<PID>{5, 4}));
+        }
+    }
+}
+
+TEST(HnswPruningTest, DifferentCodesInOneClusterDoNotCoincide) {
+    // Without ex data, opposite vectors differ only in their one-bit codes.
+    PruningFixture opposite;
+    opposite.nbits = 1;
+    for (PID id = 1; id < PruningFixture::kCount; ++id) {
+        std::fill_n(
+            opposite.rows.begin() + (id * PruningFixture::kDim),
+            PruningFixture::kDim,
+            id % 2 == 1 ? 0.25F : -0.25F
+        );
+    }
+    for (const MetricType metric : {METRIC_L2, METRIC_IP}) {
+        SCOPED_TRACE(::testing::Message() << "metric " << static_cast<int>(metric));
+        EXPECT_EQ(opposite.neighbors_of_0(metric, false), (std::vector<PID>{5, 4}));
+    }
+
+    // Vectors with the same signs, norm and sum differ only in their ex codes. Store the
+    // codes in the rotated domain, where the signs can be chosen. Odd and even nodes tie
+    // under inner product with node 0 and are farther from each other than from it. With
+    // four bits node 0 decodes to exactly 4, which makes the ties exact.
+    constexpr size_t kDim = PruningFixture::kDim;
+    constexpr PID kCount = PruningFixture::kCount;
+    std::vector<float> rows(kCount * kDim, 4.0F);
+    for (PID id = 1; id < kCount; ++id) {
+        for (size_t i = 0; i < kDim; ++i) {
+            rows[(id * kDim) + i] = (i + id) % 2 == 0 ? 3.0F : 1.0F;
+        }
+    }
+    const std::vector<float> centroid(kDim, 0.0F);
+    std::vector<PID> clusters(kCount, 0);
+    HierarchicalNSW index(kCount, kDim, 4, 2, 10, 100, METRIC_IP);
+    index.construct(1, centroid.data(), kCount, rows.data(), clusters.data(), 1, false);
+    for (PID id = 0; id < kCount; ++id) {
+        HnswTestAccess::store_codes(index, id, rows.data() + (id * kDim));
+    }
+    EXPECT_EQ(HnswTestAccess::connect(index, kCount - 1), (std::vector<PID>{5, 4, 3, 2}));
+}
+
+TEST(HnswPruningTest, CopiesLeaveRoomForAnotherNeighbor) {
+    // Node 4 is the only neighbor of node 0 that is not a copy of it, and the farthest.
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        SCOPED_TRACE(::testing::Message() << "metric " << static_cast<int>(metric));
+        PruningFixture fixture;
+        fixture.fill_with_copies(metric);
+        for (size_t i = 0; i < PruningFixture::kDim / 2; ++i) {
+            fixture.at(4, i) *= -1.0F;
+        }
+        // The farthest neighbor comes first in the list.
+        EXPECT_EQ(fixture.neighbors_of_0(metric, true), (std::vector<PID>{4, 5, 3, 2}));
+    }
+}
+
+TEST(HnswPruningTest, TiedNeighborsThatAreNotCopiesFillTheList) {
+    // Orthogonal unit vectors: the distances between different points are all equal. The
+    // ones are spread over the rows, so comparing only a part of two rows is not enough.
+    PruningFixture orthogonal;
+    for (PID id = 0; id < PruningFixture::kCount; ++id) {
+        orthogonal.at(id, id * size_t{12}) = 1.0F;
+    }
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        SCOPED_TRACE(::testing::Message() << "metric " << static_cast<int>(metric));
+        EXPECT_EQ(orthogonal.neighbors_of_0(metric, true), (std::vector<PID>{5, 4, 3, 2}));
+    }
+
+    // Under inner product a longer vector can be as close to a point as the point itself.
+    // The ones of each row 1 through 5 are a prefix of those of the next longer row, and
+    // node 0 ties with all of them. Longer rows come first or last among the ties.
+    for (const bool longer_first : {true, false}) {
+        SCOPED_TRACE(::testing::Message() << "longer first " << longer_first);
+        PruningFixture nested;
+        nested.at(0, 0) = 8.0F;
+        for (PID id = 1; id < PruningFixture::kCount; ++id) {
+            const PID length = longer_first ? id : PruningFixture::kCount - id;
+            for (PID i = 0; i < length; ++i) {
+                nested.at(id, i) = 1.0F;
+            }
+        }
+        EXPECT_EQ(nested.neighbors_of_0(METRIC_IP, true), (std::vector<PID>{5, 4, 3, 2}));
+    }
 }
 
 TEST(HnswConfigurationTest, RejectsUnsupportedMetric) {
@@ -813,91 +1065,130 @@ TEST(HnswAddTest, ParallelAddKeepsLabelsAndTheGraph) {
     }
 }
 
+// Random rows in which every copy_stride-th one repeats row 0, and how to index them.
+struct RepeatedVectorCase {
+    size_t num_points;
+    size_t copy_stride;
+    size_t batch_size;
+    size_t num_threads;
+    unsigned seed;
+};
+
+struct RepeatedVectorResult {
+    double recall;        // recall@10 of random queries
+    double copies_found;  // fraction of the copies that a search for row 0 returns
+};
+
+RepeatedVectorResult search_among_copies(MetricType metric, const RepeatedVectorCase& c) {
+    constexpr size_t kDim = AddFixture::kDim;
+    constexpr size_t kQueries = 100, kTopK = 10;
+    AddFixture fixture(c.num_points + kQueries, c.seed);
+    auto& data = fixture.data;
+    size_t num_copies = 1;
+    for (size_t i = c.copy_stride; i < c.num_points; i += c.copy_stride) {
+        std::copy_n(data.data(), kDim, data.data() + (i * kDim));
+        ++num_copies;
+    }
+    const auto unit = rabitq_test::normalized_rows(data, kDim);
+    const float* rows = metric == METRIC_COSINE ? unit.data() : data.data();
+    const auto exact_distance = [&](size_t query, size_t id) {
+        const float* x = rows + ((c.num_points + query) * AddFixture::kDim);
+        const float* y = rows + (id * AddFixture::kDim);
+        return metric == METRIC_L2 ? euclidean_sqr(x, y, AddFixture::kDim)
+                                   : -dot_product(x, y, AddFixture::kDim);
+    };
+
+    HnswOptions options;
+    options.metric = metric;
+    options.num_clusters = 4;
+    options.seed = c.seed;
+    HnswIndex index(kDim, options);
+    AddOptions add_options;
+    add_options.num_threads = c.num_threads;
+    for (size_t first = 0; first < c.num_points; first += c.batch_size) {
+        const size_t count = std::min(c.batch_size, c.num_points - first);
+        index.add(data.data() + (first * kDim), count, add_options);
+    }
+
+    GraphSearchOptions search_options;
+    search_options.ef_search = 200;
+    std::vector<Id> ids(kQueries * kTopK);
+    std::vector<float> distances(ids.size());
+    index.search(
+        data.data() + (c.num_points * kDim),
+        kQueries,
+        kTopK,
+        ids.data(),
+        distances.data(),
+        search_options
+    );
+    size_t hits = 0;
+    std::vector<float> exact(c.num_points);
+    for (size_t query = 0; query < kQueries; ++query) {
+        for (size_t id = 0; id < c.num_points; ++id) {
+            exact[id] = exact_distance(query, id);
+        }
+        auto sorted = exact;
+        std::sort(sorted.begin(), sorted.end());
+        for (size_t i = 0; i < kTopK; ++i) {
+            // The copies are interchangeable, so compare distances rather than IDs.
+            const Id id = ids[(query * kTopK) + i];
+            const bool hit = id >= 0 && static_cast<size_t>(id) < c.num_points &&
+                             exact[static_cast<size_t>(id)] <= sorted[kTopK - 1];
+            hits += hit ? 1U : 0U;
+        }
+    }
+
+    std::vector<Id> copies(num_copies);
+    std::vector<float> copy_distances(num_copies);
+    index.search(
+        data.data(), 1, num_copies, copies.data(), copy_distances.data(), search_options
+    );
+    size_t found = 0;
+    for (const Id id : copies) {
+        if (id != kNoId && static_cast<size_t>(id) % c.copy_stride == 0) {
+            ++found;
+        }
+    }
+    return {
+        static_cast<double>(hits) / static_cast<double>(ids.size()),
+        static_cast<double>(found) / static_cast<double>(num_copies)};
+}
+
 // Copies of one vector fill each other's link lists. If every copy links to the same
 // earliest ones, a search that enters the group cannot leave it, whatever its ef_search.
 TEST(HnswAddTest, RepeatedVectorsKeepTheGraphSearchable) {
-    constexpr size_t kDim = AddFixture::kDim;
-    constexpr size_t kCount = 1000, kCopies = 100, kQueries = 100, kTopK = 10;
-    AddFixture fixture(kCount + kQueries, 7);
-    auto& data = fixture.data;
-    for (size_t i = 1; i < kCopies; ++i) {
-        std::copy_n(data.data(), kDim, data.data() + (i * kDim));
-    }
-    const auto unit = rabitq_test::normalized_rows(data, kDim);
-
+    // One batch links by the exact vectors, later batches by the stored codes; every
+    // batch holds copies.
     for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
-        const float* rows = metric == METRIC_COSINE ? unit.data() : data.data();
-        const auto exact_distance = [&](size_t query, size_t id) {
-            const float* x = rows + ((kCount + query) * kDim);
-            const float* y = rows + (id * kDim);
-            return metric == METRIC_L2 ? euclidean_sqr(x, y, kDim)
-                                       : -dot_product(x, y, kDim);
-        };
-        // One batch links by the exact vectors, later batches by the stored codes.
-        for (const size_t batch : {kCount, kCount / 4}) {
+        for (const size_t batch_size : {size_t{1000}, size_t{250}}) {
             SCOPED_TRACE(
                 ::testing::Message()
-                << "metric " << static_cast<int>(metric) << " batch " << batch
+                << "metric " << static_cast<int>(metric) << " batch " << batch_size
             );
-            HnswOptions options;
-            options.metric = metric;
-            options.num_clusters = 4;
-            options.seed = 7;
-            HnswIndex index(kDim, options);
-            AddOptions add_options;
-            add_options.num_threads = 1;
-            for (size_t first = 0; first < kCount; first += batch) {
-                index.add(data.data() + (first * kDim), batch, add_options);
-            }
+            const auto result = search_among_copies(metric, {1000, 10, batch_size, 1, 7});
+            EXPECT_GE(result.recall, 0.9);
+            EXPECT_EQ(result.copies_found, 1.0);
+        }
+    }
+}
 
-            GraphSearchOptions search_options;
-            search_options.ef_search = 200;
-            std::vector<Id> ids(kQueries * kTopK);
-            std::vector<float> distances(ids.size());
-            index.search(
-                data.data() + (kCount * kDim),
-                kQueries,
-                kTopK,
-                ids.data(),
-                distances.data(),
-                search_options
-            );
-            size_t hits = 0;
-            for (size_t query = 0; query < kQueries; ++query) {
-                std::vector<float> exact(kCount);
-                for (size_t id = 0; id < kCount; ++id) {
-                    exact[id] = exact_distance(query, id);
-                }
-                auto sorted = exact;
-                std::sort(sorted.begin(), sorted.end());
-                for (size_t i = 0; i < kTopK; ++i) {
-                    const Id id = ids[(query * kTopK) + i];
-                    const bool hit = id >= 0 && static_cast<size_t>(id) < kCount &&
-                                     exact[static_cast<size_t>(id)] <= sorted[kTopK - 1];
-                    hits += hit ? 1U : 0U;
-                }
+// With more copies than ef_construction (200), every candidate of a new copy can be a
+// copy, and the group loses its links to other points if copies fill the lists.
+TEST(HnswAddTest, LargeGroupsOfCopiesKeepTheGraphSearchable) {
+    for (const MetricType metric : {METRIC_L2, METRIC_IP, METRIC_COSINE}) {
+        for (const size_t batch_size : {size_t{2000}, size_t{500}}) {
+            for (const size_t num_threads : {size_t{1}, size_t{4}}) {
+                SCOPED_TRACE(
+                    ::testing::Message()
+                    << "metric " << static_cast<int>(metric) << " batch " << batch_size
+                    << " threads " << num_threads
+                );
+                const auto result =
+                    search_among_copies(metric, {2000, 5, batch_size, num_threads, 1});
+                // Never below 0.93 in 450 local builds with 100 seeds.
+                EXPECT_GE(result.recall, 0.9);
             }
-            // Never below 0.96 in local runs with 1,000 other seeds.
-            EXPECT_GE(static_cast<double>(hits) / static_cast<double>(ids.size()), 0.9);
-
-            // A search for the repeated vector itself returns all of its copies.
-            std::vector<Id> copies(kCopies);
-            std::vector<float> copy_distances(kCopies);
-            index.search(
-                data.data(),
-                1,
-                kCopies,
-                copies.data(),
-                copy_distances.data(),
-                search_options
-            );
-            size_t found_copies = 0;
-            for (const Id id : copies) {
-                if (id != kNoId && id < static_cast<Id>(kCopies)) {
-                    ++found_copies;
-                }
-            }
-            EXPECT_EQ(found_copies, kCopies);
         }
     }
 }

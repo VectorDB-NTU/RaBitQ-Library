@@ -533,9 +533,12 @@ void HierarchicalNSW::add_point(
 }
 
 namespace {
-template <class Distance>
+template <class Distance, class SamePoint>
 void prune_neighbors(
-    maxheap<std::pair<float, PID>>& top_candidates, size_t M, Distance distance
+    maxheap<std::pair<float, PID>>& top_candidates,
+    size_t M,
+    Distance distance,
+    SamePoint same_point
 ) {
     if (top_candidates.size() < M) {
         return;
@@ -551,6 +554,17 @@ void prune_neighbors(
     };
     std::priority_queue<Candidate, std::vector<Candidate>, Farther> closest_first;
     std::vector<std::pair<float, PID>> selected;
+    selected.reserve(M);
+    // Per selected neighbor: whether its distance to itself is known, and that distance.
+    std::vector<std::pair<bool, float>> selected_self;
+    selected_self.reserve(M);
+    // Copies of a vector never prune each other, so a large group of them would fill the
+    // list and leave no link out of the group. max_coinciding limits the additional
+    // neighbors that coincide with an already selected one. The first one selected from a
+    // group does not count, so a group can take 1 + M / 2 slots, which still fills a list
+    // of size M = 2.
+    const size_t max_coinciding = M / 2;
+    size_t num_coinciding = 0;
     while (!top_candidates.empty()) {
         closest_first.emplace(top_candidates.top());
         top_candidates.pop();
@@ -563,8 +577,39 @@ void prune_neighbors(
         std::pair<float, PID> current_pair = closest_first.top();
         float query_distance = current_pair.first;
         closest_first.pop();
-        bool keep = true;
 
+        // Compare the stored values, not the distances: a point is not at distance 0 from
+        // itself for inner product, and distances between stored codes are estimates that
+        // depend on which side is the query. Copies tie in query_distance, which rules out
+        // most pairs.
+        bool handled_copy = false;
+        for (size_t i = 0; i < selected.size(); ++i) {
+            if (selected[i].first == query_distance &&
+                same_point(selected[i].second, current_pair.second)) {
+                if (num_coinciding < max_coinciding) {
+                    // All copies share the distance to the selected one, so compute it once
+                    // per group. If it is below query_distance, the group is not at the
+                    // query: prune the copy as usual, without counting it.
+                    if (!selected_self[i].first) {
+                        selected_self[i] = {
+                            true, distance(selected[i].second, selected[i].second)};
+                    }
+                    if (!(selected_self[i].second < query_distance)) {
+                        ++num_coinciding;
+                        const auto self = selected_self[i];
+                        selected.push_back(current_pair);
+                        selected_self.push_back(self);
+                    }
+                }
+                handled_copy = true;
+                break;
+            }
+        }
+        if (handled_copy) {
+            continue;
+        }
+
+        bool keep = true;
         for (std::pair<float, PID> selected_pair : selected) {
             float current_distance = distance(selected_pair.second, current_pair.second);
             if (current_distance < query_distance) {
@@ -574,6 +619,7 @@ void prune_neighbors(
         }
         if (keep) {
             selected.push_back(current_pair);
+            selected_self.emplace_back(false, 0.0F);
         }
     }
 
@@ -583,16 +629,17 @@ void prune_neighbors(
 }
 }  // namespace
 
-template <class Distance, class ReverseEdgeDistance>
+template <class Distance, class ReverseEdgeDistance, class SamePoint>
 PID HierarchicalNSW::mutually_connect(
     PID new_node_id,
     maxheap<std::pair<float, PID>>& top_candidates,
     int level,
     Distance distance,
-    ReverseEdgeDistance reverse_edge_distance
+    ReverseEdgeDistance reverse_edge_distance,
+    SamePoint same_point
 ) {
     size_t max_degree = level > 0 ? upper_layer_max_degree_ : base_layer_max_degree_;
-    prune_neighbors(top_candidates, M_, distance);
+    prune_neighbors(top_candidates, M_, distance, same_point);
     if (top_candidates.size() > M_) {
         throw std::runtime_error("HNSW pruning must not return more than M candidates");
     }
@@ -669,7 +716,7 @@ PID HierarchicalNSW::mutually_connect(
                     );
                 }
 
-                prune_neighbors(candidates, max_degree, distance);
+                prune_neighbors(candidates, max_degree, distance, same_point);
 
                 int new_degree = 0;
                 while (!candidates.empty()) {
@@ -694,7 +741,12 @@ PID HierarchicalNSW::mutually_connect_new_element(
         level,
         [this](PID target, PID query) { return raw_distance(target, query); },
         // Preserve the original operand order for a newly proposed reverse edge.
-        [this, new_node_id](PID neighbor) { return raw_distance(neighbor, new_node_id); }
+        [this, new_node_id](PID neighbor) { return raw_distance(neighbor, new_node_id); },
+        [this](PID a, PID b) {
+            const float* row_a = construction_data_ + (a * dim_);
+            const float* row_b = construction_data_ + (b * dim_);
+            return std::equal(row_a, row_a + dim_, row_b);
+        }
     );
 }
 
@@ -1024,6 +1076,13 @@ PID HierarchicalNSW::mutually_connect_quant(
         // Quantized scoring is directional: reconstruct the existing neighbor.
         [this, new_node_id, &query](PID neighbor) {
             return quantized_distance(new_node_id, neighbor, query);
+        },
+        // Codes are relative to a centroid, and with one bit there is no ex data.
+        [this](PID a, PID b) {
+            return stored_cluster_id(a) == stored_cluster_id(b) &&
+                   std::memcmp(bin_data(a), bin_data(b), bin_data_bytes_) == 0 &&
+                   (ex_data_bytes_ == 0 ||
+                    std::memcmp(ex_data(a), ex_data(b), ex_data_bytes_) == 0);
         }
     );
 }
