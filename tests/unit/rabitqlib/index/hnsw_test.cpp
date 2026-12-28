@@ -891,14 +891,13 @@ TEST(HnswAddTest, RepeatedVectorsKeepTheGraphSearchable) {
                 copy_distances.data(),
                 search_options
             );
-            EXPECT_EQ(
-                static_cast<size_t>(std::count_if(
-                    copies.begin(),
-                    copies.end(),
-                    [](Id id) { return id != kNoId && id < static_cast<Id>(kCopies); }
-                )),
-                kCopies
-            );
+            size_t found_copies = 0;
+            for (const Id id : copies) {
+                if (id != kNoId && id < static_cast<Id>(kCopies)) {
+                    ++found_copies;
+                }
+            }
+            EXPECT_EQ(found_copies, kCopies);
         }
     }
 }
