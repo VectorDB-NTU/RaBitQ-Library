@@ -42,7 +42,7 @@ component. No installed header is removed or renamed. To upgrade a C++ program f
    with fewer than 6,136 clusters, measure recall again: see [centroid routing](index/ivf.md#centroid-routing).
 
 To use [IVF-SSD](index/ivf_ssd.md), build the library with `RABITQ_BUILD_IVF_SSD=ON` and
-link `rabitqlib::ivf_ssd`. See the [0.11 notes](releases/0.11.0.md) for every change.
+link `rabitqlib::ivf_ssd`. See the [full 0.11 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.11.0.md) for every change.
 
 ## From 0.9 to 0.10
 
@@ -67,13 +67,13 @@ link `rabitqlib::ivf_ssd`. See the [0.11 notes](releases/0.11.0.md) for every ch
    estimator headers and `index/training.hpp` bring in far fewer headers than in 0.9, and
    no header outside `core/detail/` brings in Eigen.
 6. Use the types the templates are compiled for, as the
-   [0.10 notes](releases/0.10.0.md#templates-limited-to-supported-types) list; other types
+   [full 0.10 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.10.0.md#templates-limited-to-supported-types) list; other types
    fail with a `static_assert`.
 
 The new installed headers are `clustering/parameters.hpp`, `clustering/qgemeans.hpp`,
 `clustering/detail/emeans.hpp`, `clustering/detail/centroid_graph_cache.hpp`,
 `core/detail/random_matrix.hpp`, `core/detail/unsupported_type.hpp` and
-`fastscan/provisional/quantize.hpp`. The [0.10 notes](releases/0.10.0.md#c-changes)
+`fastscan/provisional/quantize.hpp`. The [full 0.10 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.10.0.md#c-changes)
 describe the other C++ changes, including the new default rotator.
 
 ## Choose a component explicitly

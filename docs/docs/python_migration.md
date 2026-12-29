@@ -129,7 +129,7 @@ For C++ in 0.8, the existing index constructors and `construct` are unchanged, a
 `IVF::train` and `HierarchicalNSW::train` are the new training entry points; from
 0.9 the [IVF-RaBitQ](index/ivf.md#training-centroids-in-c) and
 [HNSW-RaBitQ](index/hnsw.md#training-centroids-in-c) pages describe `IvfIndex` and
-`HnswIndex` instead, and the [release notes](releases/0.9.0.md#c-changes) map the
+`HnswIndex` instead, and the [full 0.9 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md#c-changes) map the
 0.8 classes to `IvfIndex`, `HnswIndex` and `SymqgIndex`. 0.10 no longer installs the 0.8
 classes; see the [C++ migration guide](modular_migration.md#index-classes-no-longer-installed). C++ behavior changes: since 0.8.0, saving an index without stored points
 throws `std::logic_error`; since 0.8.2, IVF and SymphonyQG searches pad `k` above
@@ -187,7 +187,7 @@ marked 0.8.5; the other replacements work on every release named.
 
 In C++, `QGKMeansParameters` takes the same three field renames in 0.9, without a
 transition release, and `FinalAssignmentMode::SymphonyQG` and the two statistics
-aliases are removed; see the [0.9 notes](releases/0.9.0.md#c-changes).
+aliases are removed; see the [full 0.9 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md#c-changes).
 
 Four changes come without a warning in 0.9. `HnswIndex()` without `seed=` draws a seed,
 as `IvfIndex` and `SymqgIndex` already do, instead of using 100: pass `seed=` (and
@@ -223,7 +223,7 @@ return. And `cp.final_assignment` reads back as a string, as described above.
   first, for example `ValueError` instead of `RuntimeError` for `nprobe=0` on an
   untrained index.
 
-See the [0.9 notes](releases/0.9.0.md) for every change.
+See the [full 0.9 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md) for every change.
 
 ## From 0.9 to 0.10
 
@@ -267,7 +267,7 @@ These changes come without an error:
 0.10 also adds `QGEMeans` and `QGEMeansParameters`, `HnswIndex.cluster_id_of` and
 `HnswIndex.shrink_to_fit`, and the `rabitqlib.VectorIndex` protocol for type annotations;
 `from rabitqlib import *` also imports `QGEMeans`, `QGEMeansParameters` and `VectorIndex`. See the
-[0.10 notes](releases/0.10.0.md) for every change.
+[full 0.10 notes](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.10.0.md) for every change.
 
 ## From 0.10 to 0.11
 
