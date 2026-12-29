@@ -1186,7 +1186,6 @@ TEST(HnswAddTest, LargeGroupsOfCopiesKeepTheGraphSearchable) {
                 );
                 const auto result =
                     search_among_copies(metric, {2000, 5, batch_size, num_threads, 1});
-                // Never below 0.93 in 450 local builds with 100 seeds.
                 EXPECT_GE(result.recall, 0.9);
             }
         }
