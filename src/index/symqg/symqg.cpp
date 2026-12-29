@@ -456,8 +456,7 @@ void QuantizedGraph<float>::update_results(
         auto neighbors = get_neighbors(record.id);
         for (size_t i = 0; i < max_degree_; ++i) {
             PID neighbor_id = neighbors[i];
-            if (!visited.get(neighbor_id)) {
-                visited.set(neighbor_id);
+            if (!visited.test_and_set(neighbor_id)) {
                 result_pool.insert(
                     neighbor_id, point_distance(query, quantized_query, neighbor_id)
                 );
@@ -714,10 +713,9 @@ void QuantizedGraph<float>::search_with_scratch_impl(
 
     while (scratch.search_pool.has_next()) {
         const PID current = scratch.search_pool.pop();
-        if (scratch.visited.get(current)) {
+        if (scratch.visited.test_and_set(current)) {
             continue;
         }
-        scratch.visited.set(current);
 
         const float vertex_distance = point_distance(query, quantized, current);
         scratch.batch_query.set_g_add(vertex_distance);

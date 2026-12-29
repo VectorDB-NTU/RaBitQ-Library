@@ -43,6 +43,14 @@ class EpochBasedVisitedSet {
 
     [[nodiscard]] bool get(PID internal_id) const { return stamp_[internal_id] == cur_; }
 
+    bool test_and_set(PID internal_id) {
+        if (stamp_[internal_id] == cur_) {
+            return true;
+        }
+        stamp_[internal_id] = cur_;
+        return false;
+    }
+
     void set(PID internal_id) { stamp_[internal_id] = cur_; }
 };
 

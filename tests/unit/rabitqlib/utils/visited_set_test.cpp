@@ -15,6 +15,18 @@
 #include "common/visited_set_hash.hpp"
 #include "rabitqlib/index/types.hpp"
 
+namespace rabitqlib {
+struct HashBasedVisitedSetTestAccess {
+    static void set_epoch(HashBasedVisitedSet& visited, uint32_t epoch) {
+        visited.epoch_ = epoch;
+    }
+
+    static size_t capacity(const HashBasedVisitedSet& visited) {
+        return visited.table_.size();
+    }
+};
+}  // namespace rabitqlib
+
 namespace {
 
 using rabitqlib::EpochBasedVisitedSet;
@@ -59,13 +71,18 @@ void expect_basic_visited_set_behavior() {
 
     visited.set(17);
     EXPECT_TRUE(visited.get(17));
+    EXPECT_TRUE(visited.test_and_set(17));
+    EXPECT_FALSE(visited.test_and_set(19));
+    EXPECT_TRUE(visited.get(19));
+    EXPECT_TRUE(visited.test_and_set(19));
 
     visited.clear();
     EXPECT_FALSE(visited.get(0));
     EXPECT_FALSE(visited.get(17));
+    EXPECT_FALSE(visited.get(19));
     EXPECT_FALSE(visited.get(kNumElements - 1));
 
-    visited.set(23);
+    EXPECT_FALSE(visited.test_and_set(23));
     EXPECT_TRUE(visited.get(23));
 }
 
@@ -97,6 +114,10 @@ TEST(VisitedSetTest, BackendsRemainBehaviorallyEquivalent) {
             if (operation % 3 == 0) {
                 EXPECT_EQ(hash_visited.get(id), expected[id]);
                 EXPECT_EQ(epoch_visited.get(id), expected[id]);
+            } else if (operation % 3 == 1) {
+                EXPECT_EQ(hash_visited.test_and_set(id), expected[id]);
+                EXPECT_EQ(epoch_visited.test_and_set(id), expected[id]);
+                expected[id] = true;
             } else {
                 hash_visited.set(id);
                 epoch_visited.set(id);
@@ -126,6 +147,64 @@ TEST(HashBasedVisitedSetTest, HandlesCollidingIds) {
     for (PID id : colliding_ids) {
         EXPECT_FALSE(visited.get(id)) << "id=" << id;
     }
+}
+
+TEST(HashBasedVisitedSetTest, GrowsAcrossRehashesAndPreservesMembership) {
+    HashBasedVisitedSet visited(2048, 1);
+    const size_t initial_capacity =
+        rabitqlib::HashBasedVisitedSetTestAccess::capacity(visited);
+
+    // Insert far beyond the initial 50% load threshold to force multiple table doublings.
+    for (PID id = 0; id < 600; ++id) {
+        EXPECT_FALSE(visited.test_and_set(id * 3)) << "id=" << (id * 3);
+    }
+    EXPECT_GT(
+        rabitqlib::HashBasedVisitedSetTestAccess::capacity(visited), initial_capacity
+    );
+
+    for (PID id = 0; id < 600; ++id) {
+        EXPECT_TRUE(visited.get(id * 3)) << "present id=" << (id * 3);
+        EXPECT_TRUE(visited.test_and_set(id * 3)) << "repeat id=" << (id * 3);
+        EXPECT_FALSE(visited.get(id * 3 + 1)) << "absent id=" << (id * 3 + 1);
+        EXPECT_FALSE(visited.get(id * 3 + 2)) << "absent id=" << (id * 3 + 2);
+    }
+
+    // kPidMax must be stored and cleared like any other ID.
+    EXPECT_FALSE(visited.test_and_set(rabitqlib::kPidMax));
+    EXPECT_TRUE(visited.get(rabitqlib::kPidMax));
+
+    // Copies keep independent membership after growth.
+    HashBasedVisitedSet copy(visited);
+    visited.clear();
+    for (PID id = 0; id < 600; ++id) {
+        EXPECT_FALSE(visited.get(id * 3));
+        EXPECT_TRUE(copy.get(id * 3));
+    }
+    EXPECT_FALSE(visited.get(rabitqlib::kPidMax));
+    EXPECT_TRUE(copy.get(rabitqlib::kPidMax));
+}
+
+TEST(HashBasedVisitedSetTest, ClearsStaleValuesWhenEpochWraps) {
+    HashBasedVisitedSet visited(64, 8);
+    visited.set(0);
+    visited.set(17);
+    ASSERT_TRUE(visited.get(0));
+    ASSERT_TRUE(visited.get(17));
+
+    // Advance directly to the final uint32_t epoch, mark another ID, and wrap to 0.
+    rabitqlib::HashBasedVisitedSetTestAccess::set_epoch(visited, UINT32_MAX);
+    EXPECT_FALSE(visited.get(0));
+    EXPECT_FALSE(visited.test_and_set(42));
+    EXPECT_TRUE(visited.get(42));
+
+    // Wrapping must clear every slot so epoch 1 never resurrects old entries.
+    visited.clear();
+    EXPECT_FALSE(visited.get(0));
+    EXPECT_FALSE(visited.get(17));
+    EXPECT_FALSE(visited.get(42));
+
+    EXPECT_FALSE(visited.test_and_set(0));
+    EXPECT_TRUE(visited.get(0));
 }
 
 TEST(EpochBasedVisitedSetTest, ClearsStaleValuesWhenEpochWraps) {

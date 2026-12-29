@@ -819,10 +819,9 @@ void QGBuilder::find_candidates(
     std::vector<float> estimated_distances(max_degree_);
     while (candidate_set.has_next()) {
         auto candidate_id = candidate_set.pop();
-        if (visited.get(candidate_id)) {
+        if (visited.test_and_set(candidate_id)) {
             continue;
         }
-        visited.set(candidate_id);
         auto num_neighbors = degrees_[candidate_id];
         const float vertex_distance = query.distance_to(candidate_id);
         query_wrapper.set_g_add(vertex_distance);

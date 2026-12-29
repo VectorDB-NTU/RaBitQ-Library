@@ -32,6 +32,10 @@ struct CheckVisitedSet {
         "visited set must declare: bool get(PID) const"
     );
     static_assert(
+        std::is_same<decltype(&T::test_and_set), bool (T::*)(PID)>::value,
+        "visited set must declare: bool test_and_set(PID)"
+    );
+    static_assert(
         std::is_same<decltype(&T::set), void (T::*)(PID)>::value,
         "visited set must declare: void set(PID)"
     );

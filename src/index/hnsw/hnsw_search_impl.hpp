@@ -271,10 +271,9 @@ inline void HierarchicalNSW::search_base_layer_direct(
                 );
             }
 
-            if (visited.get(candidate_id)) {
+            if (visited.test_and_set(candidate_id)) {
                 continue;
             }
-            visited.set(candidate_id);
 
             DistanceEstimate candidate_estimate;
             estimate_bin_direct<Kernel>(
