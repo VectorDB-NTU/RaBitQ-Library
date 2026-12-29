@@ -1,14 +1,14 @@
 # Quick start
 
 Build, search, save and reload a small IVF-RaBitQ index with Python. This guide describes
-**0.11.0** and uses synthetic data, so no dataset download is required. Coming from 0.10 or earlier?
+**0.11.1** and uses synthetic data, so no dataset download is required. Coming from 0.10 or earlier?
 See the [migration guide](python_migration.md).
 For C++, go directly to [C++ integration](cpp_integration.md).
 
 ## Install
 
 ```bash
-python -m pip install "rabitqlib>=0.11.0"
+python -m pip install "rabitqlib>=0.11.1"
 ```
 
 Wheels support CPython 3.11–3.15 on Linux x86-64/ARM64, Windows x86-64 and

@@ -245,8 +245,9 @@ Update the stable `X.Y.Z` version in both `pyproject.toml` and `CMakeLists.txt` 
 the install pins and clone commands in the user documentation (`docs/docs/installation.md`,
 `quick_start.md`, `cpp_integration.md` and `index.md`; search `docs/docs` and `README.md`
 for the previous version), add a one-line README news entry (keep the three most recent) and, for releases
-with user-facing notes, a `docs/docs/releases/X.Y.Z.md` page listed under its
-`X.Y` group in the `docs/mkdocs.yml` release-notes navigation,
+with user-facing notes, a short `docs/docs/releases/X.Y.Z.md` page listed under its
+`X.Y` group in the `docs/mkdocs.yml` release-notes navigation (a new `X.Y` group moves the
+previous one into `Earlier versions`),
 and merge into `main`. Merge a release pull request from a release branch with a merge
 commit, so that the tag contains the branch's own commits; frozen fixtures name their
 source commit. Once the `Test` and

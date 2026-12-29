@@ -79,7 +79,7 @@ cannot read, and rabitqlib 0.9 cannot read an index that 0.10 or 0.11 creates.
 txtai's RaBitQ tests pass with this adapter on rabitqlib 0.8.5, on a 0.9 build and on
 release candidates of 0.10.0 and 0.10.1; txtai 9.15.0 contains this adapter unchanged. The
 adapter in txtai 9.16.0 differs only in how it handles a search limit of zero or less, and
-its tests pass on rabitqlib 0.10.1 and on a release candidate of 0.11.0.
+its tests pass on rabitqlib 0.10.1 and on release candidates of 0.11.0 and 0.11.1.
 That establishes the integration path, not production deployment scale or a
 performance gain.
 
