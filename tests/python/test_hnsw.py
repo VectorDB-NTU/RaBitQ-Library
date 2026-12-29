@@ -750,11 +750,29 @@ def test_huge_ef_is_clamped_to_the_stored_point_count():
     np.testing.assert_array_equal(distances, exhaustive_distances)
 
 
+def _recall_with_ties(index, data, queries, k, metric="l2"):
+    """recall@k; a result counts if it is within the k-th distance, as copies tie."""
+    ids, _ = index.search(queries, k=k, ef_search=200)
+    assert np.all(ids >= 0)
+    if metric == "l2":
+        exact = ((queries[:, np.newaxis, :] - data[np.newaxis, :, :]) ** 2).sum(axis=2)
+    elif metric in ("ip", "cosine"):
+        exact = -(queries @ data.T)
+        if metric == "cosine":
+            norms = np.linalg.norm(data, axis=1)
+            exact /= np.where(norms > 0, norms, 1.0)
+    else:
+        raise ValueError(f"Unsupported metric: {metric}")
+    kth = np.partition(exact, k - 1, axis=1)[:, k - 1 : k]
+    # The products of equal rows can differ in their last bits.
+    return np.mean(np.take_along_axis(exact, ids, axis=1) <= kth + 1e-5)
+
+
 def test_repeated_vectors_keep_the_graph_searchable():
     # Copies of one vector never prune each other. When every copy linked to the same
     # earliest copies, a search that entered the group could not leave it, whatever its
     # ef_search. One seeded add on one thread is reproducible.
-    copies, k = 100, 10
+    copies = 100
     rng = np.random.default_rng(3)
     data = rng.standard_normal((1000, DIM), dtype=np.float32)
     data[:copies] = data[0]
@@ -762,14 +780,26 @@ def test_repeated_vectors_keep_the_graph_searchable():
     index = HnswIndex(DIM, num_clusters=4, seed=3)
     index.add(data, num_threads=1)
 
-    ids, _ = index.search(queries, k=k, ef_search=200)
-    assert np.all(ids >= 0)
-    exact = ((queries[:, np.newaxis, :] - data[np.newaxis, :, :]) ** 2).sum(axis=2)
-    kth = np.partition(exact, k - 1, axis=1)[:, k - 1 : k]
-    # The copies are interchangeable: a result counts when it is within the k-th distance.
-    recall = np.mean(np.take_along_axis(exact, ids, axis=1) <= kth)
+    recall = _recall_with_ties(index, data, queries, _TOPK)
     assert recall >= 0.9, f"Recall {recall:.3f} too low"
 
     # A search for the repeated vector itself returns all of its copies.
     found, _ = index.search(data[:1], k=copies, ef_search=200)
     assert sorted(found[0].tolist()) == list(range(copies))
+
+
+@pytest.mark.parametrize("batch", [2000, 500])
+@pytest.mark.parametrize("metric", ["l2", "ip", "cosine"])
+def test_large_groups_of_copies_keep_the_graph_searchable(metric, batch):
+    # With more copies than ef_construction (200), copies must not fill the link lists.
+    # The first add links by the exact vectors, later ones by the stored codes.
+    rng = np.random.default_rng(1)
+    data = rng.standard_normal((2000, DIM), dtype=np.float32)
+    data[::5] = data[0]
+    queries = rng.standard_normal((100, DIM), dtype=np.float32)
+    index = HnswIndex(DIM, num_clusters=4, metric=metric, seed=1)
+    for first in range(0, len(data), batch):
+        index.add(data[first : first + batch], num_threads=1)
+
+    recall = _recall_with_ties(index, data, queries, _TOPK, metric)
+    assert recall >= 0.9, f"Recall {recall:.3f} too low"

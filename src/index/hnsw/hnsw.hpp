@@ -542,13 +542,15 @@ class HierarchicalNSW {
         PID new_node_id, maxheap<std::pair<float, PID>>& top_candidates, int level
     );
 
-    template <class Distance, class ReverseEdgeDistance>
+    // same_point(a, b) tells whether two nodes hold the same vector as distance sees it.
+    template <class Distance, class ReverseEdgeDistance, class SamePoint>
     PID mutually_connect(
         PID new_node_id,
         maxheap<std::pair<float, PID>>& top_candidates,
         int level,
         Distance distance,
-        ReverseEdgeDistance reverse_edge_distance
+        ReverseEdgeDistance reverse_edge_distance,
+        SamePoint same_point
     );
 
     // The same steps once the original data is gone, implemented in hnsw.cpp.
