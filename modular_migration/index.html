@@ -2950,7 +2950,7 @@ component. No installed header is removed or renamed. To upgrade a C++ program f
    with fewer than 6,136 clusters, measure recall again: see <a href="../index/ivf/#centroid-routing">centroid routing</a>.</li>
 </ol>
 <p>To use <a href="../index/ivf_ssd/">IVF-SSD</a>, build the library with <code>RABITQ_BUILD_IVF_SSD=ON</code> and
-link <code>rabitqlib::ivf_ssd</code>. See the <a href="../releases/0.11.0/">0.11 notes</a> for every change.</p>
+link <code>rabitqlib::ivf_ssd</code>. See the <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.11.0.md">full 0.11 notes</a> for every change.</p>
 <h2 id="from-09-to-010">From 0.9 to 0.10<a class="headerlink" href="#from-09-to-010" title="Permanent link">&para;</a></h2>
 <p>0.10 compiles most numerical code into the libraries and installs 54 headers instead of
 78. To upgrade a C++ program from 0.9:</p>
@@ -2973,13 +2973,13 @@ link <code>rabitqlib::ivf_ssd</code>. See the <a href="../releases/0.11.0/">0.11
    estimator headers and <code>index/training.hpp</code> bring in far fewer headers than in 0.9, and
    no header outside <code>core/detail/</code> brings in Eigen.</li>
 <li>Use the types the templates are compiled for, as the
-   <a href="../releases/0.10.0/#templates-limited-to-supported-types">0.10 notes</a> list; other types
+   <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.10.0.md#templates-limited-to-supported-types">full 0.10 notes</a> list; other types
    fail with a <code>static_assert</code>.</li>
 </ol>
 <p>The new installed headers are <code>clustering/parameters.hpp</code>, <code>clustering/qgemeans.hpp</code>,
 <code>clustering/detail/emeans.hpp</code>, <code>clustering/detail/centroid_graph_cache.hpp</code>,
 <code>core/detail/random_matrix.hpp</code>, <code>core/detail/unsupported_type.hpp</code> and
-<code>fastscan/provisional/quantize.hpp</code>. The <a href="../releases/0.10.0/#c-changes">0.10 notes</a>
+<code>fastscan/provisional/quantize.hpp</code>. The <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.10.0.md#c-changes">full 0.10 notes</a>
 describe the other C++ changes, including the new default rotator.</p>
 <h2 id="choose-a-component-explicitly">Choose a component explicitly<a class="headerlink" href="#choose-a-component-explicitly" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nb">find_package</span><span class="p">(</span><span class="s">rabitqlib</span><span class="w"> </span><span class="s">CONFIG</span><span class="w"> </span><span class="s">REQUIRED</span><span class="w"> </span><span class="s">COMPONENTS</span><span class="w"> </span><span class="s">index</span><span class="p">)</span>

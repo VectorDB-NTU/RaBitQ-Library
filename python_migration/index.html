@@ -2981,7 +2981,7 @@ load as trained indexes, except empty, untrained HNSW-RaBitQ files, which need
 <code>IVF::train</code> and <code>HierarchicalNSW::train</code> are the new training entry points; from
 0.9 the <a href="../index/ivf/#training-centroids-in-c">IVF-RaBitQ</a> and
 <a href="../index/hnsw/#training-centroids-in-c">HNSW-RaBitQ</a> pages describe <code>IvfIndex</code> and
-<code>HnswIndex</code> instead, and the <a href="../releases/0.9.0/#c-changes">release notes</a> map the
+<code>HnswIndex</code> instead, and the <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md#c-changes">full 0.9 notes</a> map the
 0.8 classes to <code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code>. 0.10 no longer installs the 0.8
 classes; see the <a href="../modular_migration/#index-classes-no-longer-installed">C++ migration guide</a>. C++ behavior changes: since 0.8.0, saving an index without stored points
 throws <code>std::logic_error</code>; since 0.8.2, IVF and SymphonyQG searches pad <code>k</code> above
@@ -3102,7 +3102,7 @@ normalize the value:</p>
 marked 0.8.5; the other replacements work on every release named.</p>
 <p>In C++, <code>QGKMeansParameters</code> takes the same three field renames in 0.9, without a
 transition release, and <code>FinalAssignmentMode::SymphonyQG</code> and the two statistics
-aliases are removed; see the <a href="../releases/0.9.0/#c-changes">0.9 notes</a>.</p>
+aliases are removed; see the <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md#c-changes">full 0.9 notes</a>.</p>
 <p>Four changes come without a warning in 0.9. <code>HnswIndex()</code> without <code>seed=</code> draws a seed,
 as <code>IvfIndex</code> and <code>SymqgIndex</code> already do, instead of using 100: pass <code>seed=</code> (and
 <code>num_threads=1</code> to <code>add</code>) if you rely on a reproducible build. <code>repr(index)</code> prints
@@ -3136,7 +3136,7 @@ return. And <code>cp.final_assignment</code> reads back as a string, as describe
   first, for example <code>ValueError</code> instead of <code>RuntimeError</code> for <code>nprobe=0</code> on an
   untrained index.</li>
 </ul>
-<p>See the <a href="../releases/0.9.0/">0.9 notes</a> for every change.</p>
+<p>See the <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md">full 0.9 notes</a> for every change.</p>
 <h2 id="from-09-to-010">From 0.9 to 0.10<a class="headerlink" href="#from-09-to-010" title="Permanent link">&para;</a></h2>
 <p>0.10 removes and renames nothing in Python, so code that runs on 0.9 runs on 0.10, with
 one exception: a new <code>quant.Rotator</code> with <code>method="fht"</code> or <code>"fht_kac"</code> raises
@@ -3177,7 +3177,7 @@ were never transformed. Rotators of that shape saved with <code>to_bytes()</code
 <p>0.10 also adds <code>QGEMeans</code> and <code>QGEMeansParameters</code>, <code>HnswIndex.cluster_id_of</code> and
 <code>HnswIndex.shrink_to_fit</code>, and the <code>rabitqlib.VectorIndex</code> protocol for type annotations;
 <code>from rabitqlib import *</code> also imports <code>QGEMeans</code>, <code>QGEMeansParameters</code> and <code>VectorIndex</code>. See the
-<a href="../releases/0.10.0/">0.10 notes</a> for every change.</p>
+<a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.10.0.md">full 0.10 notes</a> for every change.</p>
 <h2 id="from-010-to-011">From 0.10 to 0.11<a class="headerlink" href="#from-010-to-011" title="Permanent link">&para;</a></h2>
 <p>0.11 removes and renames nothing in Python. Two changes can affect existing code:</p>
 <ul>

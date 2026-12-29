@@ -1047,10 +1047,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#index-files" class="md-nav__link">
+  <a href="#before-you-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Index files
+        Before you upgrade
       
     </span>
   </a>
@@ -1058,10 +1058,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#removed-and-renamed-python-forms" class="md-nav__link">
+  <a href="#new" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Removed and renamed Python forms
+        New
       
     </span>
   </a>
@@ -1069,32 +1069,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#python-changes" class="md-nav__link">
+  <a href="#fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Python changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#c-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        C++ changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#upgrading" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Upgrading
+        Fixed
       
     </span>
   </a>
@@ -2656,10 +2634,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#index-files" class="md-nav__link">
+  <a href="#before-you-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Index files
+        Before you upgrade
       
     </span>
   </a>
@@ -2667,10 +2645,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#removed-and-renamed-python-forms" class="md-nav__link">
+  <a href="#new" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Removed and renamed Python forms
+        New
       
     </span>
   </a>
@@ -2678,32 +2656,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#python-changes" class="md-nav__link">
+  <a href="#fixed" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Python changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#c-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        C++ changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#upgrading" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Upgrading
+        Fixed
       
     </span>
   </a>
@@ -2736,203 +2692,40 @@
 
 
 <h1 id="rabitq-library-090">RaBitQ Library 0.9.0<a class="headerlink" href="#rabitq-library-090" title="Permanent link">&para;</a></h1>
-<p>This release removes the Python forms that 0.8 deprecated, saves every index in index
-format 2, adds the cosine metric and 64-bit IDs, and adds C++ index classes that match
-the Python API. Index files from every earlier release still load; files saved by 0.9
-need 0.9 or later.</p>
-<h2 id="index-files">Index files<a class="headerlink" href="#index-files" title="Permanent link">&para;</a></h2>
+<p>This release adds the cosine metric, 64-bit IDs and C++ index classes that match the Python API.
+It saves every index in index format 2 and removes the Python forms that 0.8 deprecated.</p>
+<h2 id="before-you-upgrade">Before you upgrade<a class="headerlink" href="#before-you-upgrade" title="Permanent link">&para;</a></h2>
 <ul>
-<li>IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG <code>save</code> write <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/docs/formats.md#index-format-2">index format 2</a>, a single file with a header, a section table and checksummed metadata.</li>
-<li>Releases up to 0.8 cannot read these files. Keep a copy saved by 0.8 if you may downgrade.</li>
-<li>Files written by every earlier release still load, including the <code>.hnsw</code> sidecars of HNSW-routed IVF files. Saving one writes format 2 with the same rotation, codes and results.</li>
-<li>IVF-RaBitQ stores HNSW centroid routing inside the file, so <code>save</code> no longer writes a <code>&lt;file&gt;.hnsw</code> sidecar. A sidecar left by an earlier save is not removed.</li>
-<li>The saved bytes now include that routing graph. It is reproducible only when <code>train</code>, <code>set_centroids</code> or the first <code>add</code> builds it with <code>num_threads=1</code>. Saving the same index twice still gives identical files.</li>
-<li><code>save</code> rejects IVF-RaBitQ indexes of more than 65,536 dimensions.</li>
-<li>A format-2 file that uses read-only-compatible features unknown to this release loads for search only: operations that change or save the index raise. A new index built from the original data is writable.</li>
+<li><strong>First run your code on 0.8.5</strong> and replace every form that raises a <code>DeprecationWarning</code>. The
+  <a href="../../python_migration/#from-08-to-09">Python migration guide</a> lists the replacements, which also
+  work in 0.9.</li>
+<li><strong>Releases up to 0.8 cannot read files saved by 0.9.</strong> Files from every earlier release still
+  load. Keep a copy saved by 0.8 if you may downgrade.</li>
+<li><strong>IDs are <code>int64</code></strong> (#211), and a missing result is <code>-1</code> instead of <code>2**32 - 1</code>.</li>
+<li><code>HnswIndex()</code> without <code>seed=</code> draws a seed instead of using 100, and <code>metric="innerproduct"</code> is
+  an error: use <code>"ip"</code>.</li>
+<li><strong>C++:</strong> use <code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code> (#234) instead of <code>ivf::IVF</code>,
+  <code>hnsw::HierarchicalNSW</code> and <code>symqg::QuantizedGraph</code>, and request <code>find_package(rabitqlib 0.9)</code>.
+  The full notes below
+  <a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md#c-changes">map the old calls</a>.</li>
+<li><strong>txtai:</strong> use 9.15.0 or later.</li>
 </ul>
-<h2 id="removed-and-renamed-python-forms">Removed and renamed Python forms<a class="headerlink" href="#removed-and-renamed-python-forms" title="Permanent link">&para;</a></h2>
-<p>0.9 removes every Python form that 0.8 deprecated. The <a href="../../python_migration/">migration guide</a> lists each replacement; all of them work in 0.8.5, where the old forms warn.</p>
+<h2 id="new">New<a class="headerlink" href="#new" title="Permanent link">&para;</a></h2>
 <ul>
-<li>The 0.7 call forms, deprecated since 0.8.0 (#213):</li>
-<li><code>IvfIndex(dim, max_elements, num_clusters, nbits, ...)</code>, <code>HnswIndex(dim, max_elements, ...)</code> and its <code>random_seed=</code>, and <code>SymqgIndex(dim, max_degree, metric, quantization_bits)</code> and its <code>quantization_bits=</code>;</li>
-<li><code>build()</code> and <code>is_built</code> on every index, and <code>SymqgIndex.search_batch()</code> and <code>SymqgIndex.quantization_bits</code>;</li>
-<li><code>cluster_ids</code>, <code>num_threads</code> and <code>fast_quantization</code> passed to <code>add</code> by position.</li>
-<li>The 0.8 index spellings, deprecated since 0.8.5 (#232):</li>
-<li><code>max_elements</code>: read <code>capacity</code> on <code>HnswIndex</code> and <code>num_stored_points</code> on <code>IvfIndex</code> and <code>SymqgIndex</code>;</li>
-<li><code>HnswIndex.resize(n)</code>: call <code>reserve(n)</code>, which only grows the capacity;</li>
-<li><code>IvfIndex.reserve(cluster_id, num_points)</code>: call <code>reserve_cluster</code>;</li>
-<li><code>IvfIndex(initializer=...)</code> and <code>index.initializer</code>: use <code>routing</code>;</li>
-<li><code>search(queries, k, ef=...)</code> on <code>HnswIndex</code> and <code>SymqgIndex</code>: use <code>ef_search=</code>;</li>
-<li><code>high_accuracy</code> and <code>num_threads</code> passed to <code>search</code> by position: they are keyword-only, and only <code>nprobe</code> or <code>ef_search</code> stays positional;</li>
-<li><code>nprobe=0</code> and <code>ef_search=0</code> for the default: they raise <code>ValueError</code>, and <code>None</code> selects the default. <code>num_threads=0</code> still means every available CPU;</li>
-<li><code>HnswIndex</code> seeds above <code>2**32 - 1</code>: they raise <code>ValueError</code>, as on the other two classes.</li>
-<li>The 0.8 k-means spellings, deprecated since 0.8.5 (#233):</li>
-<li><code>QGKMeans</code> and <code>QGKMeansParameters</code> take <code>nbits</code> (32, 4 or 8), <code>max_degree</code> and <code>ef_construction</code> instead of <code>quantization_bits</code> (0, 4 or 8), <code>graph_degree</code> and <code>ef_build</code>;</li>
-<li><code>final_assignment</code> is <code>'approximate'</code> or <code>'exact'</code>, also on <code>index.cp</code>, and reads back as that string. <code>FinalAssignmentMode</code> is no longer in the package;</li>
-<li><code>KMeansIterationStats</code> is the only name of the statistics class; <code>QGKMeansIterationStats</code> and <code>RaBitQKMeansIterationStats</code> are no longer in the package.</li>
-<li>A removed call form of an index raises <code>TypeError</code>, and a removed attribute or name <code>AttributeError</code> (<code>ImportError</code> when imported), as does a removed <code>QGKMeans</code> keyword, like any unknown keyword there; none is read as a different call. For example, <code>IvfIndex(dim, 1000, 64)</code> is an error, not an index with 1000 clusters.</li>
-<li>Changes that 0.8.5 could not announce with a warning:</li>
-<li><code>metric="innerproduct"</code> raises <code>ValueError</code> on the index classes and in <code>rabitqlib.quant</code>. Use <code>"ip"</code>, which every release accepts and the <code>metric</code> properties return.</li>
-<li><code>HnswIndex()</code> without <code>seed=</code> draws a seed, as <code>IvfIndex</code> and <code>SymqgIndex</code> do, instead of using 100. <code>index.seed</code> reports it; pass <code>seed=</code>, and <code>num_threads=1</code> to <code>add</code>, for a reproducible build.</li>
-<li><code>repr(index)</code> prints <code>capacity=</code> for <code>HnswIndex</code> and <code>routing=</code> for <code>IvfIndex</code>, and no longer prints <code>max_elements=</code> for <code>IvfIndex</code>.</li>
-<li>The index classes are now the extension's own, without replaced methods:</li>
-<li>A wrong argument raises pybind11's <code>TypeError</code>, which lists the supported signature. Messages such as <code>IvfIndex() got an unexpected keyword argument 'x'</code> are gone.</li>
-<li><code>inspect.signature()</code> no longer works on the index constructors and methods; <code>help()</code> and the type stubs describe them.</li>
-<li>k-means messages name the new parameters: <code>QGKMeans nbits must be 4, 8, or 32</code>, <code>QGKMeans max_degree must be a positive multiple of 32</code>, <code>QGKMeans requires more centroids than max_degree</code> and <code>QGKMeans ef_construction and ef_search must be positive</code>. As for the other parameters, <code>train</code> reports an invalid <code>nbits</code>; 0.8.5 rejected it when it was set.</li>
-<li>txtai 9.14.0, the first txtai release with a RaBitQ backend, uses the 0.7 forms and fails with this release. It also filters results with <code>uid != 0xFFFFFFFF</code>, which no longer matches a missing result (see <code>int64</code> IDs below). txtai 9.15.0, the first release with <a href="https://github.com/neuml/txtai/pull/1616">neuml/txtai#1616</a>, works with this release and with 0.8.5 (#213). With txtai 9.14.0, keep <code>rabitqlib&lt;0.9</code>.</li>
+<li><code>metric="cosine"</code> for the three index classes (#212); see
+  <a href="../../index/usage/#the-cosine-metric">the cosine metric</a>.</li>
+<li>Index format 2: a single file with checksummed metadata that also records the seed. HNSW routing
+  no longer needs a <code>.hnsw</code> sidecar.</li>
+<li><code>rabitqlib.FormatError</code> for damaged or unsupported files.</li>
 </ul>
-<h2 id="python-changes">Python changes<a class="headerlink" href="#python-changes" title="Permanent link">&para;</a></h2>
+<h2 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h2>
 <ul>
-<li>New <code>metric="cosine"</code> for <code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code> (#212). The index scales data, queries and centroids passed to <code>set_centroids</code> to unit length and returns <code>1 - cos</code>; results equal those of a <code>metric="ip"</code> index built from the scaled vectors and given the scaled centroids (#259). A zero vector stays zero, so its true distance to every vector is 1. The saved file records the metric, so a loaded index keeps scaling. <code>index.metric</code> can now return <code>"cosine"</code>, and an invalid metric raises <code>metric must be 'l2', 'ip' or 'cosine'</code>. See <a href="../../index/usage/#the-cosine-metric">the cosine metric</a>.</li>
-<li>Point IDs are <code>int64</code> at the Python boundary (#211):</li>
-<li><code>search</code> returns <code>int64</code> IDs, and slots without a neighbor hold <code>-1</code> instead of <code>2**32 - 1</code>; their distance is still <code>inf</code>. Code that compares IDs with <code>2**32 - 1</code>, <code>0xFFFFFFFF</code> or <code>np.iinfo(np.uint32).max</code> must change; <code>np.isfinite(distances)</code>, recommended since 0.8.2, works before and after.</li>
-<li><code>add</code> returns <code>int64</code> IDs. <code>remove</code> already took any integer IDs and still rejects <code>-1</code> and other out-of-range values without removing anything.</li>
-<li>
-<p>IDs remain the row numbers the index assigns. The C++ <code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code> use 64-bit <code>rabitqlib::Id</code> values with <code>kNoId</code> (-1) for a missing result, as Python does. The indexes still hold 32-bit row numbers inside, so they keep their limit of 2^31 points; the unsupported <code>ivf::IVF</code>, <code>hnsw::HierarchicalNSW</code> and <code>symqg::QuantizedGraph</code> keep <code>PID</code> and <code>kPidMax</code>.</p>
-</li>
-<li>
-<p>An <code>IvfIndex</code>, <code>HnswIndex</code> or <code>SymqgIndex</code> call with both an invalid argument and the wrong state may now report the argument first, for example <code>ValueError</code> for <code>nprobe=0</code> on an untrained index, which raised <code>RuntimeError</code>, or for data of the wrong dimension passed to <code>SymqgIndex.add</code> after the graph is built. <code>HnswIndex()</code> with an invalid <code>metric</code> or <code>seed</code> and an out-of-range <code>num_clusters</code> now reports the metric or seed. <code>SymqgIndex()</code> with an invalid <code>init</code> and an invalid <code>dim</code>, <code>nbits</code> or <code>max_degree</code> now reports the <code>init</code>, and with an invalid <code>seed</code> and an invalid <code>dim</code>, <code>nbits</code>, <code>max_degree</code> or <code>ef_construction</code> the seed.</p>
-</li>
-<li>
-<p>k-means training accepts every coordinate that <code>add</code> and <code>search</code> accept. For many dimensions, including 64, 100, 256, 960 and 1024, <code>train</code> and <code>assign</code> of <code>QGKMeans</code> and <code>RaBitQKMeans</code>, and <code>train</code> and the first <code>add</code>, which trains, of <code>IvfIndex</code> and <code>HnswIndex</code> rejected a coordinate whose magnitude equals the float32 coordinate bound with <code>exceeds the safe float32 coordinate range</code>, although a trained index accepted it. The C++ <code>rabitqkmeans::RaBitQKMeans</code> and <code>qgkmeans::QGKMeans</code> change the same way.</p>
-</li>
-<li>
-<p>Loading a format-2 file keeps the <code>seed</code> of every index, and <code>ef_construction</code> and <code>init</code> of SymphonyQG. They were <code>None</code> after <code>load</code>, and still are for files from releases up to 0.8.</p>
-</li>
-<li>With a recorded seed, <code>cp.seed</code> after <code>load</code> follows it as for a new index; for an HNSW-RaBitQ file whose seed exceeds 32 bits, which only C++ can write, it is the low 32 bits. It was the k-means default.</li>
-<li>An HNSW-RaBitQ file saved before training, which the C++ API of earlier releases allowed, loads untrained, with <code>num_clusters</code> 16. Without a recorded seed its first <code>add</code> cannot train it, so <code>add</code>, <code>search</code>, <code>remove</code> and <code>save</code> raise <code>RuntimeError: HnswIndex loaded from an untrained file must be trained before add; call train or set_centroids</code> (naming the operation) until <code>train</code> or <code>set_centroids</code> runs.</li>
-<li>A new exception, <code>rabitqlib.FormatError</code>, subclasses both <code>ValueError</code> and <code>RuntimeError</code>:</li>
-<li>Every index <code>load</code> raises it for a truncated, corrupt, mismatched or unsupported file, in format 2 and in every earlier layout. These were <code>RuntimeError</code>, which still catches them. A file that cannot be opened still raises a plain <code>RuntimeError</code>.</li>
-<li><code>quant.FormatError</code> is now the same class. It was a subclass of <code>ValueError</code> only, which still catches it.</li>
-<li>Messages for damaged or mismatched files change:</li>
-<li>A format-2 file names the problem, for example <code>IVF index file is 6916 bytes, but its sections end at 6852</code> for trailing bytes.</li>
-<li>Errors in an HNSW routing graph name the graph rather than the sidecar: <code>Truncated HNSW centroid graph</code> and <code>HNSW centroid graph changed while loading</code> replace their <code>sidecar</code> forms.</li>
-<li>A missing sidecar of an earlier file still raises <code>Cannot open HNSW centroid sidecar</code>.</li>
-<li>A failed HNSW-RaBitQ write raises <code>HNSW index file cannot be written</code> instead of <code>HNSW failed to write index file</code>.</li>
-<li><code>pickle.dumps(obj, protocol=0)</code> or <code>protocol=1</code> on a <code>rabitqlib</code> object no longer aborts the Python process. <code>quant.Rotator</code> and <code>quant.Query</code> now pickle with every protocol; the index, k-means, parameter and iteration-statistics classes raise <code>TypeError: cannot pickle ...</code>, as they already did with protocol 2 and higher, which include the default. Protocols 0 and 1 cannot reduce pybind11 objects (<a href="https://github.com/pybind/pybind11/issues/3745">pybind11#3745</a>), so they now use the protocol-2 reduction.</li>
-<li><code>quant.Rotator(method="matrix")</code> now draws a Haar-distributed rotation, uniform over orthogonal matrices. It used the orthogonal factor of a Householder QR factorization as returned, whose determinant is fixed and whose first entry is always negative; each column now takes the sign of the matching diagonal entry of the triangular factor. RaBitQ's codes and estimator do not change when the same rotated coordinate changes sign in every vector and query, and the old rotation was Haar distributed up to such sign changes, so accuracy is not expected to change. A given <code>seed</code> now produces a different matrix; rotators saved with <code>to_bytes()</code> and saved indexes keep theirs.</li>
+<li><code>pickle.dumps</code> with protocol 0 or 1 no longer aborts Python.</li>
+<li><code>quant.Rotator(method="matrix")</code> draws a uniformly distributed rotation, so a seed gives a
+  different matrix. Saved rotators keep theirs.</li>
 </ul>
-<h2 id="c-changes">C++ changes<a class="headerlink" href="#c-changes" title="Permanent link">&para;</a></h2>
-<ul>
-<li>New <code>rabitqlib::IvfIndex</code> in <code>rabitqlib/index/ivf_index.hpp</code> (#234), with the workflow and defaults of the Python class, which now wraps it, and its messages where they do not name Python values:</li>
-<li><code>IvfIndex(dim, num_clusters, options)</code> takes an <code>IvfOptions</code> struct with an <code>ivf::Routing</code>, an alias of <code>ivf::InitializerType</code>. A static <code>load</code> returns a trained index, and <code>train</code>, <code>set_centroids</code>, <code>add</code>, <code>remove</code>, <code>reserve_cluster</code>, <code>search</code> and <code>save</code> follow the Python methods.</li>
-<li>The first <code>add</code> trains an untrained index and leaves it untrained and empty if it fails. <code>add</code> takes an <code>AddOptions</code> struct and returns the first new ID.</li>
-<li>IDs are <code>rabitqlib::Id</code> (<code>int64_t</code>). A missing search result is <code>kNoId</code> (-1) with distance <code>+inf</code>.</li>
-<li><code>search</code> takes a batch of queries and an <code>IvfSearchOptions</code> struct. Without an <code>nprobe</code> it probes <code>num_clusters / 16</code> clusters, rounded and at least 1, and an explicit 0 throws.</li>
-<li>A seed is drawn unless given, and <code>num_threads == 0</code> means every available CPU, capped by <code>OMP_NUM_THREADS</code>.</li>
-<li>Arguments out of range throw <code>std::invalid_argument</code>, and calls in the wrong state <code>std::logic_error</code>.</li>
-<li>New <code>rabitqlib::HnswIndex</code> in <code>rabitqlib/index/hnsw_index.hpp</code> (#234), built the same way, which the Python <code>HnswIndex</code> now wraps:</li>
-<li><code>HnswIndex(dim, options)</code> takes an <code>HnswOptions</code> struct (metric, <code>nbits</code>, <code>num_clusters</code>, <code>M</code>, <code>ef_construction</code>, seed). <code>train</code>, <code>set_centroids</code>, <code>add</code>, <code>remove</code>, <code>reserve</code>, <code>search</code>, <code>save</code> and the static <code>load</code> follow the Python methods.</li>
-<li>The first <code>add</code> trains <code>min(num_clusters, number of points)</code> centroids and leaves the index untrained, empty and with its capacity if it fails.</li>
-<li>Capacity starts at one point and grows on <code>add</code>, at least doubling, after the points and cluster IDs are checked; <code>reserve</code> only grows it.</li>
-<li><code>add</code> uses every available CPU unless <code>num_threads</code> is set, whereas <code>hnsw::HierarchicalNSW::add</code> uses one; pass <code>num_threads = 1</code> and a seed for a reproducible graph.</li>
-<li><code>search</code> takes a <code>GraphSearchOptions</code> struct. Without an <code>ef_search</code> it uses <code>max(k, 64)</code>, and an explicit 0 throws.</li>
-<li><code>seed()</code> is a <code>std::optional&lt;uint64_t&gt;</code>, because a file written by <code>hnsw::HierarchicalNSW</code> may record a seed above 32 bits.</li>
-<li>New <code>rabitqlib::SymqgIndex</code> in <code>rabitqlib/index/symqg_index.hpp</code> (#234), which the Python <code>SymqgIndex</code> now wraps:</li>
-<li><code>SymqgIndex(dim, options)</code> takes a <code>SymqgOptions</code> struct (metric, <code>nbits</code> of 32, 4 or 8 with 32 for raw float32, <code>max_degree</code>, <code>ef_construction</code>, <code>init</code>, seed). <code>add</code> builds the graph from every vector, once, and a built or loaded index throws <code>std::logic_error</code> on <code>add</code>. <code>train</code> only checks its input. <code>search</code>, <code>save</code> and the static <code>load</code> follow the Python methods.</li>
-<li>A failed <code>add</code> leaves the index without a graph. <code>add</code> takes a worker count, with 0, the default, for every available CPU.</li>
-<li><code>search</code> takes a <code>GraphSearchOptions</code> struct. Without an <code>ef_search</code> it uses <code>max(k, 64)</code>, a smaller value is raised to <code>k</code>, and an explicit 0 throws; <code>symqg::QuantizedGraph</code> rejects an <code>ef_search</code> below <code>k</code>.</li>
-<li><code>seed()</code>, <code>ef_construction()</code> and <code>init()</code> have no value for a file of a release up to 0.8.</li>
-<li><code>IvfIndex</code>, <code>HnswIndex</code> and <code>SymqgIndex</code> are the supported and documented C++ index API from 0.9. <code>ivf::IVF</code>, <code>hnsw::HierarchicalNSW</code>, <code>symqg::QuantizedGraph</code> and <code>symqg::QGBuilder</code> stay installed at their paths and keep their interfaces apart from the changes listed below, but they leave the documentation and carry no compatibility promise.</li>
-</ul>
-<p>Move to the new classes as follows:</p>
-<table>
-<thead>
-<tr>
-<th>0.8</th>
-<th>0.9</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>IVF(num_points, dim, num_clusters, bits, ...)</code>, then <code>construct(data, centroids, cluster_ids)</code></td>
-<td><code>IvfIndex(dim, num_clusters, options)</code>, <code>set_centroids(centroids)</code>, then <code>add(data, num_points, add_options)</code> with <code>add_options.cluster_ids</code></td>
-</tr>
-<tr>
-<td><code>HierarchicalNSW(max_elements, dim, bits, M, ef_construction, seed, metric)</code>, then <code>construct(...)</code></td>
-<td><code>HnswIndex(dim, options)</code> with <code>options.num_clusters</code>, then the same two calls; capacity grows on <code>add</code></td>
-</tr>
-<tr>
-<td><code>QuantizedGraph(num_points, dim, max_degree, ...)</code> with <code>quantization_bits</code> 0 for raw vectors, then <code>QGBuilder(graph, ef_construction, data).build()</code></td>
-<td><code>SymqgIndex(dim, options)</code> with <code>options.nbits</code> 32 for raw vectors, then <code>add(data, num_points)</code></td>
-</tr>
-<tr>
-<td><code>IVF::search</code>, <code>IVF::search_batch</code>, <code>HierarchicalNSW::search</code> (nested vectors), <code>set_ef</code> with <code>QuantizedGraph::search_batch</code></td>
-<td><code>search(queries, num_queries, k, ids, distances, search_options)</code></td>
-</tr>
-<tr>
-<td><code>Index index; index.load(filename);</code></td>
-<td><code>auto index = IvfIndex::load(filename);</code>, and likewise <code>HnswIndex::load</code> and <code>SymqgIndex::load</code></td>
-</tr>
-<tr>
-<td><code>PID</code> results, <code>kPidMax</code> for a missing IVF or SymphonyQG result</td>
-<td><code>Id</code> results, <code>kNoId</code> for a missing result</td>
-</tr>
-<tr>
-<td><code>dimension()</code>, <code>metric_type()</code>, <code>initializer_type()</code>, <code>max_elements()</code> (HNSW), <code>degree_bound()</code>, <code>quantization_bits()</code> (0 for raw), <code>num_vertices()</code>; <code>IVF::reserve</code>, <code>HierarchicalNSW::resize</code></td>
-<td><code>dim()</code>, <code>metric()</code>, <code>routing()</code>, <code>capacity()</code>, <code>max_degree()</code>, <code>nbits()</code> (32 for raw), <code>num_points()</code>; <code>reserve_cluster</code>, <code>reserve</code></td>
-</tr>
-<tr>
-<td><code>IVF::train(num_points, data, cp)</code>, <code>HierarchicalNSW::train(num_clusters, num_points, data, cp)</code>, <code>HierarchicalNSW::set_centroids(num_clusters, centroids)</code>; <code>add</code> returning <code>void</code> or every label</td>
-<td><code>train(data, num_points)</code> with <code>cp()</code>, <code>set_centroids(centroids)</code>, <code>add</code> returning the first <code>Id</code></td>
-</tr>
-</tbody>
-</table>
-<p>Four differences are not renames: <code>HnswIndex::add</code> uses every CPU unless <code>num_threads</code> is set; <code>HnswIndex::search</code> writes all <code>k</code> slots, padding with <code>kNoId</code> and <code>+inf</code>, where <code>HierarchicalNSW::search</code> returns only the pairs found; a seed is drawn unless given, where <code>HierarchicalNSW</code> defaults to 100; and default thread counts are capped by <code>OMP_NUM_THREADS</code>. The new classes do not offer the matrix rotator, rebuilding with <code>IVF::construct</code>, shrinking with <code>HierarchicalNSW::resize</code>, <code>HierarchicalNSW::cluster_id_of</code>, <code>QuantizedGraph::search_with_scratch</code> with its warm-start hint, <code>QGBuilder</code>'s multi-pass <code>build(n)</code>, <code>reset</code>, <code>refine</code>, <code>avg_degree</code>, <code>check_dup</code> and <code>cache_vectors</code>, or <code>padded_dim()</code>; use the existing classes for them.</p>
-<ul>
-<li>
-<p>The C++ examples in <code>sample/cpp</code> and the IVF <code>add</code> hot-path benchmark use the new classes. <code>symqg_indexing</code> takes <code>nbits</code> (32 for raw vectors, 4 or 8, default 32) and still reads 0 as raw vectors; it no longer prints stage times or the average degree. Its optional thread count 0 selects every available CPU. The default thread counts of <code>symqg_indexing</code> and <code>ivf_rabitq_indexing</code> are now capped by <code>OMP_NUM_THREADS</code>, which they ignored. <code>ivf_rabitq_indexing</code>, <code>hnsw_rabitq_indexing</code> and <code>symqg_indexing</code> accept <code>cosine</code> as the metric and reject unknown metric names; all three used to build an L2 index silently.</p>
-</li>
-<li>
-<p><code>qgkmeans::QGKMeansParameters</code> uses the Python names (#233): <code>graph_degree</code> becomes <code>max_degree</code>, <code>ef_build</code> becomes <code>ef_construction</code>, and <code>quantization_bits</code> (0, 4 or 8) becomes <code>nbits</code> (32, 4 or 8, with 32 for raw float32). The fields keep their order and types. An <code>nbits</code> of 0 is rejected, so code that initialized the field positionally with 0 must pass 32. <code>QGAssigner</code> keeps its constructor, including <code>quantization_bits</code> with 0 for raw storage.</p>
-</li>
-<li>Messages follow the names: <code>QGKMeans nbits must be 4, 8, or 32</code>, <code>QGKMeans max_degree must be a positive multiple of 32</code>, <code>QGKMeans requires more centroids than max_degree</code> and <code>QGKMeans ef_construction and ef_search must be positive</code>.</li>
-<li><code>FinalAssignmentMode::SymphonyQG</code>, an alias of <code>Approximate</code>, is removed.</li>
-<li>
-<p>The aliases <code>qgkmeans::QGKMeansIterationStats</code> and <code>rabitqkmeans::RaBitQKMeansIterationStats</code> are removed; use <code>clustering::KMeansIterationStats</code>.</p>
-</li>
-<li>
-<p><code>MetricType</code> gains <code>METRIC_COSINE</code>, which <code>IVF</code>, <code>HierarchicalNSW</code>, <code>QuantizedGraph&lt;float&gt;</code> and <code>default_training_parameters</code> accept. The indexes normalize their inputs and store inner-product codes; <code>metric_type()</code> returns <code>METRIC_COSINE</code>. Entry points that validate the metric reject it with their existing messages: the stable core API v1, factor computation in the encoders, the query classes, FastScan queries, clustering and the IVF initializers. Code with an exhaustive <code>switch</code> over <code>MetricType</code> may warn about the new value.</p>
-</li>
-<li>
-<p>Loading an index throws <code>rabitqlib::FormatError</code>, a subclass of <code>std::runtime_error</code> in the new header <code>rabitqlib/index/format_error.hpp</code>, for a damaged, mismatched or unsupported file. Failing to open the file still throws <code>std::runtime_error</code>. Files of earlier layouts that threw other exceptions for invalid contents now throw <code>FormatError</code> too: an IVF-RaBitQ file with an invalid metric or a dimension its rotation does not support, which threw <code>std::invalid_argument</code>, and a SymphonyQG file with invalid settings or dimensions, which threw <code>std::invalid_argument</code> or <code>std::length_error</code>.</p>
-</li>
-<li>
-<p><code>ivf::Initializer</code> and its subclasses:</p>
-</li>
-<li><code>save(std::ofstream&amp;, const char*)</code> becomes <code>write(std::ostream&amp;)</code>, and <code>load(std::ifstream&amp;, const char*)</code> becomes <code>read(std::istream&amp;, uint64_t bytes)</code>.</li>
-<li>The HNSW initializer no longer writes a sidecar itself.</li>
-<li>New accessors report what format-2 files record, or no value when unknown:</li>
-<li><code>IVF::seed()</code>;</li>
-<li><code>HierarchicalNSW::seed()</code>;</li>
-<li><code>QuantizedGraph&lt;float&gt;::seed()</code>, <code>ef_construction()</code> and <code>initialization()</code>.</li>
-<li><code>symqg::QGInitialization</code> moves from <code>qg_builder.hpp</code> to <code>rabitqlib/index/symqg/types.hpp</code>, which <code>qg.hpp</code>, and through it <code>qg_builder.hpp</code>, includes.</li>
-<li>
-<p>The vendored hnswlib adds <code>saveIndex(std::ostream&amp;)</code> and <code>loadIndex(std::istream&amp;, size_t bytes, ...)</code>; the path overloads are unchanged.</p>
-</li>
-<li>
-<p><code>rabitqlib::ceil_log2</code> in <code>rabitqlib/utils/tools.hpp</code> shifts a <code>size_t</code>, so an input of 2^32 or more is no longer undefined on 64-bit Windows, where <code>unsigned long</code> has 32 bits (#247). The library does not call it.</p>
-</li>
-<li>
-<p><code>rabitqlib::distance_ratio</code> and <code>rabitqlib::horizontal_avg</code> are removed from <code>rabitqlib/utils/tools.hpp</code> (#262). They were evaluation helpers for the C++ samples, and the library does not call them. <code>distance_ratio</code> read out of bounds for a missing result ID (<code>kNoId</code> or <code>kPidMax</code>), and <code>horizontal_avg</code> read out of bounds for empty or ragged input and averaged negative integer columns wrongly, for example <code>horizontal_avg&lt;int&gt;</code> gave 1431655764 for three rows of -1. Code that uses them needs its own version that handles these inputs; the samples now average their measurements with a local helper. <code>tools.hpp</code> no longer includes <code>&lt;queue&gt;</code>, so code that used <code>std::priority_queue</code> through RaBitQ headers must include <code>&lt;queue&gt;</code> itself.</p>
-</li>
-<li>
-<p><code>MatrixRotator</code>, which <code>choose_rotator</code> returns for <code>RotatorType::MatrixRotator</code> and <code>IVF</code> and <code>QuantizedGraph</code> use when given it, draws a Haar-distributed rotation, as described for <code>quant.Rotator</code> above. A given seed now produces a different matrix; saved rotators and indexes keep theirs.</p>
-</li>
-<li>
-<p>The installed CMake package satisfies <code>find_package(rabitqlib X.Y[.Z])</code> only when the major and minor versions match: <code>find_package(rabitqlib 0.8)</code> no longer finds 0.9, which <code>SameMajorVersion</code> compatibility allowed, and a version range must stay within one minor release, such as <code>0.9...&lt;0.10</code>. Before 1.0 a minor release may break the API.</p>
-</li>
-</ul>
-<h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
-<p>From 0.8, first run your code on 0.8.5 and replace every form that raises a
-<code>DeprecationWarning</code>, using the <a href="../../python_migration/#from-08-to-09">migration guide</a>;
-each replacement also works in 0.9. The same section lists the changes that come without
-a warning, including <code>int64</code> IDs and index format 2. Files saved by every earlier release
-load in 0.9, but releases up to 0.8 cannot read files that 0.9 saves, so keep a copy
-saved by 0.8 if you may downgrade. Rebuild C++ consumers with matching headers and
-libraries; no cross-version C++ binary ABI is promised.</p>
-<p>When upgrading from 0.7, follow the <a href="../0.8.0/">0.8.0 release notes</a> and the
-<a href="../../python_migration/">migration guide</a>.</p>
+<p><a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.9.0.md">Full notes</a>,
+with every change and measurement.</p>
 
 
 

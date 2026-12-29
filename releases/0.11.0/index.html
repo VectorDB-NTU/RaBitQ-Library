@@ -776,6 +776,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#before-you-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you upgrade
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ivf-ssd" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -798,76 +809,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#python-changes" class="md-nav__link">
+  <a href="#also-new" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Python changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#c-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        C++ changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#performance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Performance
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#index-files" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Index files
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#downstream" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Downstream
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#upgrading" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Upgrading
+        Also new
       
     </span>
   </a>
@@ -2698,6 +2643,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#before-you-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Before you upgrade
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#ivf-ssd" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2720,76 +2676,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#python-changes" class="md-nav__link">
+  <a href="#also-new" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Python changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#c-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        C++ changes
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#performance" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Performance
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#index-files" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Index files
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#documentation" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Documentation
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#downstream" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Downstream
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#upgrading" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Upgrading
+        Also new
       
     </span>
   </a>
@@ -2822,62 +2712,32 @@
 
 
 <h1 id="rabitq-library-0110">RaBitQ Library 0.11.0<a class="headerlink" href="#rabitq-library-0110" title="Permanent link">&para;</a></h1>
-<p>This release adds IVF-SSD, a C++ index for Linux that keeps most of its data on SSD, and
-Python wheels for CPython 3.15. IVF-RaBitQ with HNSW routing becomes faster at small <code>nprobe</code>
-but can lose some recall there, also for saved indexes. The C++ helpers that 0.10 deprecated
-are removed. Files of the three existing index types work in both directions between 0.10
-and 0.11, and the stable core API v1 is unchanged. There is no 0.10.2; these notes cover
-everything since 0.10.1.</p>
-<p>Before you upgrade:</p>
+<p>This release adds IVF-SSD, a C++ index for Linux that keeps most of its data on SSD, and wheels
+for Python 3.15. It removes the C++ helpers that 0.10 deprecated. IVF-RaBitQ, HNSW-RaBitQ and
+SymphonyQG files work in both directions between 0.10 and 0.11, and the stable core API v1 is
+unchanged.</p>
+<h2 id="before-you-upgrade">Before you upgrade<a class="headerlink" href="#before-you-upgrade" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>IVF-RaBitQ with HNSW routing:</strong> if you search with <code>nprobe</code> below 384, or with the
-  default <code>nprobe</code> and fewer than 6,136 clusters, measure recall again and raise <code>nprobe</code> if
-  needed (<a href="#ivf-rabitq-with-hnsw-routing">details</a>).</li>
-<li><strong>C++ programs:</strong> request <code>find_package(rabitqlib 0.11)</code>, rebuild, replace the removed
-  helpers and include the standard headers you use (<a href="#c-changes">details</a>).</li>
-<li><strong>Python:</strong> booleans mixed into ID sequences now raise <code>ValueError</code>
-  (<a href="#python-changes">details</a>).</li>
+<li><strong>IVF-RaBitQ with HNSW routing:</strong> measure recall again if you search with <code>nprobe</code> below 384
+  (<a href="#ivf-rabitq-with-hnsw-routing">details</a>).</li>
+<li><strong>Python:</strong> booleans mixed into ID sequences raise <code>ValueError</code> (#328). In 0.10,
+  <code>remove([3, True])</code> also removed point 1.</li>
+<li><strong>C++:</strong> request <code>find_package(rabitqlib 0.11)</code>, rebuild, replace the 17 removed helpers and
+  include the standard headers you use (#345). The
+  <a href="../../modular_migration/#from-010-to-011">C++ migration guide</a> lists each step.</li>
 </ul>
 <h2 id="ivf-ssd">IVF-SSD<a class="headerlink" href="#ivf-ssd" title="Permanent link">&para;</a></h2>
-<p><code>IvfSsdIndex</code> (#344) is for datasets whose quantized codes or raw vectors do not fit in
-memory. It implements <a href="https://arxiv.org/abs/2610.02652">RaBitQ-SSD</a>: a prefix of each
-one-bit code stays in memory to estimate distances and prune candidates, and the rest of
-each multi-bit code, or the raw vector, is read from SSD. See the
-<a href="../../index/ivf_ssd/">IVF-SSD guide</a>.</p>
-<ul>
-<li><strong>Availability:</strong> C++ on Linux only. It is off by default: configure with
-  <code>-DRABITQ_BUILD_IVF_SSD=ON</code> and link <code>rabitqlib::ivf_ssd</code>. It needs libaio, which is
-  licensed under LGPL-2.1-or-later, and a file system that supports <code>O_DIRECT</code>. The Python
-  wheels do not contain it.</li>
-<li><strong>Supported data:</strong> float32 or uint8 vectors, L2 or inner product, 2–9 bits or raw vectors
-  (<code>nbits</code> 32). For cosine similarity, normalize the vectors and use inner product.</li>
-<li><strong>Workflow:</strong> <code>save</code> finishes the build and makes the index searchable. A saved or loaded
-  index is read-only: points can be neither added nor removed. A memory budget lets <code>add</code>
-  keep points on disk until <code>save</code>; if such a <code>save</code> fails midway, the added points are lost.</li>
-<li><strong>Files:</strong> an index is a main file and its companion, <code>&lt;name&gt;.ssd</code>; keep them together.
-  Save to a new name instead of overwriting an index you still need, because the two files are
-  replaced one after the other. Later releases will read the files that 0.11 writes; 0.10
-  cannot read them.</li>
-<li>The same search can return slightly different results from run to run, because they depend
-  on the order in which reads complete.</li>
-</ul>
+<p><code>IvfSsdIndex</code> (#344) is for datasets whose codes or raw vectors do not fit in memory. It
+implements <a href="https://arxiv.org/abs/2610.02652">RaBitQ-SSD</a>. It is C++ and Linux only, off by
+default and not in the Python wheels: see the <a href="../../index/ivf_ssd/">IVF-SSD guide</a>.</p>
 <h2 id="ivf-rabitq-with-hnsw-routing">IVF-RaBitQ with HNSW routing<a class="headerlink" href="#ivf-rabitq-with-hnsw-routing" title="Permanent link">&para;</a></h2>
-<p><code>IvfIndex</code> with HNSW routing now searches the centroid graph with a window of <code>2 * nprobe</code>
-centroids instead of <code>max(768, 2 * nprobe)</code> (#344). Below <code>nprobe</code> 384 a query does less
-work, but it can miss a nearby cluster and lose recall. From 384 nothing changes.</p>
-<p>This affects C++ and Python, new indexes and indexes saved by earlier releases, whenever the
-routing is HNSW; <code>routing</code> (C++ <code>routing()</code>) tells you. HNSW is used when you choose it, when
-<code>auto</code> does, from 60,000 clusters, and in indexes saved before 0.6.0 that have 20,000 clusters
-or more. The default <code>nprobe</code> is a sixteenth of the clusters, so without an explicit <code>nprobe</code>
-only indexes with fewer than 6,136 clusters are affected, for which <code>auto</code> never chooses HNSW.
-Flat and Flat RaBitQ routing do not change, and neither does the way <code>add</code> assigns points to
-clusters.</p>
-<p>To get the old recall back, raise <code>nprobe</code>. In the measurement below, 1 or 2 more probes were
-enough up to <code>nprobe</code> 32, and about 3% more at 64, 128 and 256.</p>
+<p>Below <code>nprobe</code> 384, <code>IvfIndex</code> with HNSW routing searches the centroid graph less widely (#344).
+It is faster but can lose some recall, also on saved indexes. Nothing changes from 384, or with
+Flat or Flat RaBitQ routing. One or two more probes restored the old recall up to <code>nprobe</code> 32, and about
+3% more at 64 to 256.</p>
 <table>
 <thead>
 <tr>
-<th>Clusters</th>
 <th><code>nprobe</code></th>
 <th>Recall@10, 0.10.1</th>
 <th>Recall@10, 0.11</th>
@@ -2886,180 +2746,35 @@ enough up to <code>nprobe</code> 32, and about 3% more at 64, 128 and 256.</p>
 </thead>
 <tbody>
 <tr>
-<td>65,536</td>
 <td>8</td>
 <td>0.619</td>
 <td>0.605</td>
 <td>16×</td>
 </tr>
 <tr>
-<td>65,536</td>
 <td>32</td>
 <td>0.849</td>
 <td>0.845</td>
 <td>6.2×</td>
 </tr>
 <tr>
-<td>65,536</td>
 <td>128</td>
 <td>0.958</td>
 <td>0.958</td>
 <td>2.7×</td>
 </tr>
-<tr>
-<td>16,384</td>
-<td>8</td>
-<td>0.711</td>
-<td>0.699</td>
-<td>11×</td>
-</tr>
-<tr>
-<td>16,384</td>
-<td>32</td>
-<td>0.903</td>
-<td>0.901</td>
-<td>4.3×</td>
-</tr>
-<tr>
-<td>16,384</td>
-<td>128</td>
-<td>0.975</td>
-<td>0.975</td>
-<td>1.9×</td>
-</tr>
 </tbody>
 </table>
-<p>The loss grows as <code>nprobe</code> falls: at <code>nprobe</code> 1, Recall@10 fell from 0.218 to 0.175 with
-65,536 clusters and from 0.286 to 0.237 with 16,384. These numbers compare 0.10.1 with the
-development tree of 0.11 on the same saved indexes: one million Wikipedia vectors of 768
-dimensions, L2, 7 bits, one thread on one core of a shared x86-64 server. The speedup is
-close to the best case, because these clusters hold only about 15 or 61 points, so choosing
-them takes most of the time; it is smaller when clusters hold more points. The contributor
-measured recall on ten million Wikipedia vectors with 78,125 clusters: 0.617 to 0.594 at
-<code>nprobe</code> 8, 0.823 to 0.817 at 32 and 0.939 to 0.938 at 128.</p>
-<h2 id="python-changes">Python changes<a class="headerlink" href="#python-changes" title="Permanent link">&para;</a></h2>
+<p>Measured on one million 768-dimensional Wikipedia vectors with 65,536 clusters. The speedup is
+smaller when clusters hold more points.</p>
+<h2 id="also-new">Also new<a class="headerlink" href="#also-new" title="Permanent link">&para;</a></h2>
 <ul>
-<li>Wheels for CPython 3.15 on Linux x86-64 and ARM64, Windows x86-64 and macOS ARM64, next to
-  3.11–3.14 (#347). There are no wheels for free-threaded builds.</li>
-<li>Sequences of IDs or indices that mix booleans with integers raise <code>ValueError</code>, for example
-  <code>ids must contain integers; got bool at position 1</code> (#328). In 0.10, <code>remove([3, True])</code>
-  read <code>True</code> as ID 1 and removed point 1 without an error. The check covers <code>remove</code> and
-  <code>cluster_ids</code> in <code>add</code>, and <code>indices</code> in <code>rabitqlib.quant</code>. Boolean arrays were already
-  rejected.</li>
-<li><code>repr()</code> of <code>RaBitQKMeans</code>, <code>QGKMeans</code> and <code>QGEMeans</code> shows their main settings, for example
-  <code>RaBitQKMeans(d=65, k=33, niter=2, spherical=False, seed=123)</code> (#324).</li>
+<li>Encoding with 2–9 bits is faster on ARM64 (#346): 1.4 to 2.1 times on an Apple M1 Max, measured
+  by the contributor.</li>
+<li><code>repr()</code> of the k-means classes shows their main settings (#324).</li>
 </ul>
-<h2 id="c-changes">C++ changes<a class="headerlink" href="#c-changes" title="Permanent link">&para;</a></h2>
-<ul>
-<li><code>find_package(rabitqlib 0.10)</code> does not find 0.11, because the package accepts only its own
-  minor version. Request <code>0.11</code>, or a range such as <code>0.11...&lt;0.12</code>, and rebuild your program;
-  no binary compatibility between releases is promised.</li>
-<li>
-<p>The 17 functions that 0.10.0 and 0.10.1 marked <code>[[deprecated]]</code> are removed (#345). The
-  library itself did not use them.</p>
-<table>
-<thead>
-<tr>
-<th>Header</th>
-<th>Removed</th>
-<th>Use instead</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>utils/space.hpp</code></td>
-<td><code>load_unaligned_u64</code></td>
-<td><code>std::memcpy</code></td>
-</tr>
-<tr>
-<td></td>
-<td><code>mask_ip_x0_q_old</code></td>
-<td><code>mask_ip_x0_q</code>, with the same arguments</td>
-</tr>
-<tr>
-<td></td>
-<td><code>vec_rescale</code>, <code>normalize_vec</code>, <code>excode_ipimpl::ip_fxi</code>, <code>reverse_bits</code>, <code>reverse_bits_u64</code>, <code>ip_x0_q</code>, <code>ip_bin_bin</code>, <code>ip_byte_bin</code>, <code>popcount</code></td>
-<td>No replacement</td>
-</tr>
-<tr>
-<td><code>utils/warmup_space.hpp</code></td>
-<td><code>warmup_ip_x0_q&lt;BQuery&gt;</code></td>
-<td>No replacement; <code>warmup_ip_x0_q_512</code> reads a different query layout</td>
-</tr>
-<tr>
-<td><code>utils/tools.hpp</code></td>
-<td><code>round_up_to_multiple_of&lt;T&gt;</code></td>
-<td><code>round_up_to_multiple</code>, which returns <code>size_t</code> instead of <code>T</code></td>
-</tr>
-<tr>
-<td></td>
-<td><code>assert_integral</code>, <code>assert_floating</code>, <code>rand_integer</code>, <code>is_powerof2</code></td>
-<td>No replacement</td>
-</tr>
-</tbody>
-</table>
-</li>
-<li>
-<p>Four headers bring in fewer standard headers (#345): <code>core/rotator.hpp</code>,
-  <code>core/estimator.hpp</code>, <code>utils/space.hpp</code> and <code>utils/tools.hpp</code>. None of them brings in
-  <code>&lt;array&gt;</code>, <code>&lt;functional&gt;</code>, <code>&lt;thread&gt;</code> and <code>&lt;unordered_map&gt;</code> any more; all but
-  <code>core/rotator.hpp</code> also lose <code>&lt;numeric&gt;</code> and <code>&lt;random&gt;</code>; the two <code>utils</code> headers lose
-  <code>&lt;string&gt;</code>; and <code>utils/tools.hpp</code> also loses <code>&lt;cmath&gt;</code>, <code>&lt;cstdint&gt;</code> and <code>&lt;vector&gt;</code>. A program
-  that relied on this stops compiling; include the standard headers you use. These are the
-  common ones, found with GCC 14; other standard libraries may differ.</p>
-</li>
-<li>No installed header is removed or renamed, and the members and data layouts of the
-  <a href="../../rabitq/advanced_api/#changes-in-011">provisional advanced API</a> are unchanged.</li>
-</ul>
-<h2 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h2>
-<ul>
-<li>Encoding with 2–9 bits and the default <code>fast_quantization=False</code> is faster on ARM64, which
-  now searches the rescaling factor with NEON (#346). The contributor measured 1.4 to 2.1
-  times the speed on an Apple M1 Max, at 1,024 dimensions on one thread; we have not
-  reproduced these numbers. The codes were the same as before in all of the contributor's
-  tests. One-bit encoding, <code>fast_quantization=True</code> and x86-64 do not change.</li>
-<li>IVF-RaBitQ with HNSW routing is faster below <code>nprobe</code> 384; see
-  <a href="#ivf-rabitq-with-hnsw-routing">above</a>.</li>
-</ul>
-<h2 id="index-files">Index files<a class="headerlink" href="#index-files" title="Permanent link">&para;</a></h2>
-<p>IVF-RaBitQ, HNSW-RaBitQ and SymphonyQG files keep their format. We saved 54 small indexes with
-0.10.1 and with 0.11.0, covering the three index types, all metrics, all routings and several
-bit widths. Each release loaded the files of both and, with every cluster of the IVF indexes
-probed, returned identical IDs and distances; at a small <code>nprobe</code>, HNSW routing differs as
-described <a href="#ivf-rabitq-with-hnsw-routing">above</a>. The files of the two releases differ only in
-the recorded library version and the header checksum. Files from earlier releases still load.
-See <a href="../../index/usage/#index-file-compatibility">index file compatibility</a>.</p>
-<h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
-<ul>
-<li>A <a href="../../text_embeddings/">guide to searching text embeddings</a> (#340) and a notebook that
-  runs the same workflow on Colab (#329).</li>
-<li>A generated <a href="../../api/indexes/">Python API reference</a> (#341).</li>
-<li><a href="../../benchmarks/bench/">Benchmarks</a> measured again with 0.10.1 and more baselines.</li>
-</ul>
-<h2 id="downstream">Downstream<a class="headerlink" href="#downstream" title="Permanent link">&para;</a></h2>
-<p>The release candidate was checked with two downstream projects on Linux x86-64 (Xeon Gold
-6418H, GCC 14.3, Python 3.13, with the Python wheel built with native optimization OFF), and
-compared with 0.10.1:</p>
-<ul>
-<li><strong>txtai 9.16.0</strong>, through its <code>rabitq</code> backend: its <code>testrabitq</code> passes 7 of 7, as with
-  0.10.1. In a seeded 10,000 × 240 check through <code>ANNFactory</code>, IVF-RaBitQ (nbits 1, 4 and 32)
-  and HNSW-RaBitQ (nbits 1 and 4) build, search, save and load with the same ID and score
-  conventions and identical results after reloading. IVF appends and deletes work, and deleted
-  IDs stay absent after save and load. Indexes saved by txtai with 0.10.1 load with identical
-  IDs and scores. Over 33 fixed seeds on 20,000 Contriever embeddings and on 10,000 × 240
-  Gaussian vectors, the mean Recall@10 differences from 0.10.1 for HNSW-RaBitQ nbits 1 and 4
-  (<code>efsearch</code> 64, 128 and 1000) and for IVF-RaBitQ nbits 1 after deletes lie between −0.0007
-  and +0.0015, with every Welch 95% interval inside ±0.006.</li>
-<li><strong>zvec main <code>c565d212</code></strong>, which uses core and FastScan at 0.10.1: its four RaBitQ test
-  targets pass 40 of 40, as with 0.10.1, without changes to its sources and without compiler
-  warnings.</li>
-<li>Not tested: zvec on Windows, ARM64 and macOS; txtai with GPUs or at large scale.</li>
-</ul>
-<h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
-<p>Python code that runs on 0.10 runs on 0.11, except that booleans mixed into ID sequences are
-rejected; see the <a href="../../python_migration/#from-010-to-011">Python migration guide</a>. C++
-programs follow the <a href="../../modular_migration/#from-010-to-011">C++ migration guide</a>. When
-upgrading from 0.9, also follow the <a href="../0.10.0/">0.10.0</a> and <a href="../0.10.1/">0.10.1</a> notes.</p>
+<p><a href="https://github.com/VectorDB-NTU/RaBitQ-Library/blob/v0.11.1/docs/docs/releases/0.11.0.md">Full notes</a>,
+with every change and measurement.</p>
 
 
 
