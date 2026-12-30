@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <random>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -132,20 +133,49 @@ TEST(VisitedSetTest, BackendsRemainBehaviorallyEquivalent) {
     }
 }
 
-TEST(HashBasedVisitedSetTest, HandlesCollidingIds) {
+// Small tables filled to the load limit, so that probe runs cross the end of the table.
+TEST(HashBasedVisitedSetTest, ProbesWrapAndClearKeepsCapacity) {
     HashBasedVisitedSet visited(1024, 1);
-    const std::vector<PID> colliding_ids{0, 32, 64, 96, 128, 1023};
+    const size_t capacity = rabitqlib::HashBasedVisitedSetTestAccess::capacity(visited);
+    std::mt19937 generator(42);
+    std::unordered_set<PID> expected;
 
-    for (PID id : colliding_ids) {
-        visited.set(id);
+    for (int round = 0; round < 200; ++round) {
+        visited.clear();
+        for (PID id : expected) {
+            ASSERT_FALSE(visited.get(id)) << "round=" << round << " id=" << id;
+        }
+        expected.clear();
+        while (expected.size() < capacity / 2) {
+            const auto id = static_cast<PID>(generator());
+            ASSERT_EQ(visited.test_and_set(id), !expected.insert(id).second);
+        }
+        for (PID id : expected) {
+            ASSERT_TRUE(visited.get(id)) << "round=" << round << " id=" << id;
+        }
+        for (size_t i = 0; i < capacity; ++i) {
+            const auto id = static_cast<PID>(generator());
+            ASSERT_EQ(visited.get(id), expected.count(id) != 0);
+        }
     }
-    for (PID id : colliding_ids) {
-        EXPECT_TRUE(visited.get(id)) << "id=" << id;
-    }
+    // clear() resets the load, so reusing the set never grows the table.
+    EXPECT_EQ(rabitqlib::HashBasedVisitedSetTestAccess::capacity(visited), capacity);
+}
 
-    visited.clear();
-    for (PID id : colliding_ids) {
-        EXPECT_FALSE(visited.get(id)) << "id=" << id;
+TEST(HashBasedVisitedSetTest, GrowthRehashWraps) {
+    std::mt19937 generator(7);
+    for (int round = 0; round < 200; ++round) {
+        HashBasedVisitedSet visited(1024, 1);
+        const size_t capacity = rabitqlib::HashBasedVisitedSetTestAccess::capacity(visited);
+        std::vector<PID> ids(capacity / 2 + 1);
+        for (PID& id : ids) {
+            id = static_cast<PID>(generator());
+            visited.set(id);
+        }
+        ASSERT_GT(rabitqlib::HashBasedVisitedSetTestAccess::capacity(visited), capacity);
+        for (PID id : ids) {
+            ASSERT_TRUE(visited.get(id)) << "round=" << round << " id=" << id;
+        }
     }
 }
 
