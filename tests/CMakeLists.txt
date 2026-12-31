@@ -339,6 +339,8 @@ if(RABITQ_BUILD_INDEX)
     endif()
 
     if(RABITQ_BUILD_SAMPLES)
+        add_test(NAME QuickStartExample COMMAND quick_start)
+
         # The Python CLI integration test validates indexes without Python bindings.
         add_executable(cpp_example_index_check integration/cpp_example_index_check.cpp)
         target_link_libraries(cpp_example_index_check PRIVATE rabitqlib::index)

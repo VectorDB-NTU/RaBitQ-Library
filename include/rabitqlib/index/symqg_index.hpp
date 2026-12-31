@@ -57,7 +57,7 @@ class SymqgIndex {
 
     // Load an index saved by any release; it is built, so add throws. filename is UTF-8
     // on Windows and native path bytes on POSIX, here and in save.
-    static SymqgIndex load(const char* filename);
+    [[nodiscard]] static SymqgIndex load(const char* filename);
 
     // Requires a built or loaded index. Releases up to 0.8 cannot read the file,
     // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded

@@ -71,7 +71,7 @@ class IvfIndex {
 
     // Load an index saved by any release, with its rotation; the result is trained.
     // filename is UTF-8 on Windows and native path bytes on POSIX, here and in save.
-    static IvfIndex load(const char* filename);
+    [[nodiscard]] static IvfIndex load(const char* filename);
 
     // Requires at least one stored point. Releases up to 0.8 cannot read the file,
     // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded

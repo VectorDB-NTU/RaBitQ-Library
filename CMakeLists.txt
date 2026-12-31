@@ -10,26 +10,28 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Samples and native tuning default to ON only when this project is the top-level build, not
+# under add_subdirectory or FetchContent. PROJECT_IS_TOP_LEVEL would need CMake 3.21.
+set(rabitq_top_level_default OFF)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(rabitq_top_level_default ON)
+endif()
+
 option(RABITQ_BUILD_FASTSCAN "Build batch scoring and FastScan SIMD kernels" ON)
 option(RABITQ_BUILD_INDEX "Build ANN indexes and clustering" ON)
 option(RABITQ_BUILD_IVF_SSD "Build the IVF-SSD index (requires Linux and libaio)" OFF)
-option(RABITQ_BUILD_SAMPLES "Build C++ sample programs" ON)
+option(RABITQ_BUILD_SAMPLES "Build C++ sample programs" ${rabitq_top_level_default})
 option(RABITQ_BUILD_TESTS "Build C++ tests" OFF)
 option(RABITQ_BUILD_BENCHMARKS "Build component quantization and hot-path benchmarks" OFF)
 option(RABITQ_BUILD_PYTHON_BINDINGS "Build Python bindings" OFF)
 option(RABITQ_USE_OPENMP "Use OpenMP for parallel helpers (required by ANN indexes)" ON)
 option(RABITQ_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-# Native tuning defaults to ON only when this project is the top-level build; add_subdirectory
-# and FetchContent consumers get portable code unless they opt in. Distributed packages must
-# set it OFF explicitly. PROJECT_IS_TOP_LEVEL would need CMake 3.21.
-set(rabitq_native_default OFF)
-if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
-    set(rabitq_native_default ON)
-endif()
+# Embedding projects get portable code unless they opt in. Distributed packages must set this
+# OFF explicitly.
 option(
     RABITQ_ENABLE_NATIVE_OPTIMIZATION
     "Optimize generic code for the build machine"
-    ${rabitq_native_default}
+    ${rabitq_top_level_default}
 )
 # Local race checks of the C++ tests; see tests/README.md. Not run in CI.
 option(RABITQ_ENABLE_TSAN "Enable ThreadSanitizer" OFF)

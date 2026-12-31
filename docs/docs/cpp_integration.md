@@ -73,6 +73,10 @@ for Linux ARM64, Windows, and Apple Silicon.
 
 ## C++ examples
 
+For a first program that needs no dataset, with a `CMakeLists.txt` that fetches the library,
+see the [C++ quick start](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/README.md#c)
+in the README. The build above also compiles it, as `bin/quick_start`.
+
 ANN example executables are written to `bin/`. Their source demonstrates complete
 indexing and querying workflows with the index classes `IvfIndex`, `HnswIndex` and
 `SymqgIndex` from `rabitqlib/index/ivf_index.hpp`, `hnsw_index.hpp` and
@@ -108,6 +112,22 @@ set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::index)
 ```
+
+v0.11.1 and earlier build the samples by default even here, so the `RABITQ_BUILD_SAMPLES`
+line turns them off. Later releases build them by default only when RaBitQ-Library is the
+top-level project.
+
+Configure your project with a build type:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
+
+<a id="build-type"></a>
+The library is compiled with your project's build type and does not choose one for you:
+with none set, Makefile and Ninja builds compile it without optimization, and it runs many
+times slower.
 
 For IVF-SSD, also set `RABITQ_BUILD_IVF_SSD` to `ON` before `add_subdirectory`, and link
 `rabitqlib::ivf_ssd` instead.
@@ -291,7 +311,9 @@ FetchContent_MakeAvailable(rabitqlib)
 target_link_libraries(my_program PRIVATE rabitqlib::core)
 ```
 
-To fetch remotely, replace `SOURCE_DIR` with `GIT_REPOSITORY` and a pinned `GIT_TAG`.
+Configure with `-DCMAKE_BUILD_TYPE=Release` here too, for the [same reason](#build-type).
+To fetch remotely, replace `SOURCE_DIR` with `GIT_REPOSITORY` and a pinned `GIT_TAG`, as the
+[C++ quick start](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/README.md#c) does.
 The local test does not validate network access or any package-manager integration.
 
 ### Run the core example
@@ -304,7 +326,7 @@ input alive through estimation. All internal buffers use the rotator's padded di
 No ANN index is constructed.
 
 ```bash
-cmake -S sample/cpp/core -B build-core-example \
+cmake -S sample/cpp/core -B build-core-example -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$HOME/.local/rabitqlib-core"
 cmake --build build-core-example
 ctest --no-tests=error --test-dir build-core-example --output-on-failure

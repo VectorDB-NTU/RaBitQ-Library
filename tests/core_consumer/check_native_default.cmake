@@ -1,8 +1,8 @@
 # Run with -DRABITQ_SOURCE_DIR=<checkout> -DWORK_DIR=<scratch directory> -DGENERATOR=<name>
 # [-DGENERATOR_PLATFORM=...] [-DGENERATOR_TOOLSET=...] [-DMAKE_PROGRAM=...]
 # [-DCXX_COMPILER=...] -P check_native_default.cmake.
-# Checks the default of RABITQ_ENABLE_NATIVE_OPTIMIZATION: ON for a top-level build,
-# OFF under add_subdirectory unless the parent opts in.
+# Checks the defaults of RABITQ_ENABLE_NATIVE_OPTIMIZATION and RABITQ_BUILD_SAMPLES: ON for
+# a top-level build, OFF under add_subdirectory unless the parent opts in.
 #
 # Configure only, never build: ccache keys -march=native literally, so building the
 # native top-level case in a ccache-enabled CI job could cache objects that a runner
@@ -33,7 +33,7 @@ if(NOT GENERATOR MATCHES "^(Visual Studio|Xcode)")
 endif()
 # Core only without OpenMP: no OpenMP discovery (macOS) and no googletest download.
 set(core_options -DRABITQ_BUILD_INDEX=OFF -DRABITQ_BUILD_FASTSCAN=OFF
-    -DRABITQ_USE_OPENMP=OFF -DRABITQ_BUILD_SAMPLES=OFF -DRABITQ_BUILD_TESTS=OFF)
+    -DRABITQ_USE_OPENMP=OFF -DRABITQ_BUILD_TESTS=OFF)
 
 # option() never replaces a cached value, so every case starts from an empty directory.
 file(REMOVE_RECURSE "${WORK_DIR}")
@@ -49,14 +49,15 @@ function(configure source binary)
 endfunction()
 
 configure("${RABITQ_SOURCE_DIR}" "${WORK_DIR}/top-level")
-file(STRINGS "${WORK_DIR}/top-level/CMakeCache.txt" native_entry
-    REGEX "^RABITQ_ENABLE_NATIVE_OPTIMIZATION:BOOL=")
-if(NOT native_entry STREQUAL "RABITQ_ENABLE_NATIVE_OPTIMIZATION:BOOL=ON")
-    message(FATAL_ERROR "Top-level native default is not ON: '${native_entry}'")
-endif()
+foreach(option IN ITEMS RABITQ_ENABLE_NATIVE_OPTIMIZATION RABITQ_BUILD_SAMPLES)
+    file(STRINGS "${WORK_DIR}/top-level/CMakeCache.txt" entry REGEX "^${option}:BOOL=")
+    if(NOT entry STREQUAL "${option}:BOOL=ON")
+        message(FATAL_ERROR "Top-level ${option} default is not ON: '${entry}'")
+    endif()
+endforeach()
 
-# Read the value rabitq_core received rather than the parent's cache, which has no entry
-# when a parent sets a normal variable.
+# Read the value rabitq_core received and whether a sample target exists rather than the
+# parent's cache, which has no entry when a parent sets a normal variable.
 file(MAKE_DIRECTORY "${WORK_DIR}/parent")
 file(WRITE "${WORK_DIR}/parent/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.20)
@@ -67,6 +68,11 @@ if(NOT options MATCHES "<BOOL:([^>]*)>,[^;]*:-march=native>")
     message(FATAL_ERROR "No -march=native option on rabitq_core: ${options}")
 endif()
 message(STATUS "rabitq_core native optimization: ${CMAKE_MATCH_1}")
+if(TARGET core_example)
+    message(STATUS "rabitq samples: ON")
+else()
+    message(STATUS "rabitq samples: OFF")
+endif()
 ]=])
 
 function(check_parent name expected)
@@ -79,8 +85,11 @@ function(check_parent name expected)
         message(FATAL_ERROR
             "add_subdirectory (${name}) native option is '${CMAKE_MATCH_1}', expected ${expected}")
     endif()
+    if(NOT configure_output MATCHES "rabitq samples: ${expected}\n")
+        message(FATAL_ERROR "add_subdirectory (${name}) samples are not ${expected}")
+    endif()
 endfunction()
 
 check_parent(default OFF)
-check_parent(opt-in ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON)
-message(STATUS "Native optimization defaults are correct")
+check_parent(opt-in ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON -DRABITQ_BUILD_SAMPLES=ON)
+message(STATUS "Native optimization and sample defaults are correct")

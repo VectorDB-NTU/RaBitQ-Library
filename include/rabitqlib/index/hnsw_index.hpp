@@ -68,7 +68,7 @@ class HnswIndex {
     // with 16 clusters to train; add does not train such an index, so call train or
     // set_centroids before add. filename is UTF-8 on Windows and native path bytes on
     // POSIX, here and in save.
-    static HnswIndex load(const char* filename);
+    [[nodiscard]] static HnswIndex load(const char* filename);
 
     // Requires at least one stored point. Releases up to 0.8 cannot read the file,
     // and 0.9 cannot read an index created by 0.10 (FHT/block rotation); a file loaded

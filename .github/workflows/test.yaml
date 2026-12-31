@@ -269,7 +269,7 @@ jobs:
           RABITQ_REQUIRE_DIRECT_IO: "1"
         run: >-
           ctest --test-dir build --output-on-failure --no-tests=error -LE compile-failure
-          -R 'MatrixDispatchTest|FloatDistance|FastScan|QGKMeansTest.TrainsAndReturnsAssignmentsForFinalCentroids|RaBitQKMeansTest.FinalModesKeepFlatLloydAssignmentsAcrossClusterCounts|IvfSsd'
+          -R 'MatrixDispatchTest|FloatDistance|FastScan|QGKMeansTest.TrainsAndReturnsAssignmentsForFinalCentroids|RaBitQKMeansTest.FinalModesKeepFlatLloydAssignmentsAcrossClusterCounts|IvfSsd|QuickStartExample'
       - name: Install example test dependencies
         run: python -m pip install numpy pytest
       - name: Test C++ examples
