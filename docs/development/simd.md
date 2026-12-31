@@ -128,8 +128,8 @@ ISA-flagged source must depend on a type local to that source, as the HNSW kerne
 `src/index/hnsw/hnsw_search_*.cpp` keep their `Kernel` types in an anonymous namespace and
 only traverse the graph. Query preparation, centroid distances, acquiring the visited set
 and search buffer, and result formatting run in generic code
-(`HierarchicalNSW::search_knn_sorted_with`). The visited set's hash-table spill path is
-compiled once in `src/index/common/visited_set_hash.cpp`. Other calls inside a `Kernel` template
+(`HierarchicalNSW::search_knn_sorted_with`). The visited set's cold table-growth and
+epoch-reset paths are compiled once in `src/index/common/visited_set_hash.cpp`. Other calls inside a `Kernel` template
 that do not depend on `Kernel`, such as search-buffer operations, stay safe only while
 the compiler inlines them. `scripts/check-isa-symbols.sh` checks Release builds; see
 [ISA symbol check](checks.md#isa-symbol-check).

@@ -410,10 +410,9 @@ maxheap<std::pair<float, PID>> HierarchicalNSW::search_layer(
         for (size_t j = 0; j < num_neighbors; ++j) {
             PID candidate_id = neighbors[j];
             assert(candidate_id < num_stored_points_);
-            if (visited->get(candidate_id)) {
+            if (visited->test_and_set(candidate_id)) {
                 continue;
             }
-            visited->set(candidate_id);
 
             if (j < num_neighbors - 1) {
                 prefetch(*(neighbors + j + 1));
