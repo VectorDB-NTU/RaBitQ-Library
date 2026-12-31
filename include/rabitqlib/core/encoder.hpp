@@ -51,7 +51,8 @@ namespace rabitqlib::quant {
 RabitqConfig faster_config(size_t dim, size_t total_bits);
 
 // Write the sign code and three factors of data - centroid to bin_data, laid out as
-// BinDataMap<T>.
+// BinDataMap<T>. padded_dim must be a positive multiple of 8; every overload throws
+// std::invalid_argument otherwise.
 template <typename T>
 void quantize_compact_one_bit(const T*, const T*, size_t, char*, MetricType = METRIC_L2) {
     static_assert(
@@ -103,7 +104,8 @@ RABITQ_ENCODER_WORD_TYPES(RABITQ_ENCODER_DECLARE)
 #undef RABITQ_ENCODER_DECLARE
 
 // Write the packed extra-bit code and its two factors of data - centroid to ex_data,
-// laid out as ExDataMap<T>; the extra-bit error factor is not stored.
+// laid out as ExDataMap<T>; the extra-bit error factor is not stored. Throws
+// std::invalid_argument unless padded_dim is a positive multiple of 32, for every ex_bits.
 template <typename T>
 void quantize_compact_ex_bits(
     const T*,
@@ -131,6 +133,10 @@ RABITQ_ENCODER_DATA_TYPES(RABITQ_ENCODER_DECLARE)
 // The per-vector encoders assume finite inputs; callers validate once per batch
 // (see utils/input_checks.hpp) because quantization converts floats to integers.
 // quantize_split_single and quantize_xy_single are compiled in src/core/encoder.cpp.
+
+// Write the sign code to bin_data (BinDataMap<float>) and, when ex_bits > 0, the packed
+// extra-bit code to ex_data (ExDataMap<float>). Throws std::invalid_argument before
+// writing unless padded_dim is a positive multiple of 32, for every ex_bits including 0.
 void quantize_split_single(
     const float* data,
     const float* centroid,
@@ -142,6 +148,10 @@ void quantize_split_single(
     RabitqConfig config = RabitqConfig()
 );
 
+// Write the packed base code of base_bits in [1, 8] to base_data (BaseDataMap<float>) and,
+// when ex_bits > 0, the packed extra-bit code to ex_data (ExDataMap<float>). ex_bits is in
+// [0, 8] and base_bits + ex_bits is at most 9. Throws std::invalid_argument before writing
+// for other widths and unless padded_dim is a positive multiple of 32, for every width.
 void quantize_xy_single(
     const float* data,
     const float* centroid,

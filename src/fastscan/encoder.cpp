@@ -107,6 +107,12 @@ void quantize_split_batch(
     MetricType metric_type,
     RabitqConfig config
 ) {
+    // Checked here because the sign codes alone only need a multiple of 8.
+    if (padded_dim == 0 || padded_dim % 32 != 0) {
+        throw std::invalid_argument(
+            "quantize_split_batch requires padded_dim to be a positive multiple of 32"
+        );
+    }
     quantize_one_batch(data, centroid, batch_size, padded_dim, batch_data, metric_type);
 
     if (ex_bits > 0) {

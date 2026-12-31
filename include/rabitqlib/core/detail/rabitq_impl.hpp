@@ -82,7 +82,8 @@ RABITQ_IMPL_DATA_TYPES(RABITQ_IMPL_DECLARE)
  * Factors have the same meaning as in one_bit_code_with_factor, including
  * the query-independent, probabilistic error factor f_error.
  * TP is uint8_t, uint16_t, uint32_t or uint64_t, as in one_bit_compact_code and
- * one_bit_compact_codes.
+ * one_bit_compact_codes. Throws std::invalid_argument unless padded_dim is a positive
+ * multiple of 8.
  */
 template <typename T, typename TP>
 void one_bit_compact_code_to_bytes(
@@ -299,7 +300,8 @@ void ex_bits_code_with_factor(
 RABITQ_IMPL_CODE_TYPES(RABITQ_IMPL_DECLARE)
 #undef RABITQ_IMPL_DECLARE
 
-// ex_bits_code_with_factor, packed with packing_rabitqplus_code.
+// ex_bits_code_with_factor, packed with packing_rabitqplus_code. Throws
+// std::invalid_argument unless padded_dim is a positive multiple of 32.
 template <typename T, typename TP>
 void ex_bits_compact_code(
     const T*, const T*, size_t, size_t, TP*, T&, T&, T&, MetricType = METRIC_L2, double = -1
@@ -427,7 +429,8 @@ RABITQ_IMPL_DATA_TYPES(RABITQ_IMPL_DECLARE)
 
 // Base layer of base_bits and refine layer of ex_bits for data - centroid, written
 // to BaseDataMap/ExDataMap records; base_bits in [1, 8], ex_bits in [0, 8], their
-// sum at most kMaxCombinedBits.
+// sum at most kMaxCombinedBits. Throws std::invalid_argument for other widths and unless
+// padded_dim is a positive multiple of 32.
 template <typename T>
 void split_code_with_factor(
     const T*,

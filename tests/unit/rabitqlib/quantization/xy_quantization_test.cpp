@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -766,5 +768,116 @@ TEST(XyQuantizationTest, SplitSingleQueryRejectsInvalidBitWidths) {
             std::invalid_argument
         ) << "base_bits="
           << base_bits << ", ex_bits=" << ex_bits;
+    }
+}
+
+// Both layers are packed, so a dimension such as 784 is rejected whatever their widths.
+TEST(XyQuantizationTest, EncoderRequiresAMultipleOf32BeforeWriting) {
+    const std::vector<float> data(1024, 0.5F), centroid(1024, 0.25F);
+    const std::vector<double> data_f64(1024, 0.5), centroid_f64(1024, 0.25);
+    const auto expect_rejected = [](const auto& call) {
+        try {
+            call();
+            ADD_FAILURE() << "Expected std::invalid_argument";
+        } catch (const std::invalid_argument& error) {
+            EXPECT_EQ(
+                std::string(error.what()),
+                "Packed base and extra-bit codes require padded_dim to be a positive "
+                "multiple of 32"
+            );
+        }
+    };
+    for (size_t dim : {0U, 16U, 100U, 784U}) {
+        for (size_t base_bits = 1; base_bits <= 8; ++base_bits) {
+            for (size_t ex_bits = 0; base_bits + ex_bits <= 9; ++ex_bits) {
+                SCOPED_TRACE(
+                    ::testing::Message()
+                    << "dim " << dim << " base " << base_bits << " extra " << ex_bits
+                );
+                std::vector<char> base(1024, 0x5A), extra(1024, 0x5A);
+                const auto untouched = base;
+                expect_rejected([&] {
+                    quant::quantize_xy_single(
+                        data.data(),
+                        centroid.data(),
+                        dim,
+                        base_bits,
+                        ex_bits,
+                        base.data(),
+                        extra.data()
+                    );
+                });
+                expect_rejected([&] {
+                    quant::rabitq_impl::xy_bits::split_code_with_factor(
+                        data_f64.data(),
+                        centroid_f64.data(),
+                        dim,
+                        base_bits,
+                        ex_bits,
+                        base.data(),
+                        extra.data()
+                    );
+                });
+                EXPECT_EQ(base, untouched);
+                EXPECT_EQ(extra, untouched);
+            }
+        }
+    }
+}
+
+// Accepted dimensions with a final 32-coordinate tail: the two layers hold the high and
+// low bits of the combined code, and the factors survive the packing that follows them.
+TEST(XyQuantizationTest, EncoderAcceptsMultiplesOf32) {
+    std::mt19937 gen(7);
+    for (size_t dim : {32U, 96U, 800U}) {
+        const auto data = random_vec(dim, gen);
+        const auto centroid = random_vec(dim, gen);
+        std::vector<float> residual(dim);
+        for (size_t i = 0; i < dim; ++i) {
+            residual[i] = data[i] - centroid[i];
+        }
+        for (size_t base_bits = 1; base_bits <= 8; ++base_bits) {
+            for (size_t ex_bits = 0; base_bits + ex_bits <= 9; ++ex_bits) {
+                SCOPED_TRACE(
+                    ::testing::Message()
+                    << "dim " << dim << " base " << base_bits << " extra " << ex_bits
+                );
+                std::vector<int> total(dim);
+                quant::rabitq_impl::total_bits::combined_code<float, int>(
+                    residual.data(), dim, base_bits + ex_bits, total.data()
+                );
+                std::vector<int> high(dim);
+                for (size_t i = 0; i < dim; ++i) {
+                    high[i] = total[i] >> ex_bits;
+                }
+                const auto factors = [&](const std::vector<int>& code, size_t bits) {
+                    std::array<float, 3> out{};
+                    quant::rabitq_impl::xy_bits::code_factors<float>(
+                        residual.data(),
+                        centroid.data(),
+                        dim,
+                        code.data(),
+                        -(static_cast<float>((1U << bits) - 1) / 2.0F),
+                        out[0],
+                        out[1],
+                        out[2],
+                        METRIC_L2
+                    );
+                    return out;
+                };
+                const auto stored = split_code(data, centroid, dim, base_bits, ex_bits);
+                for (size_t i = 0; i < dim; ++i) {
+                    ASSERT_EQ(stored.base_code[i], high[i]) << i;
+                    ASSERT_EQ(stored.extra_code[i], total[i] & ((1 << ex_bits) - 1)) << i;
+                }
+                const auto base = factors(high, base_bits);
+                EXPECT_EQ(stored.f_add_base, base[0]);
+                EXPECT_EQ(stored.f_rescale_base, base[1]);
+                EXPECT_EQ(stored.f_error_base, base[2]);
+                const auto full = factors(total, base_bits + ex_bits);
+                EXPECT_EQ(stored.f_add_full, full[0]);
+                EXPECT_EQ(stored.f_rescale_full, full[1]);
+            }
+        }
     }
 }

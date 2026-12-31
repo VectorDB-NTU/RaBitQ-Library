@@ -265,6 +265,12 @@ void one_bit_compact_code_to_bytes_impl(
     T& f_error,
     MetricType metric_type
 ) {
+    // pack_binary_to_bytes reads whole groups of 8 signs.
+    if (padded_dim == 0 || padded_dim % 8 != 0) {
+        throw std::invalid_argument(
+            "Packed sign codes require padded_dim to be a positive multiple of 8"
+        );
+    }
     thread_local std::vector<int> binary_code;
     binary_code.resize(padded_dim);
     one_bit_code_with_factor(
@@ -796,6 +802,13 @@ void ex_bits_compact_code_impl(
     MetricType metric_type,
     double t_const
 ) {
+    // The packing and scoring kernels access whole 32-coordinate tails at some widths;
+    // every width has the same requirement.
+    if (padded_dim == 0 || padded_dim % 32 != 0) {
+        throw std::invalid_argument(
+            "Packed extra-bit codes require padded_dim to be a positive multiple of 32"
+        );
+    }
     std::vector<uint8_t> ex_code(padded_dim);
 
     ex_bits_code_with_factor(
@@ -1177,6 +1190,13 @@ void split_code_with_factor_impl(
     double t_const
 ) {
     validate_bit_size(base_bits, ex_bits);
+    // Both layers use the packing of ex_bits_compact_code, with the same requirement.
+    if (dim == 0 || dim % 32 != 0) {
+        throw std::invalid_argument(
+            "Packed base and extra-bit codes require padded_dim to be a positive multiple "
+            "of 32"
+        );
+    }
 
     ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<eigen::Index>(dim));
     ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<eigen::Index>(dim));

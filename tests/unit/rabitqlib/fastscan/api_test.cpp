@@ -618,6 +618,88 @@ TEST(FastScanApiTest, SingleBatchEncodersRejectOverflowAndPreserveEmptyOutput) {
     }
 }
 
+TEST(FastScanApiTest, SplitBatchEncoderRequiresAMultipleOf32BeforeWriting) {
+    const std::vector<float> data(2 * 1024, 0.5F), centroid(1024, 0.25F);
+    for (size_t dim : {0U, 16U, 100U, 784U}) {
+        for (size_t ex_bits = 0; ex_bits <= 8; ++ex_bits) {
+            for (size_t count : {0U, 2U}) {
+                SCOPED_TRACE(::testing::Message() << dim << " " << ex_bits << " " << count);
+                std::vector<char> batch(BatchDataMap<float>::data_bytes(1024), 0x5A);
+                std::vector<char> extra(2 * 1024, 0x5A);
+                const auto original = batch, original_extra = extra;
+                expect_invalid(
+                    [&] {
+                        quant::quantize_split_batch(
+                            data.data(),
+                            centroid.data(),
+                            count,
+                            dim,
+                            ex_bits,
+                            batch.data(),
+                            extra.data()
+                        );
+                    },
+                    "quantize_split_batch requires padded_dim to be a positive multiple of "
+                    "32"
+                );
+                EXPECT_EQ(batch, original);
+                EXPECT_EQ(extra, original_extra);
+            }
+        }
+    }
+}
+
+// quantize_one_batch is the replacement for ex_bits = 0 at multiples of 16 only.
+TEST(FastScanApiTest, SplitBatchWithoutExtraBitsMatchesOneBatch) {
+    for (size_t dim : {96U, 800U}) {
+        SCOPED_TRACE(dim);
+        std::vector<float> data(17 * dim), centroid(dim, 0.25F);
+        for (size_t i = 0; i < data.size(); ++i) {
+            data[i] = std::sin(static_cast<float>(i));
+        }
+        std::vector<char> one(BatchDataMap<float>::data_bytes(dim), 0x5A);
+        auto split = one;
+        const auto untouched = one;
+        quant::quantize_one_batch(data.data(), centroid.data(), 17, dim, one.data());
+        quant::quantize_split_batch(
+            data.data(), centroid.data(), 17, dim, 0, split.data(), nullptr
+        );
+        EXPECT_EQ(split, one);
+        EXPECT_NE(one, untouched);
+    }
+}
+
+// The parallel encoder must carry the exception out of its OpenMP region.
+TEST(FastScanApiTest, OneBitBatchEncodersRequireAMultipleOf8BeforeWriting) {
+    constexpr size_t kDim = 100;
+    const std::vector<float> data(2 * kDim, 0.5F), centroid(kDim, 0.25F);
+    std::vector<char> batch(BatchDataMap<float>::data_bytes(128), 0x5A);
+    const auto original = batch;
+    const char* message =
+        "Packed sign codes require padded_dim to be a positive multiple of 8";
+    expect_invalid(
+        [&] {
+            quant::quantize_one_batch(data.data(), centroid.data(), 2, kDim, batch.data());
+        },
+        message
+    );
+    expect_invalid(
+        [&] {
+            quant::quantize_one_batch<float, true>(
+                data.data(), centroid.data(), 2, kDim, batch.data()
+            );
+        },
+        message
+    );
+    expect_invalid(
+        [&] {
+            quant::quantize_qg_batch(data.data(), centroid.data(), 2, kDim, batch.data());
+        },
+        message
+    );
+    EXPECT_EQ(batch, original);
+}
+
 // The serial and parallel batch encoders are separate compiled entry points; they must
 // write the same bytes, with or without OpenMP, for a given and an implicit zero centroid.
 template <typename T>
