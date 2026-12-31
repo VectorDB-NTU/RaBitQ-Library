@@ -421,6 +421,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y libaio-dev
       # Keep assertions and source locations without full variable debug information.
+      # _GLIBCXX_ASSERTIONS catches vector indexing past size() but within capacity(),
+      # which ASan does not report.
       - name: Configure
         run: >-
           cmake -S . -B build-sanitizers -G Ninja
@@ -430,6 +432,7 @@ jobs:
           -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           -DRABITQ_ENABLE_SANITIZERS=ON
           -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS=-D_GLIBCXX_ASSERTIONS
           -DCMAKE_CXX_FLAGS_DEBUG="-O1 -g1 -fno-optimize-sibling-calls"
       - name: Build
         run: cmake --build build-sanitizers
