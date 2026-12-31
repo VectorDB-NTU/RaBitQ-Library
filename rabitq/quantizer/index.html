@@ -3224,11 +3224,14 @@ words. Other types fail to compile with a <code>static_assert</code> that names 
 <code>std::invalid_argument</code> when they fail: encoders that produce error factors
 require <code>dim</code> of at least 2 (the error factor divides by <code>dim - 1</code>),
 <code>quantize_full_single</code> requires a code element type that holds <code>bits</code> (nine
-bits need <code>uint16_t</code>), and <code>SplitSingleQuery</code> needs a padded dimension that is
-a positive multiple of 32. <code>quantize_scalar</code> does not check the code element
-type, so a type that is too narrow silently produces wrong codes. None of the
-per-vector encoders checks that inputs are finite; validate each batch before
-encoding, as the stable API and the indexes do.</p>
+bits need <code>uint16_t</code>), and <code>quantize_split_single</code>, <code>quantize_split_batch</code>,
+<code>quantize_compact_ex_bits</code>, <code>quantize_xy_single</code> and <code>SplitSingleQuery</code> need a
+padded dimension that is a positive multiple of 32 for every bit width.
+<code>quantize_compact_one_bit</code>, which writes only the sign code, needs a positive
+multiple of 8. <code>quantize_scalar</code> does not check the code element type, so a type
+that is too narrow silently produces wrong codes. None of the per-vector encoders
+checks that inputs are finite; validate each batch before encoding, as the stable
+API and the indexes do.</p>
 <h4 id="querying">Querying<a class="headerlink" href="#querying" title="Permanent link">&para;</a></h4>
 <p>Score a query using the encoded vector and its factors.
 Insert the following before <code>return 0</code> in the indexing example above.</p>
@@ -3573,10 +3576,16 @@ separately. IVF-RaBitQ uses this layout to filter a batch before refining candid
 <a id="__codelineno-8-52" name="__codelineno-8-52" href="#__codelineno-8-52"></a><span class="w">    </span><span class="p">);</span>
 </code></pre></div>
 <h2 id="batch-api-contracts">Batch API contracts<a class="headerlink" href="#batch-api-contracts" title="Permanent link">&para;</a></h2>
-<p>Batch query preparation and scoring require a positive dimension divisible by 16.
-Index pipelines use multiples of 32, which also satisfy the packed extra-code
-requirements. Use the same working dimension for encoding, query preparation and
-scoring; none of these batch calls rotates or pads an input vector for you.</p>
+<p>Batch query preparation and batch scoring require a positive dimension divisible by 16.
+<code>quantize_split_batch</code> requires a positive multiple of 32 for every <code>ex_bits</code>, including
+0, and throws <code>std::invalid_argument</code> before writing otherwise: the kernels for some
+extra-bit widths work on whole 32-coordinate tails. <code>quantize_one_batch</code> and
+<code>quantize_qg_batch</code> write only sign codes and reject dimensions that are not multiples
+of 8. <code>MatrixRotator</code> keeps the input dimension by default, so pass <code>choose_rotator</code> a
+<code>padded_dim</code> that is a multiple of 32 when its output goes to a split encoder. Index
+pipelines already use multiples of 32. Use the same working dimension for encoding,
+query preparation and scoring; none of these batch calls rotates or pads an input vector
+for you.</p>
 <p>Single-batch encoders accept 0 through 32 logical vectors. Zero vectors leave the
 output unchanged; more than 32 throws <code>std::invalid_argument</code> before writing.
 For larger inputs, iterate in chunks of <code>fastscan::kBatchSize</code>, as shown in
