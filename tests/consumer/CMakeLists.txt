@@ -34,11 +34,15 @@ else()
             message(FATAL_ERROR "Private header installed: ${path}")
         endif()
     endforeach()
-    # The compiled hnswlib keeps its license; this assumes the default install layout.
+    # The library's license and those of the code it compiles; this assumes the default
+    # install layout.
     get_filename_component(rabitq_prefix "${rabitq_include}" DIRECTORY)
-    if(NOT EXISTS "${rabitq_prefix}/share/doc/rabitqlib/hnswlib-LICENSE")
-        message(FATAL_ERROR "hnswlib license not installed")
-    endif()
+    foreach(license IN ITEMS share/doc/rabitqlib/LICENSE share/doc/rabitqlib/faiss-LICENSE
+            share/doc/rabitqlib/hnswlib-LICENSE include/rabitqlib/third/Eigen/COPYING.MPL2)
+        if(NOT EXISTS "${rabitq_prefix}/${license}")
+            message(FATAL_ERROR "License not installed: ${license}")
+        endif()
+    endforeach()
 endif()
 if(RABITQ_EXPECT_IVF_SSD AND NOT rabitq_ivf_ssd_found)
     message(FATAL_ERROR "RABITQ_EXPECT_IVF_SSD=ON, but the ivf_ssd component was not found")
