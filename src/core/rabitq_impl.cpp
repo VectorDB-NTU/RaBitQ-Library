@@ -1190,6 +1190,13 @@ void split_code_with_factor_impl(
     double t_const
 ) {
     validate_bit_size(base_bits, ex_bits);
+    // Both layers use the packing of ex_bits_compact_code, with the same requirement.
+    if (dim == 0 || dim % 32 != 0) {
+        throw std::invalid_argument(
+            "Packed base and extra-bit codes require padded_dim to be a positive multiple "
+            "of 32"
+        );
+    }
 
     ConstRowMajorArrayMap<T> data_arr(data, 1, static_cast<eigen::Index>(dim));
     ConstRowMajorArrayMap<T> cent_arr(centroid, 1, static_cast<eigen::Index>(dim));

@@ -148,6 +148,10 @@ void quantize_split_single(
     RabitqConfig config = RabitqConfig()
 );
 
+// Write the packed base code of base_bits in [1, 8] to base_data (BaseDataMap<float>) and,
+// when ex_bits > 0, the packed extra-bit code to ex_data (ExDataMap<float>). ex_bits is in
+// [0, 8] and base_bits + ex_bits is at most 9. Throws std::invalid_argument before writing
+// for other widths and unless padded_dim is a positive multiple of 32, for every width.
 void quantize_xy_single(
     const float* data,
     const float* centroid,

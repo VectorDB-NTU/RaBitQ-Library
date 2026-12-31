@@ -429,7 +429,8 @@ RABITQ_IMPL_DATA_TYPES(RABITQ_IMPL_DECLARE)
 
 // Base layer of base_bits and refine layer of ex_bits for data - centroid, written
 // to BaseDataMap/ExDataMap records; base_bits in [1, 8], ex_bits in [0, 8], their
-// sum at most kMaxCombinedBits.
+// sum at most kMaxCombinedBits. Throws std::invalid_argument for other widths and unless
+// padded_dim is a positive multiple of 32.
 template <typename T>
 void split_code_with_factor(
     const T*,
