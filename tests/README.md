@@ -140,6 +140,12 @@ jobs retain their full C++ suites. The sanitizer job uses Debug with
 frame pointers, leak checking, and both ASan/UBSan. Minimal debug information
 reduces compilation work while omitting full variable/type information.
 
+The sanitizer job and the weekly Clang ASan/UBSan job also define libstdc++'s
+`_GLIBCXX_ASSERTIONS`. With it, `std::vector::operator[]` aborts on an index past `size()`
+but within `capacity()`, which ASan does not report; accesses through `data()` or iterators
+remain unchecked. To enable it locally with libstdc++, configure with
+`-DCMAKE_CXX_FLAGS=-D_GLIBCXX_ASSERTIONS`.
+
 The full suites run up to four tests at a time (three on macOS) with
 `OMP_WAIT_POLICY=passive`, so idle OpenMP threads do not take CPU time from other tests.
 Tests that expect a compile error depend on the compiler only and run in one job per

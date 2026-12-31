@@ -38,6 +38,7 @@ jobs:
           -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF
           -DRABITQ_ENABLE_SANITIZERS=ON
           -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS=-D_GLIBCXX_ASSERTIONS
           -DCMAKE_CXX_FLAGS_DEBUG="-O1 -g1 -fno-optimize-sibling-calls -fsanitize-ignorelist=$RUNNER_TEMP/ubsan-ignore.txt"
       - name: Build
         run: cmake --build build-sanitizers --parallel 4
