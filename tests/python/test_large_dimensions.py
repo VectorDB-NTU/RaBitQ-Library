@@ -55,7 +55,7 @@ def test_large_dimension_round_trip(tmp_path, dim, metric, kind):
 @pytest.mark.parametrize("kind", ["ivf", "hnsw", "qg"])
 def test_rejects_dimensions_above_fht_limit(kind):
     dim = 65537
-    with pytest.raises(ValueError, match="Unsupported dimension for FhtBlockRotator"):
+    with pytest.raises(ValueError, match=r"^dim must be in \[64, 65536\], got 65537$"):
         if kind == "ivf":
             IvfIndex(dim, 1, nbits=4)
         elif kind == "hnsw":

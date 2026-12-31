@@ -136,6 +136,26 @@ def test_path_preserves_undecodable_bytes(built_index, tmp_path):
     assert not os.path.exists(raw + b".hnsw")
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "索引 🐇.index",
+        pytest.param(
+            "index-\udcff.bin",  # the byte 0xff
+            marks=pytest.mark.skipif(os.name != "posix", reason="POSIX path bytes"),
+        ),
+    ],
+)
+def test_open_failures_name_the_path(built_index, tmp_path, name):
+    index, _ = built_index
+    path = str(tmp_path / "missing" / name)
+    for operation in (index.save, type(index).load):
+        with pytest.raises(RuntimeError) as error:
+            operation(path)
+        assert type(error.value) is RuntimeError
+        assert str(error.value).endswith(f": {path}")
+
+
 @pytest.mark.parametrize("built_index", ["ivf_hnsw"], indirect=True)
 @pytest.mark.parametrize(
     "value", [object(), FilesystemPath(123), FilesystemPath(bytearray(b"index"))]

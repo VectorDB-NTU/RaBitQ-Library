@@ -1,6 +1,10 @@
 #include <pybind11/detail/common.h>
 #include <pybind11/pybind11.h>
 
+#include <exception>
+#include <stdexcept>
+#include <typeinfo>
+
 #include "bindings_common.hpp"
 #include "rabitqlib/core/metric.hpp"
 #include "rabitqlib/core/rotator.hpp"
@@ -56,6 +60,27 @@ PYBIND11_MODULE(_rabitqlib, m) {
             PyErr_SetString(format_error_type, error.what());
         }
     });
+#if !defined(_WIN32)
+    // Messages that name a file hold its path_string bytes, which PyErr_SetString would
+    // reject with UnicodeDecodeError unless they are UTF-8, as they are on Windows.
+    // NOLINTNEXTLINE(performance-unnecessary-value-param)
+    py::register_local_exception_translator([](std::exception_ptr exception) {
+        try {
+            if (exception) {
+                std::rethrow_exception(exception);
+            }
+        } catch (const std::runtime_error& error) {
+            if (typeid(error) != typeid(std::runtime_error)) {
+                throw;  // derived types have their own translations
+            }
+            const auto message =
+                py::reinterpret_steal<py::object>(PyUnicode_DecodeFSDefault(error.what()));
+            if (message) {
+                PyErr_SetObject(PyExc_RuntimeError, message.ptr());
+            }
+        }
+    });
+#endif
     m.def("_available_cpu_count", &rabitqlib::total_threads);
     m.def("_default_thread_count", &rabitqlib::default_threads);
 

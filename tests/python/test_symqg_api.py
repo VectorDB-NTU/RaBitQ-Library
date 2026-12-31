@@ -32,12 +32,12 @@ def test_constructor_options_are_keyword_only_with_defaults():
         (
             lambda: SymqgIndex(10),
             ValueError,
-            "^Unsupported dimension for FhtBlockRotator$",
+            r"^dim must be in \[64, 65536\], got 10$",
         ),
         (
             lambda: SymqgIndex(65537),
             ValueError,
-            "^Unsupported dimension for FhtBlockRotator$",
+            r"^dim must be in \[64, 65536\], got 65537$",
         ),
         (lambda: SymqgIndex(DIM, nbits=0), ValueError, "^nbits must be 4, 8, or 32$"),
         (lambda: SymqgIndex(DIM, nbits=16), ValueError, "^nbits must be 4, 8, or 32$"),
@@ -139,7 +139,7 @@ def test_failed_add_leaves_the_index_empty(base_data):
     index = SymqgIndex(DIM, max_degree=32, ef_construction=60, seed=9)
     with pytest.raises(
         ValueError,
-        match="^QuantizedGraph degree bound must be smaller than the number of points$",
+        match=r"^max_degree \(32\) must be smaller than the number of vectors \(32\)$",
     ):
         index.add(base_data[:32])
     assert len(index) == index.num_stored_points == 0

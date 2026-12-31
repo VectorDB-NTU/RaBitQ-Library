@@ -1987,7 +1987,9 @@ TEST(IvfPersistenceTest, RejectsTrailingBytesAndReportsUnopenableDestination) {
         index.save(missing_directory.c_str());
         ADD_FAILURE() << "saving into a missing directory succeeded";
     } catch (const std::runtime_error& error) {
-        EXPECT_STREQ(error.what(), "IVF cannot open index file for writing");
+        EXPECT_EQ(
+            error.what(), "IVF cannot open index file for writing: " + missing_directory
+        );
     }
 }
 

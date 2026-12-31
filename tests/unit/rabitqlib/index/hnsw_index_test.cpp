@@ -155,6 +155,12 @@ TEST(HnswIndexTest, DefaultsFollowThePythonClass) {
     EXPECT_EQ(cosine.cp().seed, 9U);
     EXPECT_TRUE(cosine.cp().spherical);
 
+    for (size_t bad : {size_t{0}, size_t{63}, size_t{65537}}) {
+        expect_error<std::invalid_argument>(
+            [&] { HnswIndex index(bad); },
+            "dim must be in [64, 65536], got " + std::to_string(bad)
+        );
+    }
     for (size_t bad : {size_t{0}, (size_t{1} << 31) + 1}) {
         HnswOptions invalid;
         invalid.num_clusters = bad;
@@ -176,6 +182,14 @@ TEST(HnswIndexTest, MIsCappedAndEfConstructionIsRaisedToM) {
     const HnswIndex raised(kDim, narrow);
     EXPECT_EQ(raised.M(), 16U);
     EXPECT_EQ(raised.ef_construction(), 16U);
+}
+
+TEST(HnswIndexTest, LoadNamesAFileItCannotOpen) {
+    const rabitq_test::TempFile file("hnsw_index_missing.index");
+    expect_error<std::runtime_error>(
+        [&] { HnswIndex::load(file.path().c_str()); },
+        "HNSW cannot open index file: " + file.path()
+    );
 }
 
 TEST(HnswIndexTest, UnsetSeedsAreDrawn) {

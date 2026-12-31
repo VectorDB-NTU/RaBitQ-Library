@@ -75,6 +75,7 @@ std::unique_ptr<hnsw::HierarchicalNSW> make_index(
 
 HnswIndex::HnswIndex(size_t dim, const HnswOptions& options)
     : num_clusters_(options.num_clusters) {
+    index_facade::check_dim(dim);
     if (options.num_clusters == 0 ||
         options.num_clusters > buffer::kSearchBufferMaxPointCount) {
         throw std::invalid_argument(

@@ -150,6 +150,28 @@ TEST(IvfIndexTest, DefaultsFollowThePythonClass) {
     EXPECT_TRUE(configured.cp().spherical);
 }
 
+TEST(IvfIndexTest, ConstructorRejectsInvalidDimAndNumClusters) {
+    for (size_t bad : {size_t{0}, size_t{63}, size_t{65537}}) {
+        expect_error<std::invalid_argument>(
+            [&] { IvfIndex(bad, kNumClusters); },
+            "dim must be in [64, 65536], got " + std::to_string(bad)
+        );
+    }
+    for (size_t bad : {size_t{0}, (size_t{1} << 31) + 1}) {
+        expect_error<std::invalid_argument>(
+            [&] { IvfIndex(kDim, bad); }, "num_clusters must be in [1, 2147483648]"
+        );
+    }
+}
+
+TEST(IvfIndexTest, LoadNamesAFileItCannotOpen) {
+    const rabitq_test::TempFile file("ivf_index_missing.index");
+    expect_error<std::runtime_error>(
+        [&] { IvfIndex::load(file.path().c_str()); },
+        "IVF cannot open index file: " + file.path()
+    );
+}
+
 TEST(IvfIndexTest, UnsetSeedsAreDrawn) {
     // Four equal draws of 32 bits would be a coincidence of probability 2^-96.
     std::set<uint64_t> seeds;

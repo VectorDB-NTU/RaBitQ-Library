@@ -37,9 +37,7 @@ SymqgIndex::SymqgIndex(size_t dim, const SymqgOptions& options)
     , init_(options.init) {
     validate_metric_type(index_detail::StoredMetric(options.metric).kernel());
     // Checked now; the graph is created only on add.
-    if (!supported_dim(RotatorType::FhtBlockRotator, dim)) {
-        throw std::invalid_argument("Unsupported dimension for FhtBlockRotator");
-    }
+    index_facade::check_dim(dim);
     if (options.max_degree == 0 || options.max_degree % fastscan::kBatchSize != 0) {
         throw std::invalid_argument("max_degree must be a positive multiple of 32");
     }
@@ -100,6 +98,13 @@ Id SymqgIndex::add(
     }
     if (num_points != 0 && data == nullptr) {
         throw std::invalid_argument("SymqgIndex add data must not be null");
+    }
+    if (max_degree_ >= num_points) {
+        throw std::invalid_argument(
+            "max_degree (" + std::to_string(max_degree_) +
+            ") must be smaller than the number of vectors (" + std::to_string(num_points) +
+            ")"
+        );
     }
     // Build a new graph and move it in, so that a failure leaves this index without one.
     // Only a loaded index lacks these settings, and it already has a graph.

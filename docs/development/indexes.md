@@ -44,6 +44,10 @@ Filesystem path strings are UTF-8 on Windows and native path bytes on POSIX. Use
 `io_impl::filesystem_path` from `utils/path.hpp` before opening files or querying
 filesystem metadata, including the HNSW sidecar of earlier IVF files. It converts UTF-8 to native Unicode
 on Windows and preserves existing path bytes on Linux/macOS.
+When an IVF, HNSW or SymphonyQG file cannot be opened, the error names the path string the
+caller passed, not a converted or temporary path. On POSIX, the Python bindings decode
+such a `std::runtime_error` message with the file system encoding, since the path may not be
+UTF-8.
 
 For path-only changes, check path conversion and the affected I/O operations; the
 format audit below applies when serialized data or its interpretation changes.

@@ -501,7 +501,7 @@ def test_raw_index_rejects_invalid_files(tmp_path, damage):
 @pytest.mark.parametrize("nbits", [0, 10, 31, 33])
 def test_invalid_ivf_bits(nbits):
     with pytest.raises(ValueError, match="IVF bits must be in"):
-        IvfIndex(3, 1, nbits=nbits)
+        IvfIndex(64, 1, nbits=nbits)
 
 
 @pytest.mark.parametrize("nbits", [1, 2, 3, 4, 5, 6, 7, 8, 9, 32])
