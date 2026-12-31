@@ -18,6 +18,8 @@
 
 namespace rabitqlib::quant {
 // Single-batch entry points accept 0..32 rows. Zero rows leave output unchanged.
+// Encoding any row throws std::invalid_argument unless padded_dim is a positive multiple
+// of 8; scoring needs a multiple of 16.
 // Allocate full BatchDataMap/QGBatchDataMap storage even for a partial batch;
 // only the first batch_size factors/results are meaningful. Inputs are borrowed for the
 // call. Parallel=true encodes on OpenMP threads when the library was built with
@@ -75,6 +77,10 @@ RABITQ_FASTSCAN_BATCH_DECLARE(float)
 RABITQ_FASTSCAN_BATCH_DECLARE(double)
 #undef RABITQ_FASTSCAN_BATCH_DECLARE
 
+// Write the sign codes as quantize_one_batch does and, when ex_bits > 0, one packed
+// extra-bit record (ExDataMap<float>) per row to ex_data. Throws std::invalid_argument
+// before writing unless padded_dim is a positive multiple of 32, for every ex_bits
+// including 0 and for zero rows. quantize_one_batch writes the same bytes as ex_bits = 0.
 void quantize_split_batch(
     const float* data,
     const float* centroid,

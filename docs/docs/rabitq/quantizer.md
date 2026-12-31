@@ -190,11 +190,13 @@ The advanced encoders check a few preconditions and throw
 `std::invalid_argument` when they fail: encoders that produce error factors
 require `dim` of at least 2 (the error factor divides by `dim - 1`),
 `quantize_full_single` requires a code element type that holds `bits` (nine
-bits need `uint16_t`), and `SplitSingleQuery` needs a padded dimension that is
-a positive multiple of 32. `quantize_scalar` does not check the code element
-type, so a type that is too narrow silently produces wrong codes. None of the
-per-vector encoders checks that inputs are finite; validate each batch before
-encoding, as the stable API and the indexes do.
+bits need `uint16_t`), and `quantize_split_single`, `quantize_split_batch`,
+`quantize_compact_ex_bits` and `SplitSingleQuery` need a padded dimension that is
+a positive multiple of 32 for every bit width. `quantize_compact_one_bit`, which
+writes only the sign code, needs a positive multiple of 8. `quantize_scalar` does
+not check the code element type, so a type that is too narrow silently produces
+wrong codes. None of the per-vector encoders checks that inputs are finite; validate
+each batch before encoding, as the stable API and the indexes do.
 
 #### Querying
 
@@ -578,10 +580,14 @@ Insert this before `return 0` in the indexing example, reusing its buffers and d
 
 ## Batch API contracts
 
-Batch query preparation and scoring require a positive dimension divisible by 16.
-Index pipelines use multiples of 32, which also satisfy the packed extra-code
-requirements. Use the same working dimension for encoding, query preparation and
-scoring; none of these batch calls rotates or pads an input vector for you.
+Batch query preparation and batch scoring require a positive dimension divisible by 16.
+`quantize_split_batch` requires a positive multiple of 32 for every `ex_bits`, including
+0, and throws `std::invalid_argument` before writing otherwise: the kernels that pack
+and score extra-bit codes work on whole 32-coordinate tails. `MatrixRotator` keeps the
+input dimension by default, so pass `choose_rotator` a `padded_dim` that is a multiple of
+32 when its output goes to a split encoder. Index pipelines already use multiples of 32.
+Use the same working dimension for encoding, query preparation and scoring; none of
+these batch calls rotates or pads an input vector for you.
 
 Single-batch encoders accept 0 through 32 logical vectors. Zero vectors leave the
 output unchanged; more than 32 throws `std::invalid_argument` before writing.

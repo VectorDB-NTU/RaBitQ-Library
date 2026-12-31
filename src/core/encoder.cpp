@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <numeric>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 #include "fast_scale_table.hpp"
@@ -315,6 +316,12 @@ void quantize_split_single(
     MetricType metric_type,
     RabitqConfig config
 ) {
+    // Checked here because the sign code alone only needs a multiple of 8.
+    if (padded_dim == 0 || padded_dim % 32 != 0) {
+        throw std::invalid_argument(
+            "quantize_split_single requires padded_dim to be a positive multiple of 32"
+        );
+    }
     quantize_compact_one_bit(data, centroid, padded_dim, bin_data, metric_type);
 
     if (ex_bits > 0) {

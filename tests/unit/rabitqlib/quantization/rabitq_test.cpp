@@ -832,6 +832,129 @@ TEST(FastScaleTableTest, DimensionsOutsideTheTableFallBackToTheComputation) {
     );
 }
 
+template <typename Call>
+void expect_rejected_dimension(Call call, const std::string& message) {
+    try {
+        call();
+        ADD_FAILURE() << "Expected std::invalid_argument";
+    } catch (const std::invalid_argument& error) { EXPECT_EQ(error.what(), message); }
+}
+
+// 784 is a multiple of 16 but not of 32: the extra-bit kernels access memory past its
+// final 16 coordinates at some widths, and every width is rejected alike.
+TEST(EncoderDimensionTest, SplitEncodersRequireAMultipleOf32BeforeWriting) {
+    const std::vector<float> data(1024, 0.5F), centroid(1024, 0.25F);
+    const std::vector<double> data_f64(1024, 0.5), centroid_f64(1024, 0.25);
+    const std::string requirement = " padded_dim to be a positive multiple of 32";
+    for (size_t dim : {0U, 8U, 16U, 48U, 100U, 300U, 420U, 784U}) {
+        for (size_t ex_bits = 0; ex_bits <= 8; ++ex_bits) {
+            SCOPED_TRACE(::testing::Message() << "dim " << dim << " ex_bits " << ex_bits);
+            std::vector<char> bin(1024, 0x5A), extra(1024, 0x5A);
+            const auto untouched = bin;
+            expect_rejected_dimension(
+                [&] {
+                    quantize_split_single(
+                        data.data(), centroid.data(), dim, ex_bits, bin.data(), extra.data()
+                    );
+                },
+                "quantize_split_single requires" + requirement
+            );
+            if (ex_bits > 0) {
+                expect_rejected_dimension(
+                    [&] {
+                        quantize_compact_ex_bits(
+                            data.data(), centroid.data(), dim, ex_bits, extra.data()
+                        );
+                    },
+                    "Packed extra-bit codes require" + requirement
+                );
+                expect_rejected_dimension(
+                    [&] {
+                        quantize_compact_ex_bits(
+                            data_f64.data(), centroid_f64.data(), dim, ex_bits, extra.data()
+                        );
+                    },
+                    "Packed extra-bit codes require" + requirement
+                );
+            }
+            EXPECT_EQ(bin, untouched);
+            EXPECT_EQ(extra, untouched);
+        }
+    }
+}
+
+// The split encoder accepts every multiple of 32 and writes the records of its two
+// parts into buffers of the exact record size.
+TEST(EncoderDimensionTest, SplitEncoderAcceptsMultiplesOf32) {
+    for (size_t dim : {32U, 64U, 96U, 768U, 800U}) {
+        std::vector<float> data(dim), centroid(dim);
+        for (size_t i = 0; i < dim; ++i) {
+            data[i] = std::sin(static_cast<float>(i));
+            centroid[i] = std::cos(static_cast<float>(i)) / 8;
+        }
+        for (size_t ex_bits = 0; ex_bits <= 8; ++ex_bits) {
+            SCOPED_TRACE(::testing::Message() << "dim " << dim << " ex_bits " << ex_bits);
+            std::vector<char> bin(BinDataMap<float>::data_bytes(dim), 0x5A);
+            std::vector<char> extra(ExDataMap<float>::data_bytes(dim, ex_bits), 0x5A);
+            auto expected_bin = bin, expected_extra = extra;
+            quantize_split_single(
+                data.data(), centroid.data(), dim, ex_bits, bin.data(), extra.data()
+            );
+            quantize_compact_one_bit(
+                data.data(), centroid.data(), dim, expected_bin.data()
+            );
+            if (ex_bits > 0) {
+                quantize_compact_ex_bits(
+                    data.data(), centroid.data(), dim, ex_bits, expected_extra.data()
+                );
+            }
+            EXPECT_EQ(bin, expected_bin);
+            EXPECT_EQ(extra, expected_extra);
+        }
+    }
+}
+
+// The sign code alone packs whole bytes, so it accepts multiples of 8 such as 784.
+TEST(EncoderDimensionTest, OneBitEncoderRequiresAMultipleOf8) {
+    const std::vector<float> data(1024, 0.5F), centroid(1024, 0.25F);
+    const std::string message =
+        "Packed sign codes require padded_dim to be a positive multiple of 8";
+    for (size_t dim : {0U, 1U, 12U, 100U, 300U, 420U}) {
+        SCOPED_TRACE(dim);
+        std::vector<char> bin(1024, 0x5A);
+        const auto untouched = bin;
+        std::vector<uint8_t> code(1024, 0x5A);
+        const auto untouched_code = code;
+        float add = 1, rescale = 2, error = 3;
+        expect_rejected_dimension(
+            [&] {
+                quantize_compact_one_bit(data.data(), centroid.data(), dim, bin.data());
+            },
+            message
+        );
+        expect_rejected_dimension(
+            [&] {
+                quantize_compact_one_bit(
+                    data.data(), centroid.data(), dim, code.data(), add, rescale, error
+                );
+            },
+            message
+        );
+        EXPECT_EQ(bin, untouched);
+        EXPECT_EQ(code, untouched_code);
+        EXPECT_EQ(add, 1);
+        EXPECT_EQ(rescale, 2);
+        EXPECT_EQ(error, 3);
+    }
+    for (size_t dim : {8U, 24U, 784U}) {
+        SCOPED_TRACE(dim);
+        std::vector<char> bin(BinDataMap<float>::data_bytes(dim));
+        EXPECT_NO_THROW(
+            quantize_compact_one_bit(data.data(), centroid.data(), dim, bin.data())
+        );
+    }
+}
+
 }  // namespace
 }  // namespace rabitqlib::quant
 
