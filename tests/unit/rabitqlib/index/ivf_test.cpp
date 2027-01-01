@@ -429,7 +429,8 @@ TEST(IvfSearchTest, RoutesInnerProductQueriesWithHNSWCentroids) {
     IVF index(
         kDim, kCount, 32, METRIC_IP, 42, RotatorType::FhtKacRotator, InitializerType::HNSW
     );
-    index.set_centroids(centroids.data(), 4);
+    // After parallel insertion, a one-probe search can miss the nearest centroid.
+    index.set_centroids(centroids.data(), 1);
     index.add(data.data(), 1, &cluster, false, 4);
     PID result = kPidMax;
     float distance = std::numeric_limits<float>::infinity();
@@ -1610,7 +1611,8 @@ TEST(IvfAddTest, RoutesNewPointsWithHNSWCentroids) {
     IVF index(
         kDim, kCount, 32, METRIC_IP, 42, RotatorType::FhtKacRotator, InitializerType::HNSW
     );
-    index.set_centroids(centroids.data(), 4);
+    // After parallel insertion, a one-probe search can miss the nearest centroid.
+    index.set_centroids(centroids.data(), 1);
     index.add(first.data(), 1, &cluster, false, 4);
 
     std::array<float, kDim> second{};

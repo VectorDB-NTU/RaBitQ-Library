@@ -27,6 +27,20 @@
 namespace rabitqlib::ivf {
 namespace {
 
+// For the query (1, 0, ...), row 0 is nearest by L2 and row 1 by inner product. One probe
+// searches the graph with a window of two centroids, which cannot cross ties or the local
+// optima that parallel insertion can leave. Tests that expect row 1 therefore need distinct
+// inner products and a graph built by one thread.
+std::vector<float> inner_product_centroids(size_t dim, size_t count) {
+    std::vector<float> centroids(count * dim, 0.0F);
+    for (size_t i = 0; i < count; ++i) {
+        centroids[i * dim] = static_cast<float>(i);
+    }
+    centroids[0] = 0.9F;
+    centroids[dim] = 100.0F;
+    return centroids;
+}
+
 TEST(IvfHnswInitializerTest, RoundTripsThroughAStreamAndChecksItsSize) {
     const std::array<float, 4> centroids{0.0F, 0.0F, 3.0F, 4.0F};
     HNSWInitializer initializer(2, 2);
@@ -111,11 +125,9 @@ TEST(IvfHnswInitializerTest, RoutesToExactCentroidsWithEuclideanDistances) {
 TEST(IvfHnswInitializerTest, RoutesByInnerProductWithoutTakingSquareRoot) {
     constexpr size_t kDim = 17;
     constexpr size_t kCount = 32;
-    std::vector<float> centroids(kCount * kDim, 0.0F);
-    centroids[0] = 0.9F;
-    centroids[kDim] = 100.0F;
+    const auto centroids = inner_product_centroids(kDim, kCount);
     HNSWInitializer initializer(kDim, kCount, METRIC_IP);
-    initializer.add_vectors(centroids.data(), 4);
+    initializer.add_vectors(centroids.data(), 1);
     std::array<float, kDim> query{};
     query[0] = 1.0F;
     std::vector<AnnCandidate<float>> candidates(1);
@@ -219,11 +231,9 @@ TEST(IvfHnswInitializerTest, ParallelInsertionPreservesCentroidLabelsAfterReload
 TEST(IvfHnswInitializerTest, ReloadsInnerProductGraphForRouting) {
     constexpr size_t kDim = 17;
     constexpr size_t kCount = 32;
-    std::vector<float> centroids(kCount * kDim, 0.0F);
-    centroids[0] = 0.9F;
-    centroids[kDim] = 100.0F;
+    const auto centroids = inner_product_centroids(kDim, kCount);
     HNSWInitializer initializer(kDim, kCount, METRIC_IP);
-    initializer.add_vectors(centroids.data(), 4);
+    initializer.add_vectors(centroids.data(), 1);
     std::stringstream graph;
     initializer.write(graph);
 
