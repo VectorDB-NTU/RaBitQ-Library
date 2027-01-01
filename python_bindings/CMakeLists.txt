@@ -64,9 +64,26 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         DESTINATION rabitqlib/licenses
     )
 endif()
-# The extension contains the vendored hnswlib, whose headers are not installed.
-install(FILES ${PROJECT_SOURCE_DIR}/include/rabitqlib/third/hnswlib/LICENSE
+# The extension contains the vendored hnswlib and Eigen, and code based on Faiss. Wheels
+# exclude the C++ headers and license directory, so the notices ship with the package.
+set(third_party_dir "${PROJECT_SOURCE_DIR}/include/rabitqlib/third")
+install(FILES "${third_party_dir}/hnswlib/LICENSE"
     DESTINATION rabitqlib/licenses RENAME hnswlib.txt)
+install(FILES "${third_party_dir}/faiss/LICENSE"
+    DESTINATION rabitqlib/licenses RENAME faiss.txt)
+# Eigen's license files that apply to the headers the extension includes; none of these is
+# under the Minpack license. AlignedBox.h and InverseSize4.h carry further notices for
+# functions the library does not use.
+foreach(license IN ITEMS MPL2 BSD APACHE)
+    install(FILES "${third_party_dir}/Eigen/COPYING.${license}"
+        DESTINATION rabitqlib/licenses RENAME "Eigen-COPYING.${license}.txt")
+endforeach()
+# MPL-2.0 section 3.2 requires telling recipients where to get the source.
+install(FILES "${third_party_dir}/Eigen/README.rabitqlib.md"
+    DESTINATION rabitqlib/licenses RENAME Eigen-source.md)
+# The extension compiles pybind11's headers. This is an unmodified copy of its LICENSE, which
+# is the same from 2.12 (the oldest version the build accepts) to 3.1.
+install(FILES licenses/pybind11.txt DESTINATION rabitqlib/licenses)
 
 # 5. Map files to a 'rabitqlib' directory
 # inside the target wheel, completely bypassing your local layout.
