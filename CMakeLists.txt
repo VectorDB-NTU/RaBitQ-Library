@@ -418,8 +418,14 @@ install(FILES
     DESTINATION "${rabitq_include_dir}/utils")
 install(DIRECTORY include/rabitqlib/third/Eigen
     DESTINATION "${rabitq_include_dir}/third")
+# Eigen's license files are installed with its headers.
+set(rabitq_doc_dir "${CMAKE_INSTALL_DATAROOTDIR}/doc/rabitqlib")
+install(FILES LICENSE DESTINATION "${rabitq_doc_dir}")
 if(RABITQ_BUILD_FASTSCAN)
     install(DIRECTORY include/rabitqlib/fastscan DESTINATION "${rabitq_include_dir}")
+    # FastScan, and e-means in the index component, are based on Faiss code.
+    install(FILES include/rabitqlib/third/faiss/LICENSE
+        DESTINATION "${rabitq_doc_dir}" RENAME faiss-LICENSE)
 endif()
 if(RABITQ_BUILD_INDEX)
     install(DIRECTORY include/rabitqlib/index include/rabitqlib/clustering
@@ -431,7 +437,7 @@ if(RABITQ_BUILD_INDEX)
     # The library compiles the vendored hnswlib, and HNSW-RaBitQ derives from it;
     # its headers stay private, but its license ships with the binaries.
     install(FILES include/rabitqlib/third/hnswlib/LICENSE
-        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/rabitqlib" RENAME hnswlib-LICENSE)
+        DESTINATION "${rabitq_doc_dir}" RENAME hnswlib-LICENSE)
 endif()
 if(RABITQ_BUILD_IVF_SSD)
     install(FILES include/rabitqlib/index/ivf_ssd_index.hpp

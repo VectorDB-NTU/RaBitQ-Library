@@ -57,6 +57,11 @@ typing = ["pyright==1.1.414"]
 [tool.scikit-build]
 # Disable directory auto-discovery so we can map it via CMake's install target
 wheel.packages = []
+# The CMake install rules also place the C++ development files (headers, static libraries,
+# CMake package, C++ license directory) in the wheel root, that is in site-packages.
+# These are gitignore patterns on paths in the wheel, with "/" separators on every
+# platform; the leading "/" keeps rabitqlib/ itself out of reach.
+wheel.exclude = ["/include", "/lib", "/lib64", "/share"]
 
 # Python wheels include the extension and its core/FastScan/index dependencies;
 # C++ sample executables are disabled.

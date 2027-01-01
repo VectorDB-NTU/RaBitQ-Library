@@ -335,8 +335,9 @@ Core and FastScan consumption must also work from a full installation; the stand
 `tests/consumer` exercises `rabitqlib::index` and checks that the public index headers compile
 with implementation and vendored headers (including hnswlib) deliberately unavailable and index
 value types compile with Eigen deliberately unavailable. Against an installation, it also fails
-when a header that is private since 0.10 or the vendored hnswlib is installed, or the hnswlib
-license is not. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
+when a header that is private since 0.10 or the vendored hnswlib is installed, or a license of
+the library or its bundled code is not; `tests/core_consumer` checks the licenses of core and
+FastScan installations. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
 in the program and fails if HNSW routing calls it instead of the library's renamed copy;
 with a non-MSVC `nm`, `IndexVendoredSymbols` in the main suite also requires that
 `librabitq_index.a` has no symbol under `hnswlib` (`IvfSsdVendoredSymbols` checks

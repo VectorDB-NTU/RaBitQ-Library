@@ -27,6 +27,15 @@ if(INTEGRATION STREQUAL "PACKAGE")
             message(FATAL_ERROR "Disabled or retired header installed: ${path}")
         endif()
     endforeach()
+    set(licenses share/doc/rabitqlib/LICENSE include/rabitqlib/third/Eigen/COPYING.MPL2)
+    if(RABITQ_COMPONENT STREQUAL "fastscan")
+        list(APPEND licenses share/doc/rabitqlib/faiss-LICENSE)
+    endif()
+    foreach(license IN LISTS licenses)
+        if(NOT EXISTS "${CMAKE_PREFIX_PATH}/${license}")
+            message(FATAL_ERROR "License not installed: ${license}")
+        endif()
+    endforeach()
     # Compile every installed first-party header on its own, without source-tree
     # include paths. This verifies the component's complete template dependency closure.
     file(GLOB_RECURSE installed_headers RELATIVE "${component_include}"
