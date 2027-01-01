@@ -3380,7 +3380,7 @@ classes wrote and write the same format:</p>
 </tr>
 <tr>
 <td><code>load</code> and <code>save</code> of each class</td>
-<td><code>load</code> and <code>save</code> of the supported class</td>
+<td><code>load</code> and <code>save</code> of the supported class. There <code>load</code> is static and returns the index: write <code>auto index = IvfIndex::load(file)</code>. <code>index.load(file)</code> compiles but leaves <code>index</code> unchanged; releases after 0.11.1 mark <code>load</code> <code>[[nodiscard]]</code>, so compilers warn about it</td>
 </tr>
 </tbody>
 </table>
