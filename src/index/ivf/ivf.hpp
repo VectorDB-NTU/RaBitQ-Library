@@ -230,8 +230,8 @@ class IVF {
         const float* query, size_t k, size_t nprobe, const PID* result_ids
     ) const;
 
-    // Write the index file in format 2 at exactly this path.
-    void write_file(const char* filename) const;
+    // Write the index file in format 2 to this open, empty file, and close it.
+    void write_file(std::ofstream& output) const;
 
     // Read a file into this freshly created index: format 2, or an earlier layout, which
     // keeps HNSW routing, if any, in a sidecar file beside `filename`.

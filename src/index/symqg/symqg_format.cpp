@@ -50,17 +50,20 @@ void QuantizedGraph<float>::save(const char* filename) const {
             "update, so it cannot save"
         );
     }
-    index_detail::save_replacing(filename, [this](const std::string& path) {
-        write_file(path.c_str());
+    index_detail::save_replacing(filename, [this, filename](const std::string& path) {
+        std::ofstream output(io_impl::filesystem_path(path), std::ios::binary);
+        if (!output.is_open()) {
+            // path may be a temporary file, so name the requested one.
+            throw std::runtime_error(
+                std::string("SymphonyQG cannot open index file for writing: ") + filename
+            );
+        }
+        write_file(output);
     });
 }
 
-void QuantizedGraph<float>::write_file(const char* filename) const {
+void QuantizedGraph<float>::write_file(std::ofstream& output) const {
     namespace f2 = index_detail::format2;
-    std::ofstream output(io_impl::filesystem_path(filename), std::ios::binary);
-    if (!output.is_open()) {
-        throw std::runtime_error("QuantizedGraph cannot open file for writing");
-    }
     output.exceptions(std::ios::badbit | std::ios::failbit);
 
     f2::Header header;
@@ -222,12 +225,16 @@ void QuantizedGraph<float>::load(const char* filename) {
         throw std::invalid_argument("QuantizedGraph load filename must not be empty");
     }
     if (!file_exists(filename)) {
-        throw std::runtime_error("QuantizedGraph file does not exist");
+        throw std::runtime_error(
+            std::string("SymphonyQG index file does not exist: ") + filename
+        );
     }
 
     std::ifstream input(io_impl::filesystem_path(filename), std::ios::binary);
     if (!input.is_open()) {
-        throw std::runtime_error("QuantizedGraph cannot open file");
+        throw std::runtime_error(
+            std::string("SymphonyQG cannot open index file: ") + filename
+        );
     }
 
     // Keep the current graph intact until the complete file has been validated.

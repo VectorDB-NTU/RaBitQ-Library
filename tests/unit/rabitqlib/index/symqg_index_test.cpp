@@ -142,8 +142,8 @@ TEST(SymqgIndexTest, ConstructorRejectsInvalidSettings) {
         expect_error<std::invalid_argument>([&] { SymqgIndex(dim, settings); }, message);
     };
     const auto keep = [](SymqgOptions&) {};
-    invalid(63, keep, "Unsupported dimension for FhtBlockRotator");
-    invalid(65537, keep, "Unsupported dimension for FhtBlockRotator");
+    invalid(63, keep, "dim must be in [64, 65536], got 63");
+    invalid(65537, keep, "dim must be in [64, 65536], got 65537");
     for (size_t bad : {size_t{0}, size_t{48}}) {
         invalid(
             kDim,
@@ -177,7 +177,7 @@ TEST(SymqgIndexTest, ConstructorRejectsInvalidSettings) {
     several.nbits = 16;
     several.ef_construction = 0;
     expect_error<std::invalid_argument>(
-        [&] { SymqgIndex(10, several); }, "Unsupported dimension for FhtBlockRotator"
+        [&] { SymqgIndex(10, several); }, "dim must be in [64, 65536], got 10"
     );
     expect_error<std::invalid_argument>(
         [&] { SymqgIndex(kDim, several); }, "max_degree must be a positive multiple of 32"
@@ -277,10 +277,14 @@ TEST(SymqgIndexTest, AddBuildsOnlyOnce) {
 TEST(SymqgIndexTest, FailedAddLeavesTheIndexWithoutAGraph) {
     auto data = gaussian(kNumPoints, 3);
     SymqgIndex index(kDim, options(4));
-    const std::string too_few =
-        "QuantizedGraph degree bound must be smaller than the number of points";
-    expect_error<std::invalid_argument>([&] { index.add(data.data(), 32, 1); }, too_few);
-    expect_error<std::invalid_argument>([&] { index.add(nullptr, 0); }, too_few);
+    expect_error<std::invalid_argument>(
+        [&] { index.add(data.data(), 32, 1); },
+        "max_degree (32) must be smaller than the number of vectors (32)"
+    );
+    expect_error<std::invalid_argument>(
+        [&] { index.add(nullptr, 0); },
+        "max_degree (32) must be smaller than the number of vectors (0)"
+    );
     // This failure comes after the new graph exists.
     data[7 * kDim + 1] = std::numeric_limits<float>::quiet_NaN();
     expect_error<std::invalid_argument>(
@@ -449,6 +453,22 @@ TEST(SymqgIndexTest, SaveAndLoadKeepSettingsSeedAndResults) {
         [&] { loaded.add(data.data(), kNumPoints); },
         "SymqgIndex does not support incremental addition; create a new index and add "
         "all vectors at once"
+    );
+}
+
+TEST(SymqgIndexTest, OpenFailuresNameTheRequestedPath) {
+    const auto data = gaussian(33, 3);
+    SymqgIndex index(kDim, options(4));
+    index.add(data.data(), 33, 1);
+    const rabitq_test::TempFile file("symqg_index_missing");
+    const std::string path = file.path() + "/graph.index";
+    expect_error<std::runtime_error>(
+        [&] { index.save(path.c_str()); },
+        "SymphonyQG cannot open index file for writing: " + path
+    );
+    expect_error<std::runtime_error>(
+        [&] { SymqgIndex::load(path.c_str()); },
+        "SymphonyQG index file does not exist: " + path
     );
 }
 

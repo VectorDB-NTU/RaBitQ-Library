@@ -358,6 +358,13 @@ def test_hnsw_num_clusters_is_validated():
         HnswIndex(DIM, nbits=4, num_clusters=0)
 
 
+def test_ivf_num_clusters_is_validated():
+    with pytest.raises(
+        ValueError, match=r"^num_clusters must be in \[1, 2147483648\]$"
+    ):
+        IvfIndex(DIM, 0)
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_add_without_cluster_ids_routes_to_trained_centroids(kind, base_data):
     index = new_index(kind)

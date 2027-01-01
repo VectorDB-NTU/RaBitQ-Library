@@ -416,8 +416,8 @@ class HierarchicalNSW {
             upper_layer_links_bytes_};
     }
 
-    // Write the index file in format 2 at exactly this path.
-    void write_file(const char* filename) const;
+    // Write the index file in format 2 to this open, empty file, and close it.
+    void write_file(std::ofstream& output) const;
 
     // Read a file into this freshly created index: format 2, or the earlier layout.
     void read_format2(std::istream& input);

@@ -83,17 +83,20 @@ void IVF::save(const char* filename) const {
             " dimensions"
         );
     }
-    index_detail::save_replacing(filename, [this](const std::string& path) {
-        write_file(path.c_str());
+    index_detail::save_replacing(filename, [this, filename](const std::string& path) {
+        std::ofstream output(io_impl::filesystem_path(path), std::ios::binary);
+        if (!output.is_open()) {
+            // path may be a temporary file, so name the requested one.
+            throw std::runtime_error(
+                std::string("IVF cannot open index file for writing: ") + filename
+            );
+        }
+        write_file(output);
     });
 }
 
-void IVF::write_file(const char* filename) const {
+void IVF::write_file(std::ofstream& output) const {
     namespace f2 = index_detail::format2;
-    std::ofstream output(io_impl::filesystem_path(filename), std::ios::binary);
-    if (!output.is_open()) {
-        throw std::runtime_error("IVF cannot open index file for writing");
-    }
     output.exceptions(std::ios::failbit | std::ios::badbit);
 
     f2::Header header;
@@ -192,7 +195,7 @@ void IVF::load(const char* filename) {
     }
     std::ifstream input(io_impl::filesystem_path(filename), std::ios::binary);
     if (!input.is_open()) {
-        throw std::runtime_error("Cannot open IVF index file");
+        throw std::runtime_error(std::string("IVF cannot open index file: ") + filename);
     }
 
     // Keep the current index intact until the complete file has been validated.

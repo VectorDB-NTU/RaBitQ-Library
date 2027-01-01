@@ -61,17 +61,20 @@ void HierarchicalNSW::save(const char* filename) const {
         throw std::invalid_argument("HNSW index filename must not be empty");
     }
     check_writable("save");
-    index_detail::save_replacing(filename, [this](const std::string& path) {
-        write_file(path.c_str());
+    index_detail::save_replacing(filename, [this, filename](const std::string& path) {
+        std::ofstream output(io_impl::filesystem_path(path), std::ios::binary);
+        if (!output.is_open()) {
+            // path may be a temporary file, so name the requested one.
+            throw std::runtime_error(
+                std::string("HNSW cannot open index file for writing: ") + filename
+            );
+        }
+        write_file(output);
     });
 }
 
-void HierarchicalNSW::write_file(const char* filename) const {
+void HierarchicalNSW::write_file(std::ofstream& output) const {
     namespace f2 = index_detail::format2;
-    std::ofstream output(io_impl::filesystem_path(filename), std::ios::binary);
-    if (!output.is_open()) {
-        throw std::runtime_error("HNSW cannot open index file for writing");
-    }
     output.exceptions(std::ios::failbit | std::ios::badbit);
     const size_t element_count = num_stored_points_;
 
@@ -163,7 +166,7 @@ void HierarchicalNSW::load(const char* filename) {
     }
     std::ifstream input(io_impl::filesystem_path(filename), std::ios::binary);
     if (!input.is_open()) {
-        throw std::runtime_error("HNSW cannot open index file");
+        throw std::runtime_error(std::string("HNSW cannot open index file: ") + filename);
     }
 
     // Keep the current index intact until the complete file has been validated.

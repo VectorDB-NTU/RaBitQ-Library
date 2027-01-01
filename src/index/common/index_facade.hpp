@@ -9,6 +9,7 @@
 #include <string>
 
 #include "rabitqlib/clustering/parameters.hpp"
+#include "rabitqlib/core/rotator.hpp"
 #include "rabitqlib/index/types.hpp"
 #include "search_buffer.hpp"
 
@@ -26,6 +27,17 @@ inline rabitqkmeans::RaBitQKMeansParameters with_num_threads(
         );
     }
     return cp;
+}
+
+// The dimensions of the FHT/block rotator, which every new index uses.
+inline void check_dim(size_t dim) {
+    if (!supported_dim(RotatorType::FhtBlockRotator, dim)) {
+        throw std::invalid_argument(
+            "dim must be in [64, " +
+            std::to_string(rotator_impl::FhtBlockRotator::kMaxDim) + "], got " +
+            std::to_string(dim)
+        );
+    }
 }
 
 inline void check_k(size_t k) {

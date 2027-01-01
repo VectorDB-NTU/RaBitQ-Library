@@ -55,6 +55,7 @@ std::unique_ptr<ivf::IVF> make_index(const IvfConfig& config) {
 }  // namespace
 
 IvfIndex::IvfIndex(size_t dim, size_t num_clusters, const IvfOptions& options) {
+    index_facade::check_dim(dim);
     config_ = std::make_unique<IvfConfig>(IvfConfig{
         dim,
         num_clusters,

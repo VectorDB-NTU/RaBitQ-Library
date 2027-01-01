@@ -147,7 +147,10 @@ void IVF::configure(size_t total_bits, RotatorType rotator_type) {
         throw std::invalid_argument("IVF bits must be in [1, 9] or 32 for raw reranking");
     }
     if (num_clusters_ == 0 || num_clusters_ > buffer::kSearchBufferMaxPointCount) {
-        throw std::invalid_argument("IVF cluster count exceeds the supported ID range");
+        throw std::invalid_argument(
+            "num_clusters must be in [1, " +
+            std::to_string(buffer::kSearchBufferMaxPointCount) + "]"
+        );
     }
     if (dim_ == 0 || dim_ > (std::numeric_limits<size_t>::max() / 32) - 64) {
         throw std::invalid_argument("IVF dimension is invalid or too large");

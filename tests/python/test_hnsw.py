@@ -252,8 +252,10 @@ def test_search_before_build_raises(query_data):
 
 
 def test_save_rejects_unopenable_destination(built_hnsw, tmp_path):
-    with pytest.raises(RuntimeError, match="HNSW cannot open index file for writing"):
-        built_hnsw.save(str(tmp_path / "missing" / "hnsw.index"))
+    path = str(tmp_path / "missing" / "hnsw.index")
+    message = f"HNSW cannot open index file for writing: {path}"
+    with pytest.raises(RuntimeError, match=f"^{re.escape(message)}$"):
+        built_hnsw.save(path)
 
 
 @pytest.mark.skipif(not Path("/dev/full").exists(), reason="/dev/full is unavailable")

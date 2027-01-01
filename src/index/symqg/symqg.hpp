@@ -138,8 +138,8 @@ class QuantizedGraph<float> {
     // Create the rotator, randomly or with storage that load() fills, and the rows.
     void initialize(RotatorType rotator_type, bool randomize_rotation);
 
-    // Write the graph file in index format 2 at exactly this path.
-    void write_file(const char* filename) const;
+    // Write the graph file in index format 2 to this open, empty file, and close it.
+    void write_file(std::ofstream& output) const;
 
     // Read a file into this freshly created graph: format 2, or an earlier layout.
     void read_format2(std::istream& input);

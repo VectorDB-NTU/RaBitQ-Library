@@ -1292,11 +1292,12 @@ class HnswSaveTest : public ::testing::Test {
 };
 
 TEST_F(HnswSaveTest, RejectsUnopenableDestination) {
+    const std::string path = path_ + "/index";
     try {
-        index_.save((path_ + "/index").c_str());
+        index_.save(path.c_str());
         FAIL() << "Saving to a missing directory must fail";
     } catch (const std::runtime_error& error) {
-        EXPECT_STREQ(error.what(), "HNSW cannot open index file for writing");
+        EXPECT_EQ(error.what(), "HNSW cannot open index file for writing: " + path);
     }
 }
 

@@ -733,7 +733,7 @@ TEST(HistoricalPersistenceTest, TruncatedEarlierFilesRaiseFormatError) {
         ADD_FAILURE() << "a missing file was loaded";
     } catch (const FormatError&) {
         ADD_FAILURE() << "a missing file is not a format error";
-    } catch (const std::runtime_error&) {  // "Cannot open IVF index file"
+    } catch (const std::runtime_error&) {  // "IVF cannot open index file: ..."
     }
 }
 
