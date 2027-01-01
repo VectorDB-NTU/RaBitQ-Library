@@ -3026,6 +3026,11 @@ machine. Releases before 0.10 enable native tuning here too; with them, configur
 <code>-DRABITQ_ENABLE_NATIVE_OPTIMIZATION=OFF</code>. A build directory configured with an earlier
 version keeps its cached value until you set the option or configure a new build
 directory.</p>
+<p>Your project's compiler flags also apply to the library's sources, except that with GCC and
+Clang, releases after 0.11.1 compile them with <code>-fno-fast-math</code>: <code>-ffast-math</code> would disable
+the checks for NaN inputs and let IVF remove a point twice. Files of yours that include the
+headers keep your flags. In an unoptimized GCC build, <code>std::isfinite</code> in your own
+<code>-ffast-math</code> code can still disable some of these checks.</p>
 <p>Update the pinned revision deliberately when adopting upstream changes:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>-C<span class="w"> </span>third_party/rabitqlib<span class="w"> </span>fetch
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>git<span class="w"> </span>-C<span class="w"> </span>third_party/rabitqlib<span class="w"> </span>checkout<span class="w"> </span>&lt;new-version-or-commit&gt;
