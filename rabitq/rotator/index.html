@@ -1684,6 +1684,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#save-and-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save and restore
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#kernels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2663,6 +2674,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#save-and-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save and restore
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#kernels" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2798,6 +2820,21 @@ standard library. A seeded MatrixRotator is reproducible only with the same stan
 library and build, because <code>std::normal_distribution</code> and QR rounding differ between
 them. Save and restore the actual rotator state rather than relying on a seed to
 recreate a matrix rotation.</p>
+<h3 id="save-and-restore">Save and restore<a class="headerlink" href="#save-and-restore" title="Permanent link">&para;</a></h3>
+<p><code>save(char*)</code> and <code>load(const char*)</code> take a pointer to <code>dump_bytes()</code> bytes of rotation
+state, not a file name. Continuing the first example:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">vector</span><span class="o">&lt;</span><span class="kt">char</span><span class="o">&gt;</span><span class="w"> </span><span class="n">state</span><span class="p">(</span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">dump_bytes</span><span class="p">());</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">save</span><span class="p">(</span><span class="n">state</span><span class="p">.</span><span class="n">data</span><span class="p">());</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="c1">// Create a rotator of the same type and dimensions, then load the saved state.</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="n">std</span><span class="o">::</span><span class="n">unique_ptr</span><span class="o">&lt;</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">Rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="n">restored</span><span class="p">(</span><span class="n">rabitqlib</span><span class="o">::</span><span class="n">choose_rotator</span><span class="o">&lt;</span><span class="kt">float</span><span class="o">&gt;</span><span class="p">(</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">        </span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">dim</span><span class="p">(),</span><span class="w"> </span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">type</span><span class="p">(),</span><span class="w"> </span><span class="n">rotator</span><span class="o">-&gt;</span><span class="n">padded_dim</span><span class="p">()</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">    </span><span class="p">));</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="n">restored</span><span class="o">-&gt;</span><span class="n">load</span><span class="p">(</span><span class="n">state</span><span class="p">.</span><span class="n">data</span><span class="p">());</span>
+</code></pre></div>
+<p>The state does not record the type or the dimensions, and <code>load</code> cannot check them, so
+store <code>type()</code>, <code>dim()</code> and <code>padded_dim()</code> with it, and for a matrix rotator whether it
+holds <code>float</code> or <code>double</code>.</p>
 <h2 id="kernels">Kernels<a class="headerlink" href="#kernels" title="Permanent link">&para;</a></h2>
 <p>On x86-64, transforms use the shared AVX intrinsics in <code>src/simd/fht_kernels.hpp</code>
 within the AVX2 or AVX-512 backend selected at runtime. GCC, Clang, and MSVC
