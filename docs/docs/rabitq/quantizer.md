@@ -331,6 +331,7 @@ HNSW-RaBitQ uses this layout.
 
 ```cpp
 #include <cmath>
+#include <iostream>
 #include <random>
 #include <vector>
 
@@ -408,43 +409,29 @@ Insert this before `return 0` in the indexing example, reusing its data and dime
     float distance_sqr = rabitqlib::euclidean_sqr(query.data(), centroid.data(), dim);
     float distance_norm = std::sqrt(distance_sqr);
 
-    // Compute estimated distances based on binary codes
-    float ip_x0_qr;
-    float estimated_distance;
-    float lower_bound;
-
-    rabitqlib::split_single_estdist(
-        bin_data.data(),
-        query_wrapper,
-        dim,
-        ip_x0_qr,
-        estimated_distance,
-        lower_bound,
-        distance_sqr,
-        distance_norm
+    // Compute estimated distances based on binary codes.
+    // The result has distance, lower_bound and inner_product fields.
+    const auto estimate = rabitqlib::estimate_split_single(
+        bin_data.data(), query_wrapper, dim, distance_sqr, distance_norm
     );
 
     // the kernel of computing inner product between compact codes and query vectors
     auto ip_func = rabitqlib::select_excode_ipfunc(bits - 1);
 
     // Compute more accurate distance based on full codes.
-    float estimated_distance_ex;
-    float lower_bound_ex;
-    float ip_x0_qr_ex;
-
-    rabitqlib::split_single_fulldist(
+    const auto full_estimate = rabitqlib::estimate_split_single_full(
         bin_data.data(),
         ex_data.data(),
         ip_func,
         query_wrapper,
         dim,
         bits - 1,
-        estimated_distance_ex,
-        lower_bound_ex,
-        ip_x0_qr_ex,
         distance_sqr,
         distance_norm
     );
+
+    std::cout << "Estimated squared L2: " << estimate.distance << " (sign bits), "
+              << full_estimate.distance << " (full code)\n";
 ```
 
 <a id="format-5-split-batch-scoring-ivf"></a>

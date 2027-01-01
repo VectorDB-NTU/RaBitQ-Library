@@ -112,6 +112,10 @@ inline void split_single_fulldist(
                   (cur_bin.f_error() * g_error / static_cast<float>(1 << ex_bits));
 }
 
+// g_add and g_error come only from the arguments: values stored by
+// SplitSingleQuery::set_g_add are not read. Pass query_wrapper.g_add() and
+// query_wrapper.g_error() to use them; the defaults of 0 leave out the query's centroid
+// correction and the error margin.
 inline void split_single_estdist(
     const char* bin_data,
     const SplitSingleQuery<float>& query_wrapper,

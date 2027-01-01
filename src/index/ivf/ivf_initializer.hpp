@@ -329,7 +329,7 @@ class HNSWInitializer : public Initializer {
             candidates[i].distance = metric_type_ == METRIC_IP
                                          ? result.top().first
                                          : std::sqrt(result.top().first);
-            candidates[i].id = result.top().second;
+            candidates[i].id = static_cast<PID>(result.top().second);
             result.pop();
         }
     }

@@ -1388,8 +1388,9 @@ class QuantQuery {
                     "; got shape " + array_shape(view.owner)
                 );
             }
-            auto [result, estimates] =
-                estimate_output(out, num_points, {{"blocks", view.owner}});
+            const auto output = estimate_output(out, num_points, {{"blocks", view.owner}});
+            // Not a structured binding: C++17 lambdas cannot capture those.
+            Estimate* const estimates = output.second;
             const SplitBatchQuery<float>& query = batch_query();
             {
                 py::gil_scoped_release release;
@@ -1471,7 +1472,7 @@ class QuantQuery {
                     }
                 );
             }
-            return result;
+            return output.first;
         });
     }
 };

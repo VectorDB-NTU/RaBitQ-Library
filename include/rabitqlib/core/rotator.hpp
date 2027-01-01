@@ -39,7 +39,9 @@ class Rotator {
     virtual void rotate(const T* data, T* rotated_data) const = 0;
     virtual void load(std::ifstream&) = 0;
     virtual void save(std::ofstream&) const = 0;
-    // Buffer I/O
+    // data points to dump_bytes() bytes of rotation state, which load reads and save
+    // writes. It is not a file name, unlike the argument of the index classes' load and
+    // save.
     virtual void load(const char* data) = 0;
     virtual void save(char* data) const = 0;
     [[nodiscard]] virtual size_t dump_bytes() const = 0;

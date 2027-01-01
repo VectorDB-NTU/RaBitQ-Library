@@ -246,7 +246,7 @@ void HierarchicalNSW::link_exact(
         num_stored_points_ = num_points;
         index_detail::parallel_for(
             0, num_points, num_threads, [&](size_t index, size_t /*thread*/) {
-                add_point(index, cluster_ids[index], config);
+                add_point(static_cast<PID>(index), cluster_ids[index], config);
             }
         );
     } catch (...) {

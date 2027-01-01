@@ -98,7 +98,8 @@ void FlatRaBitQInitializer::centroids_distances(
     };
     if (num_probes == num_cluster_) {
         for (size_t i = 0; i < num_probes; ++i) {
-            candidates[i] = AnnCandidate<float>(static_cast<PID>(i), exact_distance(i));
+            const auto id = static_cast<PID>(i);
+            candidates[i] = AnnCandidate<float>(id, exact_distance(id));
         }
         std::sort(candidates.begin(), candidates.end());
     } else {
