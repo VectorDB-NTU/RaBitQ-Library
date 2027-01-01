@@ -156,6 +156,15 @@ def test_open_failures_name_the_path(built_index, tmp_path, name):
         assert str(error.value).endswith(f": {path}")
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX path bytes")
+def test_filesystem_errors_keep_non_utf8_paths(tmp_path):
+    path = str(tmp_path / ("\udcff" + "a" * 300))  # the byte 0xff; too long to query
+    with pytest.raises(RuntimeError) as error:
+        SymqgIndex.load(path)
+    assert type(error.value) is RuntimeError
+    assert path in str(error.value)
+
+
 @pytest.mark.parametrize("built_index", ["ivf_hnsw"], indirect=True)
 @pytest.mark.parametrize(
     "value", [object(), FilesystemPath(123), FilesystemPath(bytearray(b"index"))]

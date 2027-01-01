@@ -2,6 +2,7 @@
 #include <pybind11/pybind11.h>
 
 #include <exception>
+#include <filesystem>
 #include <stdexcept>
 #include <typeinfo>
 
@@ -70,8 +71,13 @@ PYBIND11_MODULE(_rabitqlib, m) {
                 std::rethrow_exception(exception);
             }
         } catch (const std::runtime_error& error) {
-            if (typeid(error) != typeid(std::runtime_error)) {
-                throw;  // derived types have their own translations
+            const auto& type = typeid(error);
+            if ((type != typeid(std::runtime_error) &&
+                 type != typeid(std::filesystem::filesystem_error)) ||
+                PyErr_Occurred() != nullptr) {
+                // Other types have their own translations, and the default translator
+                // chains a pending Python error.
+                throw;
             }
             const auto message =
                 py::reinterpret_steal<py::object>(PyUnicode_DecodeFSDefault(error.what()));
