@@ -69,6 +69,9 @@ class SplitSingleQuery {
 
     // residual_norm is ||query - centroid||, not squared distance. For IP also
     // supply query_centroid_ip = dot(query, centroid). Set before scoring.
+    // split_distance_boosting reads g_add() from this query. The estimators with g_add and
+    // g_error parameters, such as split_single_estdist, do not: pass them g_add() and
+    // g_error().
     void set_g_add(T residual_norm, T query_centroid_ip = 0);
 
     void set_g_error(T residual_norm) { G_error_ = residual_norm; }

@@ -75,6 +75,26 @@ library and build, because `std::normal_distribution` and QR rounding differ bet
 them. Save and restore the actual rotator state rather than relying on a seed to
 recreate a matrix rotation.
 
+### Save and restore
+
+`save(char*)` and `load(const char*)` take a pointer to `dump_bytes()` bytes of rotation
+state, not a file name. Continuing the first example:
+
+```cpp
+    std::vector<char> state(rotator->dump_bytes());
+    rotator->save(state.data());
+
+    // Create a rotator of the same type and dimensions, then load the saved state.
+    std::unique_ptr<rabitqlib::Rotator<float>> restored(rabitqlib::choose_rotator<float>(
+        rotator->dim(), rotator->type(), rotator->padded_dim()
+    ));
+    restored->load(state.data());
+```
+
+The state does not record the type or the dimensions, and `load` cannot check them, so
+store `type()`, `dim()` and `padded_dim()` with it, and for a matrix rotator whether it
+holds `float` or `double`.
+
 ## Kernels
 On x86-64, transforms use the shared AVX intrinsics in `src/simd/fht_kernels.hpp`
 within the AVX2 or AVX-512 backend selected at runtime. GCC, Clang, and MSVC
