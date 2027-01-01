@@ -18,6 +18,9 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin)
 
+# README.md shows quick_start.cpp; .github/scripts/test_readme_quick_start.py compares them.
+add_executable(quick_start quick_start.cpp)
+
 add_executable(symqg_indexing symqg_indexing.cpp)
 add_executable(symqg_querying symqg_querying.cpp)
 add_executable(qgkmeans qgkmeans.cpp)
@@ -31,6 +34,7 @@ add_executable(hnsw_rabitq_indexing hnsw_rabitq_indexing.cpp)
 add_executable(hnsw_rabitq_querying hnsw_rabitq_querying.cpp)
 
 foreach(RABITQ_SAMPLE_TARGET
+    quick_start
     symqg_indexing
     symqg_querying
     qgkmeans

@@ -187,7 +187,7 @@ TEST(HnswIndexTest, MIsCappedAndEfConstructionIsRaisedToM) {
 TEST(HnswIndexTest, LoadNamesAFileItCannotOpen) {
     const rabitq_test::TempFile file("hnsw_index_missing.index");
     expect_error<std::runtime_error>(
-        [&] { HnswIndex::load(file.path().c_str()); },
+        [&] { static_cast<void>(HnswIndex::load(file.path().c_str())); },
         "HNSW cannot open index file: " + file.path()
     );
 }

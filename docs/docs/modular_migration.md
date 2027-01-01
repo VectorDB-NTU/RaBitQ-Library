@@ -356,7 +356,7 @@ classes wrote and write the same format:
 | `hnsw::HierarchicalNSW::construct` | `HnswIndex::set_centroids`, then `add` with `AddOptions::cluster_ids` |
 | `symqg::QuantizedGraph` with `QGBuilder::build` | `SymqgIndex::add`, which builds the graph once |
 | `QuantizedGraph::set_ef`, then `search` or `search_batch` | `SymqgIndex::search` with `GraphSearchOptions::ef_search` |
-| `load` and `save` of each class | `load` and `save` of the supported class |
+| `load` and `save` of each class | `load` and `save` of the supported class. There `load` is static and returns the index: write `auto index = IvfIndex::load(file)`. `index.load(file)` compiles but leaves `index` unchanged; releases after 0.11.1 mark `load` `[[nodiscard]]`, so compilers warn about it |
 
 These have no public replacement:
 

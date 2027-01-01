@@ -97,10 +97,79 @@ choose the index, `nbits` and search settings.
 
 ### C++
 
-Use the [C++ integration guide](https://vectordb-ntu.github.io/RaBitQ-Library/cpp_integration/) for source builds,
-component linking, and installation. Start with the
-[C++ index examples](https://vectordb-ntu.github.io/RaBitQ-Library/cpp_integration/#c-examples), or use the
-quantization components below in your own engine.
+The same workflow in C++ needs a C++17 compiler with OpenMP, CMake 3.20 or newer, and Git.
+In an empty directory, save this program as `quick_start.cpp`
+([source](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/sample/cpp/quick_start.cpp)):
+
+```cpp
+#include <cstddef>
+#include <iostream>
+#include <random>
+#include <vector>
+
+#include "rabitqlib/index/ivf_index.hpp"
+
+int main() {
+    constexpr size_t kDim = 64, kNumPoints = 500, kNumQueries = 5, kTopK = 10;
+    std::mt19937 rng(42);
+    std::normal_distribution<float> normal;
+    std::vector<float> data(kNumPoints * kDim), queries(kNumQueries * kDim);
+    for (float& value : data) {
+        value = normal(rng);
+    }
+    for (float& value : queries) {
+        value = normal(rng);
+    }
+
+    rabitqlib::IvfIndex index(kDim, 5);  // squared L2 by default
+    index.add(data.data(), kNumPoints);  // the first add learns 5 centroids from data
+
+    std::vector<rabitqlib::Id> ids(kNumQueries * kTopK);
+    std::vector<float> distances(kNumQueries * kTopK);
+    rabitqlib::IvfSearchOptions options;
+    options.nprobe = 5;  // probe all 5 clusters
+    index.search(queries.data(), kNumQueries, kTopK, ids.data(), distances.data(), options);
+
+    for (size_t i = 0; i < kNumQueries; ++i) {
+        std::cout << "query " << i << ": nearest ID " << ids[i * kTopK] << ", distance "
+                  << distances[i * kTopK] << '\n';
+    }
+}
+```
+
+Save this as `CMakeLists.txt` next to it:
+
+```cmake
+cmake_minimum_required(VERSION 3.20)
+project(quick_start LANGUAGES CXX)
+
+include(FetchContent)
+set(RABITQ_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(rabitqlib
+    GIT_REPOSITORY https://github.com/VectorDB-NTU/RaBitQ-Library.git
+    GIT_TAG v0.11.1)
+FetchContent_MakeAvailable(rabitqlib)
+
+add_executable(quick_start quick_start.cpp)
+target_link_libraries(quick_start PRIVATE rabitqlib::index)
+```
+
+Then build and run it on Linux:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 4
+./build/quick_start
+```
+
+It prints the ID and estimated squared L2 distance of the nearest vector for each query.
+Keep `-DCMAKE_BUILD_TYPE=Release`: without a build type, CMake compiles the library
+without optimization.
+
+See the [C++ integration guide](https://vectordb-ntu.github.io/RaBitQ-Library/cpp_integration/) for other
+platforms, Git submodules, installation and component linking, and the
+[C++ index examples](https://vectordb-ntu.github.io/RaBitQ-Library/cpp_integration/#c-examples) for complete
+indexing and querying programs. To use quantization in your own engine, see the components below.
 
 ## Quantization components
 

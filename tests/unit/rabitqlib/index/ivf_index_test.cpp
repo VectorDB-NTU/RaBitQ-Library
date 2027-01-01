@@ -167,7 +167,7 @@ TEST(IvfIndexTest, ConstructorRejectsInvalidDimAndNumClusters) {
 TEST(IvfIndexTest, LoadNamesAFileItCannotOpen) {
     const rabitq_test::TempFile file("ivf_index_missing.index");
     expect_error<std::runtime_error>(
-        [&] { IvfIndex::load(file.path().c_str()); },
+        [&] { static_cast<void>(IvfIndex::load(file.path().c_str())); },
         "IVF cannot open index file: " + file.path()
     );
 }

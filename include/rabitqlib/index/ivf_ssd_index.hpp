@@ -129,7 +129,9 @@ class IvfSsdIndex {
 
     // Load the index saved as `filename` and `filename` + ".ssd"; the result is static and
     // ready to search, as after save.
-    static IvfSsdIndex load(const char* filename, const IvfSsdLoadOptions& options = {});
+    [[nodiscard]] static IvfSsdIndex load(
+        const char* filename, const IvfSsdLoadOptions& options = {}
+    );
 
     /**
      * @brief Write the index to `filename` and `filename` + ".ssd" and make it searchable.

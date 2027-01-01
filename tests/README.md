@@ -134,7 +134,7 @@ RABITQ_REQUIRE_DIRECT_IO=1 ctest --no-tests=error --test-dir build -R IvfSsd --o
 ## CI coverage
 
 The installed-consumer job runs the full portable Linux Release suite. The Ubuntu
-native build runs SIMD and clustering smoke tests; Windows, ARM64, and ASan/UBSan
+native build runs SIMD, clustering and quick-start smoke tests; Windows, ARM64, and ASan/UBSan
 jobs retain their full C++ suites. The sanitizer job uses Debug with
 `-O1 -g1 -fno-optimize-sibling-calls`, retaining assertions, source locations,
 frame pointers, leak checking, and both ASan/UBSan. Minimal debug information
@@ -243,6 +243,8 @@ these tests. With both `RABITQ_BUILD_TESTS=ON` and `RABITQ_BUILD_SAMPLES=ON`, th
 also provides `cpp_example_index_check`, which loads each CLI-produced index and
 checks its metadata and self-query results without requiring Python bindings.
 Locally, build both the examples and this checker first; missing executables otherwise skip.
+The same configuration registers the CTest test `QuickStartExample`, which runs
+`sample/cpp/quick_start.cpp`, the program that the main README shows.
 
 ## Installed CMake package test
 
@@ -287,8 +289,9 @@ ctest --no-tests=error --test-dir build-source-consumer -C Release --output-on-f
 CI checks both source-tree and installed native builds, portable installations,
 and an installed sanitizer build. Native tuning defaults to `ON` for first-party
 targets only when the library is the top-level project, and to `OFF` under
-`add_subdirectory` or FetchContent; `NativeOptimizationDefault` configures the top-level
-and `add_subdirectory` cases, without building, with the test build's compiler. Disabling propagation does not make
+`add_subdirectory` or FetchContent, and so does `RABITQ_BUILD_SAMPLES`;
+`NativeOptimizationDefault` configures the top-level and `add_subdirectory` cases for both,
+without building, with the test build's compiler. Disabling propagation does not make
 an already native-compiled library portable. Consumers choose their own optimization
 flags, including for inline code in the public headers.
 

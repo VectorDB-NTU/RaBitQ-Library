@@ -241,7 +241,8 @@ Before merging a version bump, run the
 and record results and any unresolved failures or missing coverage in the release PR
 or issue. These manual checks are not enforced by the automatic publishing workflow.
 
-Update the stable `X.Y.Z` version in both `pyproject.toml` and `CMakeLists.txt` and
+Update the stable `X.Y.Z` version in both `pyproject.toml` and `CMakeLists.txt`, the
+`GIT_TAG` of the C++ quick start in `README.md`, and
 the install pins and clone commands in the user documentation (`docs/docs/installation.md`,
 `quick_start.md`, `cpp_integration.md` and `index.md`; search `docs/docs` and `README.md`
 for the previous version), add a one-line README news entry (keep the three most recent) and, for releases

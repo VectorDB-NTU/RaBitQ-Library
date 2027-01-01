@@ -467,7 +467,7 @@ TEST(SymqgIndexTest, OpenFailuresNameTheRequestedPath) {
         "SymphonyQG cannot open index file for writing: " + path
     );
     expect_error<std::runtime_error>(
-        [&] { SymqgIndex::load(path.c_str()); },
+        [&] { static_cast<void>(SymqgIndex::load(path.c_str())); },
         "SymphonyQG index file does not exist: " + path
     );
 }
