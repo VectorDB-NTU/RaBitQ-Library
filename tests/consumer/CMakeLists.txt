@@ -52,7 +52,7 @@ endif()
 # The optimization generators are inactive with AppleClang, so an evaluated-only
 # check would miss an accidental declaration that affects GCC and upstream Clang.
 get_target_property(rabitq_public_options ${rabitq_options_target} INTERFACE_COMPILE_OPTIONS)
-foreach(forbidden IN ITEMS -O3 -march=native -Wall -Wextra)
+foreach(forbidden IN ITEMS -O3 -march=native -Wall -Wextra -fno-fast-math)
     if("${rabitq_public_options}" MATCHES "${forbidden}")
         message(FATAL_ERROR "Unexpected public compile option: ${forbidden}")
     endif()
@@ -119,6 +119,10 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/types-forbidden/rabitqlib/third/Eigen/De
     "#error Index identifiers and candidate values must not depend on Eigen\n")
 target_include_directories(index_types_boundary BEFORE PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/types-forbidden")
+
+# The public headers compile after <windows.h> without NOMINMAX.
+add_library(min_max_macros OBJECT min_max_macros.cpp)
+target_link_libraries(min_max_macros PRIVATE rabitqlib::index)
 
 add_executable(hnswlib_interposition hnswlib_interposition.cpp)
 target_link_libraries(hnswlib_interposition PRIVATE rabitqlib::index)

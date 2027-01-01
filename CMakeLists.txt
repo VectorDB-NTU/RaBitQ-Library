@@ -128,6 +128,9 @@ function(rabitq_configure_target target)
         $<$<AND:$<CONFIG:Release>,$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>>:-O3>
         $<$<AND:$<BOOL:${RABITQ_ENABLE_NATIVE_OPTIMIZATION}>,$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>>:-march=native>
         "$<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:-Wall;-Wextra>"
+        # Infinity marks removed IVF points and NaN inputs are rejected, so a parent project's
+        # -ffast-math must not reach these sources.
+        $<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-fno-fast-math>
     )
 endfunction()
 

@@ -39,7 +39,7 @@ struct ExDataMap {
         if (ex_bits == 0) {
             return 0;
         }
-        const size_t max_size = std::numeric_limits<size_t>::max();
+        const size_t max_size = (std::numeric_limits<size_t>::max)();
         if (padded_dim > max_size / ex_bits) {
             throw std::length_error("ExDataMap storage size exceeds size_t");
         }
@@ -98,7 +98,7 @@ struct BaseDataMap {
           ) {}
 
     static size_t data_bytes(size_t padded_dim, size_t base_bits) {
-        const size_t max_size = std::numeric_limits<size_t>::max();
+        const size_t max_size = (std::numeric_limits<size_t>::max)();
         if (base_bits != 0 && padded_dim > max_size / base_bits) {
             throw std::length_error("BaseDataMap storage size exceeds size_t");
         }

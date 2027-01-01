@@ -40,7 +40,7 @@ struct GraphSearchOptions {
 template <typename T, typename TP = PID>
 struct AnnCandidate {
     TP id = 0;
-    T distance = std::numeric_limits<T>::max();
+    T distance = (std::numeric_limits<T>::max)();
 
     AnnCandidate() = default;
     explicit AnnCandidate(TP candidate_id, T candidate_distance)

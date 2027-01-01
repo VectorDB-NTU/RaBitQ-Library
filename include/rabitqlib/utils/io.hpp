@@ -17,14 +17,14 @@ namespace rabitqlib {
 namespace io_impl {
 
 inline size_t checked_add(size_t lhs, size_t rhs) {
-    if (lhs > std::numeric_limits<size_t>::max() - rhs) {
+    if (lhs > (std::numeric_limits<size_t>::max)() - rhs) {
         throw std::length_error("File layout exceeds size_t");
     }
     return lhs + rhs;
 }
 
 inline size_t checked_multiply(size_t lhs, size_t rhs) {
-    if (lhs != 0 && rhs > std::numeric_limits<size_t>::max() / lhs) {
+    if (lhs != 0 && rhs > (std::numeric_limits<size_t>::max)() / lhs) {
         throw std::length_error("File layout exceeds size_t");
     }
     return lhs * rhs;
@@ -33,7 +33,7 @@ inline size_t checked_multiply(size_t lhs, size_t rhs) {
 inline void read_exact(
     std::ifstream& input, void* destination, size_t bytes, const char* description
 ) {
-    if (bytes > static_cast<size_t>(std::numeric_limits<std::streamsize>::max())) {
+    if (bytes > static_cast<size_t>((std::numeric_limits<std::streamsize>::max)())) {
         throw std::length_error("File field is too large to read");
     }
     input.read(reinterpret_cast<char*>(destination), static_cast<std::streamsize>(bytes));
@@ -53,7 +53,7 @@ void read_value(std::ifstream& input, T& value, const char* description) {
 
 inline size_t get_filesize(const char* filename) {
     const auto file_size = std::filesystem::file_size(io_impl::filesystem_path(filename));
-    if (file_size > std::numeric_limits<size_t>::max()) {
+    if (file_size > (std::numeric_limits<size_t>::max)()) {
         throw std::length_error("File is too large to address");
     }
     return static_cast<size_t>(file_size);

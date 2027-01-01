@@ -140,6 +140,12 @@ machine. Releases before 0.10 enable native tuning here too; with them, configur
 version keeps its cached value until you set the option or configure a new build
 directory.
 
+Your project's compiler flags also apply to the library's sources, except that with GCC and
+Clang, releases after 0.11.1 compile them with `-fno-fast-math`: `-ffast-math` would disable
+the checks for NaN inputs and let IVF remove a point twice. Files of yours that include the
+headers keep your flags. In an unoptimized GCC build, `std::isfinite` in your own
+`-ffast-math` code can still disable some of these checks.
+
 Update the pinned revision deliberately when adopting upstream changes:
 
 ```bash
