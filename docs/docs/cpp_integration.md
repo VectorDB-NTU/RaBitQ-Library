@@ -75,7 +75,7 @@ for Linux ARM64, Windows, and Apple Silicon.
 
 For a first program that needs no dataset, with a `CMakeLists.txt` that fetches the library,
 see the [C++ quick start](https://github.com/VectorDB-NTU/RaBitQ-Library/blob/main/README.md#c)
-in the README. The build above also compiles it, as `bin/quick_start`.
+in the README. Releases after 0.11.1 also compile it in the build above, as `bin/quick_start`.
 
 ANN example executables are written to `bin/`. Their source demonstrates complete
 indexing and querying workflows with the index classes `IvfIndex`, `HnswIndex` and

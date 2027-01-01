@@ -18,7 +18,7 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin)
 
-# README.md shows quick_start.cpp; keep the two identical.
+# README.md shows quick_start.cpp; .github/scripts/test_readme_quick_start.py compares them.
 add_executable(quick_start quick_start.cpp)
 
 add_executable(symqg_indexing symqg_indexing.cpp)

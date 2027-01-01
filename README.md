@@ -158,7 +158,7 @@ Then build and run it on Linux:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+cmake --build build --parallel 4
 ./build/quick_start
 ```
 
