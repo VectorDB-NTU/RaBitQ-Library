@@ -316,7 +316,7 @@ void QGBuilder::write_row(PID internal_id, BuildWorker& worker) {
             QGBuildKey(), internal_id, new_neighbors, rotated_data.data(), rotated_source
         );
     }
-    degrees_[internal_id] = worker.neighbor_ids.size();
+    degrees_[internal_id] = static_cast<uint32_t>(worker.neighbor_ids.size());
 }
 
 void QGBuilder::write_row(
@@ -349,7 +349,7 @@ void QGBuilder::initialize_storage(const float* data) {
             )
         );
     }
-    degrees_.assign(num_points_, max_degree_);
+    degrees_.assign(num_points_, static_cast<uint32_t>(max_degree_));
     store_vectors(data);
 }
 
@@ -661,7 +661,7 @@ void QGBuilder::add_reverse_edges(bool final_pass) {
 
 void QGBuilder::random_init() {
     const PID min_id = 0;
-    const PID max_id = num_points_ - 1;
+    const auto max_id = static_cast<PID>(num_points_ - 1);
     index_detail::omp_for_dynamic(num_points_, num_workers_, [&](size_t i, size_t thread) {
         new_neighbors_[i].clear();
         std::mt19937 rng(seed_ ^ static_cast<uint32_t>(i));
@@ -676,7 +676,7 @@ void QGBuilder::random_init() {
         }
 
         BuildQuery query(qg_, build_cache());
-        query.reset(i);
+        query.reset(static_cast<PID>(i));
         new_neighbors_[i].reserve(max_degree_);
         for (PID neighbor_id : neighbor_set) {
             new_neighbors_[i].emplace_back(neighbor_id, query.distance_to(neighbor_id));

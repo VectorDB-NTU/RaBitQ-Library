@@ -9,6 +9,7 @@ Checks: >
   bugprone-sizeof-expression,
   bugprone-suspicious-*,
   bugprone-use-after-move,
+  clang-diagnostic-shorten-64-to-32,
   misc-redundant-expression,
   misc-static-assert,
   misc-throw-by-value-catch-by-reference,
@@ -34,6 +35,11 @@ Checks: >
 # Every enabled check is blocking, including naming. Retained public spellings are
 # listed in the IgnoredRegexp options below; do not bulk-fix public interfaces.
 WarningsAsErrors: "*"
+
+# clang-diagnostic checks report only warnings that the compiler flags enable. Plain
+# ExtraArgs fails for headers, which have no entry in the compilation database.
+ExtraArgsBefore:
+  - -Wshorten-64-to-32
 
 CheckOptions:
   # Public names that keep their compatibility contracts are listed in the

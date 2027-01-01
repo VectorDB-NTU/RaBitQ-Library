@@ -219,7 +219,9 @@ void QuantizedGraph<float>::copy_vectors(const float* data, size_t num_workers) 
                     const size_t i = static_cast<size_t>(index);
                     rotator_->rotate(data + (dim_ * i), rotated_data.data());
                     ExDataMap<float> output(
-                        get_quantized_vector(i), padded_dim_, quantization_bits_
+                        get_quantized_vector(static_cast<PID>(i)),
+                        padded_dim_,
+                        quantization_bits_
                     );
                     float f_add;
                     float f_rescale;
@@ -254,7 +256,7 @@ void QuantizedGraph<float>::copy_vectors(const float* data, size_t num_workers) 
          ++index) {
         const size_t i = static_cast<size_t>(index);
         const float* src = data + (dim_ * i);
-        float* dst = get_vector(i);
+        float* dst = get_vector(static_cast<PID>(i));
         std::copy(src, src + dim_, dst);
     }
 }

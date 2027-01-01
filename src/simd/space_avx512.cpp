@@ -129,8 +129,10 @@ void new_transpose_bin_avx512(
         __m512i vec_32_to_63 = reverse_words(_mm512_loadu_si512(query + 32));
 
         // the first (16 - b_query) bits are empty
-        vec_00_to_31 = _mm512_slli_epi32(vec_00_to_31, (16 - b_query));
-        vec_32_to_63 = _mm512_slli_epi32(vec_32_to_63, (16 - b_query));
+        vec_00_to_31 =
+            _mm512_slli_epi32(vec_00_to_31, static_cast<unsigned int>(16 - b_query));
+        vec_32_to_63 =
+            _mm512_slli_epi32(vec_32_to_63, static_cast<unsigned int>(16 - b_query));
 
         for (size_t j = 0; j < b_query; ++j) {
             uint32_t v0 = _mm512_movepi16_mask(vec_00_to_31);  // get most significant bit
