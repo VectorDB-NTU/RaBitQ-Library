@@ -39,7 +39,7 @@ struct BatchDataMap {
     [[nodiscard]] detail::PackedArrayView<T> f_error() { return f_error_; }
 
     static size_t data_bytes(size_t padded_dim) {
-        const size_t max_size = std::numeric_limits<size_t>::max();
+        const size_t max_size = (std::numeric_limits<size_t>::max)();
         if (padded_dim > max_size / fastscan::kBatchSize) {
             throw std::length_error("BatchDataMap storage size exceeds size_t");
         }
@@ -94,7 +94,7 @@ struct QGBatchDataMap {
     [[nodiscard]] detail::PackedArrayView<T> f_rescale() { return f_rescale_; }
 
     static size_t data_bytes(size_t padded_dim) {
-        const size_t max_size = std::numeric_limits<size_t>::max();
+        const size_t max_size = (std::numeric_limits<size_t>::max)();
         if (padded_dim > max_size / fastscan::kBatchSize) {
             throw std::length_error("QGBatchDataMap storage size exceeds size_t");
         }

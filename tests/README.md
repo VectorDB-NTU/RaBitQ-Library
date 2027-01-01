@@ -291,7 +291,8 @@ and an installed sanitizer build. Native tuning defaults to `ON` for first-party
 targets only when the library is the top-level project, and to `OFF` under
 `add_subdirectory` or FetchContent, and so does `RABITQ_BUILD_SAMPLES`;
 `NativeOptimizationDefault` configures the top-level and `add_subdirectory` cases for both,
-without building, with the test build's compiler. Disabling propagation does not make
+without building, with the test build's compiler, and checks that a parent's `-ffast-math`
+is turned off for the library's core sources. Disabling propagation does not make
 an already native-compiled library portable. Consumers choose their own optimization
 flags, including for inline code in the public headers.
 
@@ -337,10 +338,12 @@ Core and FastScan consumption must also work from a full installation; the stand
 `sample/cpp/core` and `sample/cpp/fastscan` projects test their respective targets. The original
 `tests/consumer` exercises `rabitqlib::index` and checks that the public index headers compile
 with implementation and vendored headers (including hnswlib) deliberately unavailable and index
-value types compile with Eigen deliberately unavailable. Against an installation, it also fails
-when a header that is private since 0.10 or the vendored hnswlib is installed, or a license of
-the library or its bundled code is not; `tests/core_consumer` checks the licenses of core and
-FastScan installations. `hnswlib_interposition` defines a function of upstream hnswlib's namespace
+value types compile with Eigen deliberately unavailable. `min_max_macros` compiles the public
+headers after defining function-like `min` and `max` macros, as `<windows.h>` does. Against an
+installation, the project also fails when a header that is private since 0.10 or the vendored
+hnswlib is installed, or a license of the library or its bundled code is not;
+`tests/core_consumer` checks the licenses of core and FastScan installations.
+`hnswlib_interposition` defines a function of upstream hnswlib's namespace
 in the program and fails if HNSW routing calls it instead of the library's renamed copy;
 with a non-MSVC `nm`, `IndexVendoredSymbols` in the main suite also requires that
 `librabitq_index.a` has no symbol under `hnswlib` (`IvfSsdVendoredSymbols` checks

@@ -65,7 +65,7 @@ inline T* align_allocate(size_t nbytes) {
 #endif
     const size_t remainder = nbytes % alignment;
     const size_t padding = remainder == 0 ? 0 : alignment - remainder;
-    if (nbytes > std::numeric_limits<size_t>::max() - padding) {
+    if (nbytes > (std::numeric_limits<size_t>::max)() - padding) {
         throw std::bad_array_new_length();
     }
     const size_t size = nbytes + padding;
@@ -117,7 +117,7 @@ class AlignedAllocator {
     }
 
     [[nodiscard]] T* allocate(size_t n) {
-        if (n > std::numeric_limits<size_t>::max() / sizeof(T)) {
+        if (n > (std::numeric_limits<size_t>::max)() / sizeof(T)) {
             throw std::bad_array_new_length();
         }
 

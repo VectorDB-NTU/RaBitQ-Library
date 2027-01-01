@@ -137,15 +137,27 @@ if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "requires RABITQ_BUILD_INDE
     message(FATAL_ERROR "Core-only Python configuration was not rejected clearly")
 endif()
 
-file(MAKE_DIRECTORY "${WORK_DIR}/require-index")
-file(WRITE "${WORK_DIR}/require-index/CMakeLists.txt"
-    "cmake_minimum_required(VERSION 3.20)\nproject(require_index LANGUAGES CXX)\nfind_package(rabitqlib CONFIG REQUIRED COMPONENTS index)\n")
-execute_process(COMMAND "${CMAKE_COMMAND}" -S "${WORK_DIR}/require-index"
-    -B "${WORK_DIR}/missing-index" ${configure_options}
+# A missing required component names the option that builds it.
+file(MAKE_DIRECTORY "${WORK_DIR}/require-components")
+file(WRITE "${WORK_DIR}/require-components/CMakeLists.txt"
+    "cmake_minimum_required(VERSION 3.20)\nproject(require_components LANGUAGES CXX)\nfind_package(rabitqlib CONFIG REQUIRED COMPONENTS core fastscan index ivf_ssd typo)\n")
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${WORK_DIR}/require-components"
+    -B "${WORK_DIR}/missing-components" ${configure_options}
     "-DCMAKE_PREFIX_PATH=${WORK_DIR}/core/relocated" RESULT_VARIABLE result
     OUTPUT_VARIABLE output ERROR_VARIABLE error)
-if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "rabitqlib")
-    message(FATAL_ERROR "Core-only installation accepted the missing index component")
+if(result EQUAL 0)
+    message(FATAL_ERROR "Core-only installation accepted missing components")
+endif()
+string(REGEX REPLACE "[ \r\n]+" " " error "${error}")
+foreach(expected IN ITEMS "fastscan is not installed: [^:]*-DRABITQ_BUILD_FASTSCAN=ON"
+        "index is not installed: [^:]*-DRABITQ_BUILD_INDEX=ON"
+        "ivf_ssd is not installed: [^:]*-DRABITQ_BUILD_IVF_SSD=ON" "typo does not exist")
+    if(NOT error MATCHES "component ${expected}")
+        message(FATAL_ERROR "No '${expected}' in the missing-component error:\n${error}")
+    endif()
+endforeach()
+if(error MATCHES "component core")
+    message(FATAL_ERROR "The installed core component is reported missing:\n${error}")
 endif()
 
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}"
@@ -170,15 +182,6 @@ if(NOT RABITQ_USE_OPENMP)
     if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "ANN indexes require RABITQ_USE_OPENMP=ON")
         message(FATAL_ERROR "Unsupported OpenMP-free ANN build was not rejected clearly")
     endif()
-endif()
-file(WRITE "${WORK_DIR}/require-index/CMakeLists.txt"
-    "cmake_minimum_required(VERSION 3.20)\nproject(require_fastscan LANGUAGES CXX)\nfind_package(rabitqlib CONFIG REQUIRED COMPONENTS fastscan)\n")
-execute_process(COMMAND "${CMAKE_COMMAND}" -S "${WORK_DIR}/require-index"
-    -B "${WORK_DIR}/missing-fastscan" ${configure_options}
-    "-DCMAKE_PREFIX_PATH=${WORK_DIR}/core/relocated" RESULT_VARIABLE result
-    OUTPUT_VARIABLE output ERROR_VARIABLE error)
-if(result EQUAL 0 OR NOT "${output}${error}" MATCHES "rabitqlib")
-    message(FATAL_ERROR "Core-only installation accepted the missing FastScan component")
 endif()
 run("${CMAKE_COMMAND}" -S "${RABITQ_SOURCE_DIR}/benchmarks/core"
     -B "${WORK_DIR}/benchmark" ${configure_options}

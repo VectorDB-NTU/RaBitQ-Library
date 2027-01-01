@@ -1019,7 +1019,13 @@ for ((i = 0; i + 1 < ${#args[@]}; ++i)); do
                 invalid-index) printf '%s\n' 'requires RABITQ_BUILD_FASTSCAN=ON' >&2; exit 1 ;;
                 invalid-openmp) printf '%s\n' 'ANN indexes require RABITQ_USE_OPENMP=ON' >&2; exit 1 ;;
                 invalid-ivf-ssd) printf '%s\n' 'RABITQ_BUILD_IVF_SSD requires RABITQ_BUILD_INDEX=ON' >&2; exit 1 ;;
-                missing-index|missing-fastscan) printf '%s\n' 'rabitqlib component not found' >&2; exit 1 ;;
+                missing-components)
+                    printf 'component %s\n' \
+                        'fastscan is not installed: -DRABITQ_BUILD_FASTSCAN=ON' \
+                        'index is not installed: -DRABITQ_BUILD_INDEX=ON' \
+                        'ivf_ssd is not installed: -DRABITQ_BUILD_IVF_SSD=ON' \
+                        'typo does not exist' >&2
+                    exit 1 ;;
             esac ;;
         --test-dir)
             if [[ "${args[i+1]##*/}" == producer && "${FAIL_REFERENCE:-0}" == 1 ]]; then

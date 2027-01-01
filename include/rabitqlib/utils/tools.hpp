@@ -49,20 +49,15 @@ inline size_t resolve_num_threads(size_t requested) {
     if (requested == 0) {
         return default_threads();
     }
-    return std::min(requested, total_threads());
+    return (std::min)(requested, total_threads());
 }
 
 namespace detail {
 // OpenMP team size for work_items items: at least one and representable as int.
 inline int openmp_team_size(size_t requested, size_t work_items) {
-    return static_cast<int>(std::max<size_t>(
-        1,
-        std::min(
-            {resolve_num_threads(requested),
-             work_items,
-             static_cast<size_t>(std::numeric_limits<int>::max())}
-        )
-    ));
+    constexpr auto kMaxTeam = static_cast<size_t>((std::numeric_limits<int>::max)());
+    const size_t team = (std::min)({resolve_num_threads(requested), work_items, kMaxTeam});
+    return static_cast<int>((std::max)(team, size_t{1}));
 }
 }  // namespace detail
 

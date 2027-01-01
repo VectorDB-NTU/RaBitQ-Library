@@ -2,7 +2,8 @@
 # [-DGENERATOR_PLATFORM=...] [-DGENERATOR_TOOLSET=...] [-DMAKE_PROGRAM=...]
 # [-DCXX_COMPILER=...] -P check_native_default.cmake.
 # Checks the defaults of RABITQ_ENABLE_NATIVE_OPTIMIZATION and RABITQ_BUILD_SAMPLES: ON for
-# a top-level build, OFF under add_subdirectory unless the parent opts in.
+# a top-level build, OFF under add_subdirectory unless the parent opts in. Also checks that
+# a parent's -ffast-math is turned off again for every core source.
 #
 # Configure only, never build: ccache keys -march=native literally, so building the
 # native top-level case in a ccache-enabled CI job could cache objects that a runner
@@ -62,6 +63,10 @@ file(MAKE_DIRECTORY "${WORK_DIR}/parent")
 file(WRITE "${WORK_DIR}/parent/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.20)
 project(rabitq_native_default_parent LANGUAGES CXX)
+if(NOT MSVC)
+    string(APPEND CMAKE_CXX_FLAGS " -ffast-math")
+    message(STATUS "parent uses -ffast-math")
+endif()
 add_subdirectory("${RABITQ_SOURCE_DIR}" rabitq)
 get_target_property(options rabitq_core COMPILE_OPTIONS)
 if(NOT options MATCHES "<BOOL:([^>]*)>,[^;]*:-march=native>")
@@ -88,8 +93,22 @@ function(check_parent name expected)
     if(NOT configure_output MATCHES "rabitq samples: ${expected}\n")
         message(FATAL_ERROR "add_subdirectory (${name}) samples are not ${expected}")
     endif()
+    # Visual Studio and Xcode write no compile_commands.json.
+    if(configure_output MATCHES "parent uses -ffast-math"
+            AND NOT GENERATOR MATCHES "^(Visual Studio|Xcode)")
+        file(STRINGS "${WORK_DIR}/add-subdirectory-${name}/compile_commands.json" commands
+            REGEX "\"command\":")
+        if(NOT commands)
+            message(FATAL_ERROR "add_subdirectory (${name}) has no compile commands")
+        endif()
+        foreach(command IN LISTS commands)
+            if(NOT command MATCHES " -ffast-math .* -fno-fast-math ")
+                message(FATAL_ERROR "-ffast-math is not turned off: ${command}")
+            endif()
+        endforeach()
+    endif()
 endfunction()
 
 check_parent(default OFF)
 check_parent(opt-in ON -DRABITQ_ENABLE_NATIVE_OPTIMIZATION=ON -DRABITQ_BUILD_SAMPLES=ON)
-message(STATUS "Native optimization and sample defaults are correct")
+message(STATUS "Native optimization, sample and fast-math settings are correct")

@@ -13,10 +13,6 @@ if(rabitqlib_ivf_ssd_FOUND)
     include("${CMAKE_CURRENT_LIST_DIR}/rabitqLibaio.cmake")
     if(NOT TARGET rabitqlib::libaio)
         set(rabitqlib_ivf_ssd_FOUND FALSE)
-        if(rabitqlib_FIND_REQUIRED_ivf_ssd)
-            set(rabitqlib_NOT_FOUND_MESSAGE
-                "rabitqlib component ivf_ssd requires libaio, which was not found")
-        endif()
     endif()
 endif()
 
@@ -25,4 +21,27 @@ include("${CMAKE_CURRENT_LIST_DIR}/rabitqlibTargets.cmake")
 set(rabitqlib_core_FOUND TRUE)
 set(rabitqlib_fastscan_FOUND @RABITQ_BUILD_FASTSCAN@)
 set(rabitqlib_index_FOUND @RABITQ_BUILD_INDEX@)
+
+# check_required_components only clears rabitqlib_FOUND; say what is missing and why.
+set(_rabitqlib_missing "")
+foreach(_rabitqlib_component IN LISTS rabitqlib_FIND_COMPONENTS)
+    if(rabitqlib_FIND_REQUIRED_${_rabitqlib_component}
+            AND NOT rabitqlib_${_rabitqlib_component}_FOUND)
+        if(NOT _rabitqlib_component MATCHES "^(core|fastscan|index|ivf_ssd)$")
+            set(_rabitqlib_reason "does not exist (use core, fastscan, index or ivf_ssd)")
+        elseif(TARGET "rabitqlib::${_rabitqlib_component}")
+            # Installed, so this is ivf_ssd without its dependency.
+            set(_rabitqlib_reason "requires libaio, which was not found")
+        else()
+            string(TOUPPER "${_rabitqlib_component}" _rabitqlib_option)
+            set(_rabitqlib_reason "is not installed: rebuild and reinstall \
+RaBitQ-Library with -DRABITQ_BUILD_${_rabitqlib_option}=ON")
+        endif()
+        string(APPEND _rabitqlib_missing
+            "rabitqlib component ${_rabitqlib_component} ${_rabitqlib_reason}\n")
+    endif()
+endforeach()
+if(_rabitqlib_missing)
+    string(STRIP "${_rabitqlib_missing}" rabitqlib_NOT_FOUND_MESSAGE)
+endif()
 check_required_components(rabitqlib)
