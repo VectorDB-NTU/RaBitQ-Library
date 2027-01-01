@@ -27,7 +27,7 @@ def _built(
 ):
     """An index over data with the given centroids and cluster assignments."""
     index = IvfIndex(data.shape[1], len(centroids), nbits=nbits, **options)
-    index.set_centroids(centroids)
+    index.set_centroids(centroids, num_threads=num_threads)
     index.add(
         data,
         cluster_ids=cluster_ids,
@@ -602,14 +602,14 @@ def test_hnsw_inner_product_routing_roundtrip(tmp_path):
     data = centroids[:1].copy()
     query = np.zeros((4, dim), dtype=np.float32)
     query[:, 0] = 1.0
-    # Centroid 0 is every other centroid's nearest under IP, so the routing graph's
-    # pruning always keeps it and every query reaches it.
+    # Centroid 0 is every other centroid's nearest under IP. One thread inserts it first,
+    # so the routing graph's pruning always keeps it and every query reaches it.
     idx = _built(
         data,
         centroids,
         np.array([0], dtype=np.uint32),
         nbits=32,
-        num_threads=4,
+        num_threads=1,
         metric="ip",
         routing="hnsw",
     )
