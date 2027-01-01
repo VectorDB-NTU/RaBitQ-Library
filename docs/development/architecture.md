@@ -85,7 +85,8 @@ Every C++ install carries the project license as `share/doc/rabitqlib/LICENSE`, 
 installs add `faiss-LICENSE` and index installs add `hnswlib-LICENSE`; Eigen's licenses stay
 with its headers. `wheel.exclude` in `pyproject.toml` keeps all C++ development files out of
 Python wheels, so `python_bindings/CMakeLists.txt` installs the notices of the vendored
-and Faiss-based code in `rabitqlib/licenses`. Add the notice of new vendored code in both places.
+and Faiss-based code, and of pybind11, in `rabitqlib/licenses`. Add the notice of new vendored
+code in both places.
 `benchmarks/core/` links only core.
 Python is a MODULE extension with build-tree alias `rabitqlib::python` and import name
 `rabitqlib`, not a C++ link library or installed C++ component.

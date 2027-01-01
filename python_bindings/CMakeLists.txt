@@ -81,6 +81,9 @@ endforeach()
 # MPL-2.0 section 3.2 requires telling recipients where to get the source.
 install(FILES "${third_party_dir}/Eigen/README.rabitqlib.md"
     DESTINATION rabitqlib/licenses RENAME Eigen-source.md)
+# The extension compiles pybind11's headers. This is an unmodified copy of its LICENSE, which
+# is the same from 2.12 (the oldest version the build accepts) to 3.1.
+install(FILES licenses/pybind11.txt DESTINATION rabitqlib/licenses)
 
 # 5. Map files to a 'rabitqlib' directory
 # inside the target wheel, completely bypassing your local layout.

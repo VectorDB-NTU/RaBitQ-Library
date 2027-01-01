@@ -30,6 +30,7 @@ def test_linux_package_includes_gnu_openmp_notices():
         # The URL tells it apart from the package's own Apache-2.0 LICENSE.
         ("hnswlib.txt", ("nmslib/hnswlib", "Apache License")),
         ("faiss.txt", ("MIT License", "Copyright (c) Facebook, Inc.")),
+        ("pybind11.txt", ("Copyright (c) 2016 Wenzel Jakob", "in binary form")),
         ("Eigen-COPYING.MPL2.txt", ("Mozilla Public License Version 2.0",)),
         ("Eigen-COPYING.BSD.txt", ("Intel Corporation", "Redistribution and use")),
         ("Eigen-COPYING.APACHE.txt", ("Apache License",)),
